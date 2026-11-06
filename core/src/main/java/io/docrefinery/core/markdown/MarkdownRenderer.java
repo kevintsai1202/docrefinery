@@ -67,6 +67,8 @@ public final class MarkdownRenderer {
     public static String render(UnifiedDoc doc, ImageLinker linker) {
         StringBuilder md = new StringBuilder();
         for (Page page : doc.pages()) {
+            // 前一頁若以清單結尾，先補空行，頁碼標記才不會被併進清單項目
+            ensureBlankLine(md);
             md.append("<!-- page ").append(page.pageNo()).append(" -->\n\n");
             Set<String> captions = captionsOf(page);
             for (Block block : page.blocks()) {

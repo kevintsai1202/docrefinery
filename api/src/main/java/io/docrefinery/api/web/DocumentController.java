@@ -3,6 +3,7 @@ package io.docrefinery.api.web;
 import io.docrefinery.api.document.DocumentSummary;
 import io.docrefinery.api.document.DocumentViewService;
 import io.docrefinery.api.intake.DocumentIntakeService;
+import io.docrefinery.api.intake.UploadPolicy;
 import io.docrefinery.api.task.TaskTransactions;
 import io.docrefinery.api.task.TaskView;
 import java.io.IOException;
@@ -47,8 +48,14 @@ public class DocumentController {
         if (file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "檔案內容為空");
         }
-        TaskView task = intake.submit(file.getOriginalFilename(), file.getContentType(), file.getBytes()).task();
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(task);
+        try {
+            TaskView task = intake.submit(file.getOriginalFilename(), file.getContentType(), file.getBytes()).task();
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(task);
+        } catch (UploadPolicy.UnsupportedUploadException e) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, e.getMessage());
+        } catch (UploadPolicy.UploadTooLargeException e) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, e.getMessage());
+        }
     }
 
     /** 取合併後的 UnifiedDoc JSON（原樣輸出資料庫內容）。 */

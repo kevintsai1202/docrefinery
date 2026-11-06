@@ -3,6 +3,7 @@ package io.docrefinery.api.config;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.util.unit.DataSize;
 
 /**
  * Docrefinery 設定（application.yml 的 {@code docrefinery.*}，可用環境變數覆寫）。
@@ -11,13 +12,28 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param docling docling-serve 連線
  * @param s3      物件儲存連線
  * @param worker  背景解析 worker
+ * @param upload  上傳檢查
  */
 @ConfigurationProperties("docrefinery")
 public record DocrefineryProperties(
         @DefaultValue("default") String tenant,
         @DefaultValue Docling docling,
         @DefaultValue S3 s3,
-        @DefaultValue Worker worker) {
+        @DefaultValue Worker worker,
+        @DefaultValue Upload upload) {
+
+    /**
+     * 上傳大小上限（依格式）。{@code spring.servlet.multipart.max-file-size} 是整體硬上限，須不小於這裡最大值。
+     *
+     * @param maxPdfSize    PDF：分批解析，可較大
+     * @param maxOfficeSize DOCX／PPTX／XLSX：整份一次解析，過大會超過引擎處理時限
+     * @param maxImageSize  圖片
+     */
+    public record Upload(
+            @DefaultValue("200MB") DataSize maxPdfSize,
+            @DefaultValue("50MB") DataSize maxOfficeSize,
+            @DefaultValue("20MB") DataSize maxImageSize) {
+    }
 
     /**
      * docling-serve 連線設定。

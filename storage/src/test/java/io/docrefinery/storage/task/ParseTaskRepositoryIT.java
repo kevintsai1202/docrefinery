@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.docrefinery.core.task.TaskStatus;
 import io.docrefinery.storage.PostgresContainers;
 import io.docrefinery.storage.StorageTestApplication;
+import io.docrefinery.storage.document.DocumentHeader;
 import io.docrefinery.storage.document.ParsedDocumentEntity;
 import io.docrefinery.storage.document.ParsedDocumentRepository;
 import java.time.Duration;
@@ -188,10 +189,38 @@ class ParseTaskRepositoryIT {
     void parsedDocumentCacheKeyIsUnique() {
         documents.saveAndFlush(document("sha-c"));
 
-        assertThat(documents.findByTenantIdAndSourceSha256AndEngineAndSchemaVersion(
-                "default", "sha-c", "docling-serve", "1.1")).isPresent();
+        assertThat(documents.findHeaderByCacheKey("default", "sha-c", "docling-serve", "1.1")).isPresent();
+        assertThat(documents.findHeaderByCacheKey("default", "sha-c", "docling-serve", "1.2")).isEmpty();
         assertThatThrownBy(() -> documents.saveAndFlush(document("sha-c")))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /**
+     * 標頭查詢：issues 由資料庫產生欄位從 content 取出（寫入時算一次），
+     * 查詢標頭不讀 content，大文件開檢視工具時不必搬整份 JSON。
+     */
+    @Test
+    void headerReadsIssuesFromGeneratedColumnWithoutContent() {
+        ParsedDocumentEntity doc = documents.saveAndFlush(ParsedDocumentEntity.of("default", "sha-h", "h.pdf",
+                "docling-serve", "1.38.2", "1.2", 3, 2,
+                "{\"pages\":[],\"issues\":[{\"component\":\"pipeline\",\"message\":\"逾時\",\"pageNo\":2},"
+                        + "{\"component\":null,\"message\":\"整份\",\"pageNo\":null}]}", NOW));
+
+        DocumentHeader header = documents.findHeaderById(doc.getId()).orElseThrow();
+
+        assertThat(header.sourceName()).isEqualTo("h.pdf");
+        assertThat(header.sourceSha256()).isEqualTo("sha-h");
+        assertThat(header.pageCount()).isEqualTo(3);
+        assertThat(header.issuesJson()).contains("逾時", "整份");
+        assertThat(documents.findHeaderById(java.util.UUID.randomUUID())).isEmpty();
+    }
+
+    /** content 沒有 issues 欄位時（舊資料）產生欄位為空陣列。 */
+    @Test
+    void generatedIssuesDefaultsToEmptyArray() {
+        ParsedDocumentEntity doc = documents.saveAndFlush(document("sha-noissues"));
+
+        assertThat(documents.findHeaderById(doc.getId()).orElseThrow().issuesJson()).isEqualTo("[]");
     }
 
     @Test

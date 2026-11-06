@@ -5,12 +5,17 @@ import io.docrefinery.core.doc.UnifiedDoc;
 import io.docrefinery.core.doc.UnifiedDocJson;
 import io.docrefinery.core.markdown.MarkdownRenderer;
 import io.docrefinery.core.storage.ObjectStore;
+import io.docrefinery.core.doc.ParseIssue;
+import io.docrefinery.storage.document.DocumentHeader;
 import io.docrefinery.storage.document.ParsedDocumentEntity;
 import io.docrefinery.storage.document.ParsedDocumentRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -22,6 +27,8 @@ public class DocumentViewService {
 
     /** 取圖 API 接受的檔名：p{頁碼}-{序號}.{副檔名}（與 ImageOffloader 的命名一致），擋掉路徑穿越與任意物件鍵。 */
     static final Pattern IMAGE_FILE = Pattern.compile("^p\\d{1,6}-\\d{1,4}\\.(png|jpg|webp|gif|tif|bin)$");
+
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private final ParsedDocumentRepository documents;
     private final ObjectStore store;
@@ -53,15 +60,15 @@ public class DocumentViewService {
     /** 摘要（標頭資訊與解析問題）。 */
     @Transactional(readOnly = true)
     public Optional<DocumentSummary> summary(UUID documentId) {
-        return entity(documentId).map(d -> new DocumentSummary(d.getId(), d.getSourceName(), d.getSourceSha256(),
-                d.getEngine(), d.getEngineVersion(), d.getSchemaVersion(), d.getPageCount(),
-                UnifiedDocJson.read(d.getContent()).issues(), d.getCreatedAt()));
+        return header(documentId).map(h -> new DocumentSummary(h.id(), h.sourceName(), h.sourceSha256(),
+                h.engine(), h.engineVersion(), h.schemaVersion(), h.pageCount(), parseIssues(h.issuesJson()),
+                h.createdAt()));
     }
 
     /** 文件是否存在（同租戶）。 */
     @Transactional(readOnly = true)
     public boolean exists(UUID documentId) {
-        return entity(documentId).isPresent();
+        return header(documentId).isPresent();
     }
 
     /**
@@ -75,11 +82,25 @@ public class DocumentViewService {
         if (fileName == null || !IMAGE_FILE.matcher(fileName).matches()) {
             throw new InvalidImageNameException(fileName);
         }
-        return entity(documentId)
-                .flatMap(d -> store.get("images/" + d.getSourceSha256() + "/" + fileName))
+        return header(documentId)
+                .flatMap(h -> store.get("images/" + h.sourceSha256() + "/" + fileName))
                 .map(bytes -> new Image(bytes, contentTypeOf(fileName)));
     }
 
+    /** 只讀標頭（不含 content）；摘要、存在檢查、取圖都用它。 */
+    private Optional<DocumentHeader> header(UUID documentId) {
+        return documents.findHeaderById(documentId).filter(h -> h.tenantId().equals(props.tenant()));
+    }
+
+    /** 解析問題 JSON 陣列 → ParseIssue 清單。 */
+    private static List<ParseIssue> parseIssues(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        return MAPPER.readValue(json, new TypeReference<List<ParseIssue>>() { });
+    }
+
+    /** 載入整個實體（含 content），只有需要正文時才用。 */
     private Optional<ParsedDocumentEntity> entity(UUID documentId) {
         return documents.findById(documentId).filter(d -> d.getTenantId().equals(props.tenant()));
     }

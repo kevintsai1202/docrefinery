@@ -149,6 +149,16 @@ class MarkdownRendererTest {
         assertThat(MarkdownRenderer.PAGE_MARKER.matcher(md).results().count()).isEqualTo(2);
     }
 
+    /** 頁尾是清單時，下一頁標記前要有空行，否則會被併進清單項目（PPTX 投影片常見）。 */
+    @Test
+    void pageMarkerAfterListStartsNewBlock() {
+        String md = MarkdownRenderer.render(doc(
+                page(1, text(TextRole.LIST_ITEM, "簡報內文", null)),
+                page(2, text(TextRole.TITLE, "第二張", null))));
+
+        assertThat(md).contains("- 簡報內文\n\n<!-- page 2 -->");
+    }
+
     /** 跳脫 HTML 是預覽的責任；MD 保留原文。 */
     @Test
     void keepsRawTextUnchanged() {

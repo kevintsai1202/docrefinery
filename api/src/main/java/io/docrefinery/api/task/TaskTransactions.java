@@ -4,6 +4,7 @@ import io.docrefinery.api.config.DocrefineryProperties;
 import io.docrefinery.core.doc.UnifiedDoc;
 import io.docrefinery.core.doc.UnifiedDocJson;
 import io.docrefinery.core.task.TaskStatus;
+import io.docrefinery.storage.document.DocumentHeader;
 import io.docrefinery.storage.document.ParsedDocumentEntity;
 import io.docrefinery.storage.document.ParsedDocumentRepository;
 import io.docrefinery.storage.task.ParseTaskBatchEntity;
@@ -52,12 +53,12 @@ public class TaskTransactions {
                                         String objectKey, String engine) {
         Instant now = clock.instant();
         String tenant = props.tenant();
-        Optional<ParsedDocumentEntity> cached = documents.findByTenantIdAndSourceSha256AndEngineAndSchemaVersion(
+        Optional<DocumentHeader> cached = documents.findHeaderByCacheKey(
                 tenant, sha256, engine, UnifiedDoc.CURRENT_SCHEMA_VERSION);
         if (cached.isPresent()) {
-            ParsedDocumentEntity doc = cached.get();
+            DocumentHeader doc = cached.get();
             ParseTaskEntity hit = tasks.save(ParseTaskEntity.parsedFromCache(tenant, sourceName, sha256,
-                    contentType, sizeBytes, objectKey, engine, doc.getId(), doc.getPageCount(), now));
+                    contentType, sizeBytes, objectKey, engine, doc.id(), doc.pageCount(), now));
             return new UploadOutcome(TaskView.of(hit), UploadOutcome.Kind.CACHE_HIT);
         }
         Optional<ParseTaskEntity> active = tasks.findFirstByTenantIdAndSourceSha256AndStatusInOrderByCreatedAtAsc(
@@ -127,14 +128,16 @@ public class TaskTransactions {
     public UUID complete(UUID taskId, UnifiedDoc merged) {
         Instant now = clock.instant();
         ParseTaskEntity task = load(taskId);
-        ParsedDocumentEntity doc = documents.findByTenantIdAndSourceSha256AndEngineAndSchemaVersion(
+        // 同快取鍵已有結果（例如並行上傳）就沿用；只查標頭，不讀既有的整份 content
+        UUID docId = documents.findHeaderByCacheKey(
                         task.getTenantId(), task.getSourceSha256(), task.getEngine(), merged.schemaVersion())
+                .map(DocumentHeader::id)
                 .orElseGet(() -> documents.save(ParsedDocumentEntity.of(task.getTenantId(), task.getSourceSha256(),
                         task.getSourceName(), task.getEngine(), merged.engine().version(), merged.schemaVersion(),
-                        merged.pageCount(), merged.issues().size(), UnifiedDocJson.write(merged), now)));
+                        merged.pageCount(), merged.issues().size(), UnifiedDocJson.write(merged), now)).getId());
         batches.deleteByTaskId(taskId);
-        task.completed(doc.getId(), now);
-        return doc.getId();
+        task.completed(docId, now);
+        return docId;
     }
 
     /** 本次嘗試失敗：未達上限退回排隊（保留已完成批次），達上限轉 FAILED。 */

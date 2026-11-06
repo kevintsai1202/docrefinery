@@ -63,7 +63,13 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - **批次大小 5 頁**：CPU 版 docling 每頁 25～74 秒，5 頁最壞約 370 秒 < docling-serve 同步上限 600 秒；10 頁會逾時。
 - **租約 20 分鐘**：須大於單批最壞耗時（docling read-timeout 15 分鐘），每完成一批續租；租約過期的任務會被重新認領，嘗試次數用完則轉 FAILED。
 - 失敗時已完成批次保留，重試從下一頁續跑；全部合併成功後刪除批次。
-- 非 PDF（或 PDFBox 讀不到頁數）整份一次解析。
+- 非 PDF（或 PDFBox 讀不到頁數）整份一次解析，不先轉 PDF：docling-serve 1.38.2 實測可直接解析 DOCX（無頁概念，全歸第 1 頁）、PPTX（每張投影片一頁）、XLSX（一頁一表）。
+- **上傳檢查（`UploadPolicy`）**：依檔案內容的特徵位元組判斷格式，不信任副檔名與用戶端 Content-Type；任務與物件儲存一律記判斷出的 MIME。
+  - 支援：PDF、DOCX、PPTX、XLSX（zip 內主檔名判斷，不解壓）、PNG、JPEG、TIFF、BMP、WEBP。舊版 .doc／.xls／.ppt（OLE2）回 415 並提示另存新版（未驗證 docling 對舊格式的支援）。
+  - 副檔名必須與內容一致，否則 415（解析引擎依副檔名選處理方式，不默默改名）。
+  - 依格式的大小上限 `docrefinery.upload.max-pdf-size`（200MB）／`max-office-size`（50MB）／`max-image-size`（20MB），超過回 413。`spring.servlet.multipart.max-file-size` 是整體硬上限（Boot 預設 1MB，本專案 200MB），須不小於最大的單一格式上限；超過時由 `UploadExceptionHandler` 回中文 413。
+  - 錯誤回應為 ProblemDetail（`spring.mvc.problemdetails.enabled=true`），原因在 `detail`。
+  - **MockMvc 不經 Tomcat 的 multipart 大小檢查**，整體硬上限的 413 只能用實際啟動的應用驗證（例：`$env:SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE='1MB'` 後上傳較大的檔）。
 - 原始檔存物件儲存 `sources/{sha256}`（已存在略過）；解析快取鍵為（租戶、雜湊、引擎、UnifiedDoc 結構版本）。
 - 測試替換解析引擎：`@TestConfiguration` 提供 `@Primary` 的假 `ParserAdapter`；排程以 `docrefinery.worker.enabled=false` 關閉，改手動呼叫 `ParseWorker.runOnce()`。
 - Boot 4 測試註解位置：`org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`（artifact `spring-boot-starter-webmvc-test`）。

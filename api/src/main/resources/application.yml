@@ -18,9 +18,13 @@ spring:
     open-in-view: false
   servlet:
     multipart:
-      # 政府報告等大型 PDF 可達數十 MB
+      # 整體硬上限（Spring Boot 預設 1MB）；須不小於 docrefinery.upload 中最大的單一格式上限
       max-file-size: 200MB
       max-request-size: 210MB
+  mvc:
+    # 錯誤回應用 RFC 9457 ProblemDetail，訊息放在 detail（上傳被拒時使用者看得到原因）
+    problemdetails:
+      enabled: true
 
 docrefinery:
   tenant: default
@@ -37,6 +41,11 @@ docrefinery:
     bucket: docrefinery
     path-style: true
     create-bucket-if-missing: true
+  upload:
+    # PDF 分批解析，可較大；Office 整份一次解析，太大會超過引擎處理時限
+    max-pdf-size: 200MB
+    max-office-size: 50MB
+    max-image-size: 20MB
   worker:
     enabled: true
     poll-interval: 5s

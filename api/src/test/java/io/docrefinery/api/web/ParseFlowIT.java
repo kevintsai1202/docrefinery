@@ -280,6 +280,17 @@ class ParseFlowIT {
                 .andExpect(status().isBadRequest());
     }
 
+    /** 內容不是支援的格式（不論副檔名與 Content-Type）：415，訊息說明支援哪些格式。 */
+    @Test
+    void unsupportedContentIs415() throws Exception {
+        String body = mvc.perform(multipart("/api/v1/documents")
+                        .file(new MockMultipartFile("file", "virus.pdf", "application/pdf",
+                                "MZ 不是 PDF".getBytes(StandardCharsets.UTF_8))))
+                .andExpect(status().isUnsupportedMediaType())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(body).contains("PDF");
+    }
+
     private JsonNode upload(byte[] content) throws Exception {
         String body = mvc.perform(multipart("/api/v1/documents")
                         .file(new MockMultipartFile("file", "report.pdf", "application/pdf", content)))

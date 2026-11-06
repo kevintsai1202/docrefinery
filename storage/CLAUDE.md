@@ -24,13 +24,13 @@
 mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-verify.log
 ```
 
-## 資料表（V1）
+## 資料表（V1、V2）
 
 | 表 | 用途 |
 | --- | --- |
 | `parse_task` | 解析任務：狀態、嘗試次數、分批進度（`total_pages`／`pages_done`）、租約（`lease_expires_at`）、`@Version` |
 | `parse_task_batch` | 分批結果（jsonb）；重試時從最後一批續跑，合併成功後刪除。唯一鍵 (task_id, batch_no) 防重複寫入 |
-| `parsed_document` | 合併後的 UnifiedDoc（jsonb），同時是解析快取：唯一鍵 (tenant_id, source_sha256, engine, schema_version) |
+| `parsed_document` | 合併後的 UnifiedDoc（jsonb），同時是解析快取：唯一鍵 (tenant_id, source_sha256, engine, schema_version)。V2 加 `issues`：資料庫產生欄位 `GENERATED ALWAYS AS (COALESCE(content->'issues','[]')) STORED`，寫入時算一次、與 content 永遠一致 |
 
 所有表都有 `tenant_id`（M2a 固定 `default`）。
 
@@ -38,6 +38,8 @@ mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-ve
 
 - **結構變更只加新的 Flyway 版本檔**（V2、V3…），不改已套用的版本。V1 在 2026-11-06 首次套用到本機 compose 資料庫。
 - `ddl-auto=validate`：Hibernate 只驗證、不改表。
+- **只要中繼資料時不要用 `findById` 載入 `ParsedDocumentEntity`**：實體會連同可能數 MB 的 `content` 一起讀出。用 `findHeaderById`／`findHeaderByCacheKey`（回傳 `DocumentHeader`，不含 content）；只有真的需要正文（產生 Markdown）才載入實體。
+- 從 jsonb 取局部資料：查詢時用 `content->'x'` 仍要讀出並解壓整份 jsonb，只省網路與 Java 解析；常用的小欄位改成產生欄位（如 `issues`），讀取時完全不碰 content。
 - **雜湊欄位用 `VARCHAR(64)`，不要用 `CHAR(n)`**：PostgreSQL 回報為 `bpchar`，Hibernate validate 會判定型別不符而啟動失敗。
 - jsonb 欄位以 `String` + `@JdbcTypeCode(SqlTypes.JSON)` + `columnDefinition = "jsonb"` 映射，存入的是真正的 JSON（IT 以 `content->>'key'` 驗證過，不會被包成字串）。
 - 狀態變更只透過 `ParseTaskEntity` 的方法（`startParsing`、`batchCompleted`、`completed`、`failedAttempt`），內部用 `TaskStatus.requireTransitionTo` 檢查。

@@ -50,6 +50,11 @@ public class ParsedDocumentEntity {
     @Column(nullable = false, columnDefinition = "jsonb")
     private String content;
 
+    /** 解析問題 JSON 陣列：資料庫產生欄位（由 content 取出），唯讀。 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(insertable = false, updatable = false, columnDefinition = "jsonb")
+    private String issues;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -114,6 +119,10 @@ public class ParsedDocumentEntity {
 
     public String getContent() {
         return content;
+    }
+
+    public String getIssues() {
+        return issues;
     }
 
     public Instant getCreatedAt() {
