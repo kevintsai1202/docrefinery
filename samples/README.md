@@ -1,0 +1,27 @@
+# 樣本文件
+
+PDF 本身不進版控（見 `.gitignore`），依下表來源重新下載到 `samples/raw/`。
+
+| 檔名 | 內容 | 來源 | 下載日期 |
+| --- | --- | --- | --- |
+| `114-manpower-utilization-survey.pdf` | 行政院主計總處《114 年人力運用調查報告》電子書，355 頁，約 15.7 MB | [主計總處統計專區頁面](https://www.stat.gov.tw/News_Content.aspx?n=2798&s=236084)；[PDF 直連](https://ws.dgbas.gov.tw/001/Upload/463/relfile/11091/236084/ebf3c05c-b8ba-4f3e-ae23-42a27322d2fe.pdf) | 2026-11-06 |
+
+下載（PowerShell 7，於專案根目錄）：
+
+```powershell
+New-Item -ItemType Directory -Force samples/raw | Out-Null
+Invoke-WebRequest -Uri 'https://ws.dgbas.gov.tw/001/Upload/463/relfile/11091/236084/ebf3c05c-b8ba-4f3e-ae23-42a27322d2fe.pdf' `
+  -OutFile samples/raw/114-manpower-utilization-survey.pdf
+```
+
+## 測試用頁面
+
+| 頁 | 內容 | 用途 |
+| --- | --- | --- |
+| 16 | 表 1 非典型工作者人數及比率（61 列 × 7 欄，單層欄標題） | adapter 單元測試 fixture（`adapters/src/test/resources/docling/convert-response-p16.json`）與整合測試 |
+| 26 | 統計表（中英對照、多層欄標題，49 列 × 11 欄） | 整合測試；多層表頭會有欄位錯置，是 M3 清洗要處理的典型案例 |
+
+## 已知特性
+
+- 文字層為正常 Unicode（pypdf、Docling 皆可正確抽出中文）。若在 Git Bash 等 cp950 主控台印出看到亂碼，是主控台編碼問題，不是檔案問題。
+- docling-serve CPU 版每頁約 25～40 秒（本機 2026-11-06 實測）。

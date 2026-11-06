@@ -1,0 +1,14 @@
+target/
+logs/
+*.log
+.idea/
+*.iml
+.vscode/
+# VS Code Java（Eclipse JDT LS）自動產生的專案檔
+.project
+.classpath
+.settings/
+.factorypath
+
+# 樣本 PDF 體積大且可由 samples/README.md 的來源網址重新下載
+samples/raw/

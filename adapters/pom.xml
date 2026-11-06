@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  docrefinery-adapters：解析適配層。
+  以 HTTP 呼叫本地解析 worker（docling-serve、MinerU API），把回傳 JSON 轉成 UnifiedDoc。
+  解析引擎一律當黑盒子，不改動其原始碼。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.docrefinery</groupId>
+        <artifactId>docrefinery-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>docrefinery-adapters</artifactId>
+    <name>Docrefinery Adapters</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.docrefinery</groupId>
+            <artifactId>docrefinery-core</artifactId>
+        </dependency>
+        <!-- RestClient -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

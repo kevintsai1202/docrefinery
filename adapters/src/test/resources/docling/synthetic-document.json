@@ -1,0 +1,78 @@
+{
+  "_comment": "合成的 DoclingDocument（json_content），補足真實樣本沒有的情境：群組巢狀、圖片、標題層級、furniture 群組、未被引用的孤兒項目、TOPLEFT 座標。欄位名稱依 docling-core 2.104 的實際輸出。",
+  "schema_name": "DoclingDocument",
+  "version": "1.8.0",
+  "name": "synthetic",
+  "pages": {
+    "1": {"size": {"width": 600.0, "height": 800.0}, "page_no": 1},
+    "2": {"size": {"width": 600.0, "height": 800.0}, "page_no": 2}
+  },
+  "body": {
+    "self_ref": "#/body", "content_layer": "body", "label": "unspecified", "name": "_root_",
+    "children": [
+      {"$ref": "#/texts/0"},
+      {"$ref": "#/groups/0"},
+      {"$ref": "#/pictures/0"},
+      {"$ref": "#/texts/4"}
+    ]
+  },
+  "furniture": {
+    "self_ref": "#/furniture", "content_layer": "furniture", "label": "unspecified", "name": "_root_",
+    "children": [{"$ref": "#/texts/5"}]
+  },
+  "groups": [
+    {
+      "self_ref": "#/groups/0", "parent": {"$ref": "#/body"}, "label": "list", "name": "list", "content_layer": "body",
+      "children": [{"$ref": "#/texts/1"}, {"$ref": "#/texts/2"}]
+    }
+  ],
+  "texts": [
+    {
+      "self_ref": "#/texts/0", "label": "title", "content_layer": "body", "children": [],
+      "text": "人力運用調查報告", "orig": "人力運用調查報告",
+      "prov": [{"page_no": 1, "bbox": {"l": 60, "t": 760, "r": 540, "b": 720, "coord_origin": "BOTTOMLEFT"}, "charspan": [0, 8]}]
+    },
+    {
+      "self_ref": "#/texts/1", "label": "list_item", "content_layer": "body", "children": [],
+      "text": "非典型工作者 79.9 萬人", "enumerated": false, "marker": "-",
+      "prov": [{"page_no": 1, "bbox": {"l": 60, "t": 100, "r": 300, "b": 120, "coord_origin": "TOPLEFT"}, "charspan": [0, 13]}]
+    },
+    {
+      "self_ref": "#/texts/2", "label": "list_item", "content_layer": "body", "children": [],
+      "text": "占就業人數 6.86%", "enumerated": false, "marker": "-",
+      "prov": [{"page_no": 1, "bbox": {"l": 60, "t": 120, "r": 300, "b": 140, "coord_origin": "TOPLEFT"}, "charspan": [0, 10]}]
+    },
+    {
+      "self_ref": "#/texts/3", "parent": {"$ref": "#/pictures/0"}, "label": "caption", "content_layer": "body", "children": [],
+      "text": "圖 1 非典型工作者趨勢",
+      "prov": [{"page_no": 2, "bbox": {"l": 100, "t": 300, "r": 500, "b": 280, "coord_origin": "BOTTOMLEFT"}, "charspan": [0, 11]}]
+    },
+    {
+      "self_ref": "#/texts/4", "label": "section_header", "level": 2, "content_layer": "body", "children": [],
+      "text": "名詞解釋",
+      "prov": [{"page_no": 2, "bbox": {"l": 60, "t": 200, "r": 200, "b": 180, "coord_origin": "BOTTOMLEFT"}, "charspan": [0, 4]}]
+    },
+    {
+      "self_ref": "#/texts/5", "label": "page_footer", "content_layer": "furniture", "children": [],
+      "text": "- 1 -",
+      "prov": [{"page_no": 1, "bbox": {"l": 290, "t": 30, "r": 310, "b": 20, "coord_origin": "BOTTOMLEFT"}, "charspan": [0, 5]}]
+    },
+    {
+      "self_ref": "#/texts/6", "label": "text", "content_layer": "body", "children": [],
+      "text": "未被任何節點引用的孤兒段落",
+      "prov": [{"page_no": 2, "bbox": {"l": 60, "t": 100, "r": 500, "b": 80, "coord_origin": "BOTTOMLEFT"}, "charspan": [0, 13]}]
+    }
+  ],
+  "pictures": [
+    {
+      "self_ref": "#/pictures/0", "label": "picture", "content_layer": "body",
+      "children": [{"$ref": "#/texts/3"}],
+      "captions": [{"$ref": "#/texts/3"}],
+      "image": {"mimetype": "image/png", "dpi": 144, "size": {"width": 10, "height": 10}, "uri": "data:image/png;base64,iVBORw0KGgo="},
+      "prov": [{"page_no": 2, "bbox": {"l": 100, "t": 700, "r": 500, "b": 320, "coord_origin": "BOTTOMLEFT"}, "charspan": [0, 0]}]
+    }
+  ],
+  "tables": [],
+  "key_value_items": [],
+  "form_items": []
+}

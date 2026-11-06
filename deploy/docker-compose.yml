@@ -1,0 +1,57 @@
+# Docrefinery 本機開發環境
+#
+# 啟動（PowerShell 7，於專案根目錄）：
+#   docker compose -f deploy/docker-compose.yml up -d
+# 確認 docling-serve 就緒（埠號依 .env 的 DOCLING_HOST_PORT）：
+#   Invoke-RestMethod http://localhost:5001/health
+#
+# 埠號、帳密等可調整值集中在同目錄的 .env；下方 ${變數:-預設值} 的預設值只在 .env 缺漏時使用。
+#
+# 解析 worker 直接用官方容器，不自己寫碼、不改原始碼。
+name: docrefinery
+
+services:
+  # Docling 解析服務（CPU 版）。本機無 NVIDIA GPU，M1 以它為預設引擎。
+  docling-serve:
+    image: ghcr.io/docling-project/docling-serve-cpu:latest
+    ports:
+      - "${DOCLING_HOST_PORT:-5001}:5001"
+    environment:
+      # 同步端點 /v1/convert/file 預設最多等 120 秒，CPU 解析大檔會逾時，放寬到 10 分鐘
+      DOCLING_SERVE_MAX_SYNC_WAIT: "${DOCLING_MAX_SYNC_WAIT:-600}"
+      DOCLING_SERVE_ENABLE_UI: "false"
+    restart: unless-stopped
+
+  # 主儲存（M2 起使用）：PostgreSQL + pgvector
+  postgres:
+    image: pgvector/pgvector:pg17
+    ports:
+      # 主機 5432 已被其他專案的 postgres 容器占用，預設對外 5433
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-docrefinery}
+      POSTGRES_USER: ${POSTGRES_USER:-docrefinery}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-docrefinery}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # MinerU 解析服務：需 NVIDIA GPU（vLLM VLM 後端），本機無 GPU，先不啟用。
+  # 有 GPU 主機時，依官方文件從 MinerU repo 建置映像：
+  #   docker build -t mineru:4 -f docker/global/Dockerfile .
+  # 再取消下列註解；V1 API 健康檢查為 http://localhost:8000/v1/health
+  # mineru-api:
+  #   image: mineru:4
+  #   command: mineru-kit api-server --host 0.0.0.0 --port 8000 --tier standard
+  #   ports:
+  #     - "8000:8000"
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: all
+  #             capabilities: [gpu]
+
+volumes:
+  pgdata:

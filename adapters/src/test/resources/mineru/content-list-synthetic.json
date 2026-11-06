@@ -1,0 +1,16 @@
+[
+  {"type": "header", "text": "人力運用調查報告", "bbox": [100, 20, 900, 40], "page_idx": 0},
+  {"type": "text", "text": "調查結果綜合分析", "text_level": 1, "bbox": [100, 100, 900, 150], "page_idx": 0},
+  {"type": "text", "text": "114 年 10 月非典型工作者計 79.9 萬人。", "bbox": [100, 160, 900, 200], "page_idx": 0},
+  {"type": "table",
+   "img_path": "images/table-1.jpg",
+   "table_caption": ["表1 非典型工作者人數"],
+   "table_footnote": ["資料來源：主計總處"],
+   "table_body": "<table><tr><th rowspan=\"2\">項目</th><th colspan=\"2\">年別</th></tr><tr><th>113年</th><th>114年</th></tr><tr><td>總就業人數</td><td>11 580</td><td>11 635</td></tr></table>",
+   "bbox": [100, 220, 900, 600], "page_idx": 0},
+  {"type": "equation", "img_path": "images/eq-1.jpg", "text": "$$r = a / b$$", "text_format": "latex", "bbox": [300, 620, 700, 660], "page_idx": 0},
+  {"type": "page_number", "text": "(4)", "bbox": [480, 960, 520, 980], "page_idx": 0},
+  {"type": "image", "img_path": "images/fig-1.jpg", "image_caption": ["圖 1", "非典型工作者趨勢"], "image_footnote": [], "bbox": [100, 100, 900, 500], "page_idx": 2},
+  {"type": "list", "sub_type": "text", "list_items": ["第一點", "第二點"], "bbox": [100, 520, 900, 600], "page_idx": 2},
+  {"type": "footer", "text": "行政院主計總處", "bbox": [100, 960, 400, 980], "page_idx": 2}
+]

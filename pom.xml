@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Docrefinery（文煉）父專案。
+  版本基準跟隨 Embabel 1.5.4 的相依線：Spring Boot 4.1.1（見 產品規劃.md 零-5）。
+  M1 只含 core 與 adapters 兩個模組，其餘模組（pipeline、llm、audit、storage、mcp、api）於後續里程碑加入。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.1</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>io.docrefinery</groupId>
+    <artifactId>docrefinery-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>Docrefinery</name>
+    <description>文件解析後的資料治理中台：解析 → 精煉 → 入庫 → MCP 查詢</description>
+
+    <modules>
+        <module>core</module>
+        <module>adapters</module>
+    </modules>
+
+    <properties>
+        <java.version>21</java.version>
+        <jsoup.version>1.24.1</jsoup.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.docrefinery</groupId>
+                <artifactId>docrefinery-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- MinerU 的表格以 HTML 回傳，用 jsoup 還原合併儲存格 -->
+            <dependency>
+                <groupId>org.jsoup</groupId>
+                <artifactId>jsoup</artifactId>
+                <version>${jsoup.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+</project>
