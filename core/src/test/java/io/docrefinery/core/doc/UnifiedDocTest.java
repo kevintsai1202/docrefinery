@@ -113,9 +113,36 @@ class UnifiedDocTest {
     }
 
     @Test
-    void newDocumentsDefaultToNoIssuesAndCurrentVersion11() {
+    void newDocumentsDefaultToNoIssuesAndCurrentVersion12() {
         assertThat(sampleDoc().issues()).isEmpty();
-        assertThat(UnifiedDoc.CURRENT_SCHEMA_VERSION).isEqualTo("1.1");
+        assertThat(UnifiedDoc.CURRENT_SCHEMA_VERSION).isEqualTo("1.2");
+    }
+
+    /** 1.2 新增 ImageBlock.innerTexts（圖表內的標籤文字），要能 JSON 往返。 */
+    @Test
+    void imageInnerTextsSurviveRoundTrip() {
+        ImageBlock image = new ImageBlock("#/pictures/0", 1, null, false, "image/png", null, "images/x.png",
+                "圖 1", List.of("待遇不符期望", "65.10%"));
+        UnifiedDoc doc = new UnifiedDoc(UnifiedDoc.CURRENT_SCHEMA_VERSION, "a.pdf", "sha",
+                new EngineInfo("docling-serve", null), Instant.parse("2026-11-06T00:00:00Z"),
+                List.of(new Page(1, null, null, List.of(image))));
+
+        assertThat(UnifiedDocJson.read(UnifiedDocJson.write(doc)).images().getFirst().innerTexts())
+                .containsExactly("待遇不符期望", "65.10%");
+    }
+
+    /** 1.1 的 JSON 沒有 innerTexts：讀回為空清單；舊的 8 參數建構子也是空清單。 */
+    @Test
+    void readsSchema11ImageWithoutInnerTexts() {
+        String v11 = """
+                {"schemaVersion":"1.1","sourceName":"a.pdf","sourceSha256":"abc",
+                 "engine":{"name":"docling-serve","version":null},"parsedAt":"2026-11-06T00:00:00Z",
+                 "pages":[{"pageNo":1,"width":null,"height":null,"blocks":[
+                   {"type":"image","id":"#/pictures/0","pageNo":1,"bbox":null,"furniture":false,
+                    "mimeType":"image/png","dataBase64":null,"sourceRef":"images/x.png","caption":null}]}]}""";
+
+        assertThat(UnifiedDocJson.read(v11).images().getFirst().innerTexts()).isEmpty();
+        assertThat(new ImageBlock("i", 1, null, false, null, null, null, null).innerTexts()).isEmpty();
     }
 
     @Test

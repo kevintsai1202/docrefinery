@@ -45,27 +45,50 @@ class MarkdownRendererTest {
         assertThat(md).contains("第一段。\n\n", "- 項目一\n- 項目二\n", "$$\nr = a / b\n$$", "```\nx = 1\n```");
     }
 
-    /** GFM 表格不支援合併儲存格：以 grid() 展開（合併值重複），第一列當表頭；| 要跳脫。 */
+    /** 沒有合併儲存格：GFM 表格，第一列當表頭；| 要跳脫、換行改 <br>。 */
     @Test
-    void rendersTableFromGridWithEscaping() {
-        TableBlock table = new TableBlock("#/tables/0", 1, null, false, 3, 3, List.of(
-                new TableCell(0, 0, 2, 1, "項目", true, false),
-                new TableCell(0, 1, 1, 2, "年別", true, false),
-                new TableCell(1, 1, 1, 1, "113年", true, false),
-                new TableCell(1, 2, 1, 1, "114年", true, false),
-                new TableCell(2, 0, 1, 1, "人數|千人", false, true),
-                new TableCell(2, 1, 1, 1, "11 580", false, false),
-                new TableCell(2, 2, 1, 1, "第一行\n第二行", false, false)),
+    void rendersSimpleTableAsGfm() {
+        TableBlock table = new TableBlock("#/tables/0", 1, null, false, 2, 2, List.of(
+                new TableCell(0, 0, 1, 1, "項目", true, false),
+                new TableCell(0, 1, 1, 1, "114年", true, false),
+                new TableCell(1, 0, 1, 1, "人數|千人", false, true),
+                new TableCell(1, 1, 1, 1, "第一行\n第二行", false, false)),
                 "表1 非典型工作者人數", null);
 
         String md = render(page(1, table));
 
         assertThat(md).contains(
                 "**表1 非典型工作者人數**\n\n"
-                        + "| 項目 | 年別 | 年別 |\n"
-                        + "| --- | --- | --- |\n"
-                        + "| 項目 | 113年 | 114年 |\n"
-                        + "| 人數\\|千人 | 11 580 | 第一行<br>第二行 |\n");
+                        + "| 項目 | 114年 |\n"
+                        + "| --- | --- |\n"
+                        + "| 人數\\|千人 | 第一行<br>第二行 |\n");
+    }
+
+    /**
+     * 有合併儲存格：輸出 HTML 表格保留 rowspan／colspan（GFM 無法表達）。
+     * 整個 table 必須是一個連續的 HTML 區塊（中間不可有空行），儲存格文字要跳脫 HTML。
+     */
+    @Test
+    void rendersMergedTableAsHtml() {
+        TableBlock table = new TableBlock("#/tables/0", 1, null, false, 3, 3, List.of(
+                new TableCell(0, 0, 2, 1, "項目", true, false),
+                new TableCell(0, 1, 1, 2, "年別", true, false),
+                new TableCell(1, 1, 1, 1, "113年", true, false),
+                new TableCell(1, 2, 1, 1, "114年", true, false),
+                new TableCell(2, 0, 1, 1, "<b>人數</b>&比率", false, true),
+                new TableCell(2, 1, 1, 1, "11 580", false, false),
+                new TableCell(2, 2, 1, 1, "第一行\n第二行", false, false)),
+                "表2", null);
+
+        String md = render(page(1, table));
+
+        assertThat(md).contains("**表2**\n\n<table>\n"
+                + "<tr><th rowspan=\"2\">項目</th><th colspan=\"2\">年別</th></tr>\n"
+                + "<tr><th>113年</th><th>114年</th></tr>\n"
+                + "<tr><td>&lt;b&gt;人數&lt;/b&gt;&amp;比率</td><td>11 580</td><td>第一行<br>第二行</td></tr>\n"
+                + "</table>\n\n");
+        String tableBlock = md.substring(md.indexOf("<table>"), md.indexOf("</table>"));
+        assertThat(tableBlock).doesNotContain("\n\n").doesNotContain("| --- |");
     }
 
     /** Docling 把表名同時放在 TableBlock.caption 與緊接的 CAPTION 文字區塊：只輸出一次。註解要保留。 */

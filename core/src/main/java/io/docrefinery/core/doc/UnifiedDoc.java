@@ -10,7 +10,7 @@ import java.util.List;
  * 文件層級的 {@link #textBlocks()}、{@link #tables()}、{@link #images()} 對應需求討論中的
  * text_blocks、raw_tables、cropped_images。
  *
- * @param schemaVersion 本結構的版本，結構有不相容變更時遞增，供舊快取判斷是否要重解析
+ * @param schemaVersion 本結構的版本，結構變更時遞增（1.1 加 issues、1.2 加 ImageBlock.innerTexts），供舊快取判斷是否要重解析
  * @param sourceName    原始檔名
  * @param sourceSha256  原始檔內容雜湊，解析快取去重與溯源用
  * @param engine        產生此文件的解析引擎
@@ -28,7 +28,7 @@ public record UnifiedDoc(
         List<ParseIssue> issues) {
 
     /** 目前的結構版本。 */
-    public static final String CURRENT_SCHEMA_VERSION = "1.1";
+    public static final String CURRENT_SCHEMA_VERSION = "1.2";
 
     public UnifiedDoc {
         pages = pages == null ? List.of() : List.copyOf(pages);

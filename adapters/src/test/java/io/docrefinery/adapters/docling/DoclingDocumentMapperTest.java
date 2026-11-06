@@ -58,6 +58,25 @@ class DoclingDocumentMapperTest {
         assertThat(doc.schemaVersion()).isEqualTo(UnifiedDoc.CURRENT_SCHEMA_VERSION);
     }
 
+    /**
+     * 真實樣本第 17 頁：一張圖（內含兩個圓餅圖）有 40 個子文字（2 個圖標題 + 38 個標籤數字），
+     * 且 picture.captions 為空。圖標題要變成圖說，其餘掛在 innerTexts，都不可變成獨立段落。
+     */
+    @Test
+    void attachesPictureChildTextsToImage() {
+        JsonNode response = TestResources.json("docling/convert-response-p17.json");
+
+        UnifiedDoc doc = DoclingDocumentMapper.map(response.get("document").get("json_content"),
+                "report.pdf", "sha", ENGINE);
+
+        ImageBlock image = doc.images().getFirst();
+        assertThat(image.caption()).isEqualTo("圖1 失業者曾遇就業機會卻未接受之主要原因 圖2 失業者未遇就業機會之主要原因");
+        assertThat(image.innerTexts()).hasSize(38).startsWith("待遇不符期望", "65.10%");
+        // 只剩圖外的 6 個文字區塊（含頁首）
+        assertThat(doc.textBlocks()).hasSize(6);
+        assertThat(doc.textBlocks()).extracting(TextBlock::text).doesNotContain("65.10%", "待遇不符期望");
+    }
+
     /** 閱讀順序依 body 樹走訪：群組要展開，表格/圖片的子項（表名）緊接在後。 */
     @Test
     void followsBodyTreeForReadingOrder() {

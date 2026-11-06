@@ -69,7 +69,7 @@ public class ImageOffloader {
         String key = PREFIX + sha256 + "/p" + pageNo + "-" + index + "." + extensionOf(image.mimeType());
         store.put(key, content, image.mimeType());
         return new ImageBlock(image.id(), image.pageNo(), image.bbox(), image.furniture(), image.mimeType(),
-                null, key, image.caption());
+                null, key, image.caption(), image.innerTexts());
     }
 
     /** MIME → 副檔名；未知為 bin。 */

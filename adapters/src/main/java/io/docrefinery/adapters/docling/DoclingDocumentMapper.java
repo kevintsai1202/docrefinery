@@ -27,8 +27,11 @@ import tools.jackson.databind.node.MissingNode;
  * 真正的順序在 {@code body} 樹（以 {@code $ref} 指向各項目，群組可巢狀）。轉換時依序走訪
  * body 樹、furniture 樹，最後把沒被任何節點引用的「孤兒」項目補在所屬頁面最後，確保不遺失內容。
  *
- * <p>表格、圖片的子節點（表名、註解）會緊接在表格、圖片之後成為文字區塊；表名另外寫進
- * {@link TableBlock#caption()}／{@link ImageBlock#caption()} 方便直接取用。
+ * <p>表格的子節點（表名、註解）會緊接在表格之後成為文字區塊；表名另外寫進 {@link TableBlock#caption()}。
+ *
+ * <p>圖片的子節點分三種：列在 {@code captions[]} 的照表格方式處理；其餘 label 為 caption 的
+ * （Docling 常把圖標題放在子節點卻沒列進 captions）併成 {@link ImageBlock#caption()}；
+ * 其他文字（圖表內的標籤、數值）收進 {@link ImageBlock#innerTexts()}，不成為獨立段落。
  */
 public final class DoclingDocumentMapper {
 
@@ -99,12 +102,66 @@ public final class DoclingDocumentMapper {
             if (!ref.isEmpty() && !visited.add(ref)) {
                 return;
             }
+            if (ref.startsWith("#/pictures/")) {
+                visitPicture(ref, node);
+                return;
+            }
             Block block = toBlock(ref, node);
             if (block != null) {
                 blocksByPage.computeIfAbsent(block.pageNo(), k -> new ArrayList<>()).add(block);
             }
             for (JsonNode child : node.path("children")) {
                 visit(resolve(child.path("$ref").asString("")));
+            }
+        }
+
+        /**
+         * 圖片：先收集子節點文字（圖標題、圖內文字）再建立 ImageBlock；列在 captions[] 的子節點，
+         * 以及圖內的表格、圖片，在 ImageBlock 之後照一般方式走訪。
+         */
+        private void visitPicture(String ref, JsonNode node) {
+            Set<String> captionRefs = new HashSet<>();
+            for (JsonNode cap : node.path("captions")) {
+                captionRefs.add(cap.path("$ref").asString(""));
+            }
+            /** 未列進 captions[] 但 label 為 caption 的子文字。 */
+            List<String> childCaptions = new ArrayList<>();
+            /** 圖內文字。 */
+            List<String> inner = new ArrayList<>();
+            /** ImageBlock 之後再照一般方式走訪的子節點。 */
+            List<JsonNode> later = new ArrayList<>();
+            for (JsonNode child : node.path("children")) {
+                collectPictureChild(child.path("$ref").asString(""), captionRefs, childCaptions, inner, later);
+            }
+            ImageBlock image = toImage(ref, node, childCaptions, inner);
+            blocksByPage.computeIfAbsent(image.pageNo(), k -> new ArrayList<>()).add(image);
+            for (JsonNode n : later) {
+                visit(n);
+            }
+        }
+
+        /** 遞迴收集圖片子節點（群組可巢狀）；收進圖片的文字標記為已走訪，避免孤兒補回時重複出現。 */
+        private void collectPictureChild(String ref, Set<String> captionRefs, List<String> childCaptions,
+                                         List<String> inner, List<JsonNode> later) {
+            JsonNode node = resolve(ref);
+            if (node.isMissingNode()) {
+                return;
+            }
+            if (captionRefs.contains(ref) || ref.startsWith("#/tables/") || ref.startsWith("#/pictures/")) {
+                later.add(node);
+                return;
+            }
+            if (!visited.add(ref)) {
+                return;
+            }
+            if (ref.startsWith("#/texts/")) {
+                String text = node.path("text").asString(node.path("orig").asString("")).strip();
+                if (!text.isEmpty()) {
+                    ("caption".equals(node.path("label").asString("")) ? childCaptions : inner).add(text);
+                }
+            }
+            for (JsonNode child : node.path("children")) {
+                collectPictureChild(child.path("$ref").asString(""), captionRefs, childCaptions, inner, later);
             }
         }
 
@@ -117,7 +174,7 @@ public final class DoclingDocumentMapper {
                 return toTable(ref, node);
             }
             if (ref.startsWith("#/pictures/")) {
-                return toImage(ref, node);
+                return toImage(ref, node, List.of(), List.of());
             }
             return null;
         }
@@ -148,7 +205,11 @@ public final class DoclingDocumentMapper {
                     captionOf(node), null);
         }
 
-        private ImageBlock toImage(String ref, JsonNode node) {
+        /**
+         * @param childCaptions 未列進 captions[] 的圖標題子文字；captions[] 為空時用來組圖說
+         * @param innerTexts    圖內文字
+         */
+        private ImageBlock toImage(String ref, JsonNode node, List<String> childCaptions, List<String> innerTexts) {
             JsonNode image = node.path("image");
             String uri = image.path("uri").asString(null);
             String mime = image.path("mimetype").asString(null);
@@ -165,8 +226,12 @@ public final class DoclingDocumentMapper {
             } else {
                 sourceRef = uri;
             }
+            String caption = captionOf(node);
+            if (caption == null && !childCaptions.isEmpty()) {
+                caption = String.join(" ", childCaptions);
+            }
             return new ImageBlock(ref, pageNo(node), bbox(node), isFurniture(node, null),
-                    mime, base64, sourceRef, captionOf(node));
+                    mime, base64, sourceRef, caption, innerTexts);
         }
 
         /** 把 captions 引用到的文字串接起來；沒有表名時回傳 null。 */

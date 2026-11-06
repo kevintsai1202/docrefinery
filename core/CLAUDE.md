@@ -43,6 +43,7 @@ mvn -pl adapters -am clean test 2>&1 | Tee-Object -FilePath logs/mvn-adapters.lo
 - 引擎沒提供的值用 `null`（例如 `Page.width/height`、`Block.bbox`），不要塞假值。
 - `TableBlock` 只存儲存格與跨度；`grid()` 是衍生檢視，合併儲存格的文字填滿其涵蓋範圍，未覆蓋處為空字串。
 - 版面裝飾（頁首、頁尾、頁碼）以 `furniture=true` 標記保留，不在 core 或 adapter 階段刪除。
+- `ImageBlock.innerTexts`（1.2 新增）：圖表內的標籤、數值等片段；沒有結構，不進正文 MD，日後圖表語義改由視覺模型描述。
 - `ImageBlock`：adapter 剛產出時可能帶 `dataBase64`；寫入資料庫前一律由 api 的 `ImageOffloader` 移到物件儲存，之後 `sourceRef` 是物件鍵（`images/...`）。
 - 引擎回報的非致命問題放 `UnifiedDoc.issues`（`ParseIssue`，1.1 版新增）；mapper 用不含 issues 的建構子，adapter 依引擎狀態以 `withIssues(...)` 附加。
 - 文件層級的 `textBlocks()`、`tables()`、`images()`、`pageCount()` 是衍生方法，**不序列化**（測試有檢查）。新增衍生方法時不要用 `getXxx` 命名，否則 Jackson 會把它寫進 JSON。
@@ -53,7 +54,8 @@ mvn -pl adapters -am clean test 2>&1 | Tee-Object -FilePath logs/mvn-adapters.lo
 
 - 每頁前加 `<!-- page N -->`（`PAGE_MARKER`），供預覽分頁、日後切塊溯源。
 - TITLE → `#`；SECTION_HEADER 層級 n → n+1 個 `#`（上限 6），無層級 → `##`。目前 Docling 未開 `do_pdf_heading_hierarchy`，標題層級都相同。
-- furniture 不輸出；表格以 `grid()` 展開成 GFM 表格（合併值重複、第一列當表頭、`|` 跳脫、換行改 `<br>`）。
+- furniture 不輸出。表格：**沒有合併儲存格 → GFM 表格**（第一列當表頭、`|` 跳脫、換行改 `<br>`）；**有合併儲存格 → HTML `<table>`** 保留 rowspan／colspan（整張表一個連續 HTML 區塊、中間不可有空行，文字跳脫 HTML）。代價是進向量資料庫的文字夾帶少量 HTML 標籤。
+- `ImageBlock.innerTexts`（圖內文字）不輸出到 MD。
 - 表名、圖說只輸出一次（同頁有相同 caption 的 CAPTION 文字區塊略過）；FOOTNOTE 保留。
 - 圖片連結由 `ImageLinker` 決定：預設是物件鍵，預覽用取圖 API 網址。
 - MD 不跳脫原文 HTML，轉成 HTML 顯示時由呼叫端跳脫。

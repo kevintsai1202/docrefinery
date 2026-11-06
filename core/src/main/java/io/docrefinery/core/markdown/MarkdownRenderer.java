@@ -4,10 +4,13 @@ import io.docrefinery.core.doc.Block;
 import io.docrefinery.core.doc.ImageBlock;
 import io.docrefinery.core.doc.Page;
 import io.docrefinery.core.doc.TableBlock;
+import io.docrefinery.core.doc.TableCell;
 import io.docrefinery.core.doc.TextBlock;
 import io.docrefinery.core.doc.TextRole;
 import io.docrefinery.core.doc.UnifiedDoc;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -20,8 +23,9 @@ import java.util.regex.Pattern;
  *   <li>標題：TITLE → {@code #}；SECTION_HEADER 層級 n → n+1 個 {@code #}（最多 6），無層級 → {@code ##}。
  *       Docling 未開 {@code do_pdf_heading_hierarchy} 時，所有標題層級都相同。</li>
  *   <li>頁首、頁尾、頁碼（furniture）不輸出。</li>
- *   <li>表格：GFM 不支援合併儲存格，以 {@link TableBlock#grid()} 展開（合併值重複），第一列當表頭。
- *       這是刻意的取捨：MD 表格只供閱讀與語意檢索，精確結構保留在 TableBlock 給清洗入庫使用。</li>
+ *   <li>表格：沒有合併儲存格時輸出 GFM 表格（第一列當表頭）；有合併儲存格時輸出 HTML {@code <table>}
+ *       保留 rowspan／colspan（GFM 無法表達，多層表頭攤平會錯位）。代價是進向量資料庫的文字夾帶少量 HTML 標籤。
+ *       精確結構仍以 TableBlock 為準，供清洗入庫使用。</li>
  *   <li>表名、圖說只輸出一次：Docling 會把它同時放在 TableBlock/ImageBlock 的 caption 與緊接的
  *       CAPTION 文字區塊，後者在同頁有相同 caption 時略過。註解（FOOTNOTE）保留，常含單位說明。</li>
  *   <li>圖片：{@code ![圖說](連結)} 加斜體圖說；連結由 {@link ImageLinker} 決定。</li>
@@ -129,16 +133,59 @@ public final class MarkdownRenderer {
         if (table.caption() != null && !table.caption().isBlank()) {
             md.append("**").append(oneLine(table.caption().strip())).append("**\n\n");
         }
-        String[][] grid = table.grid();
-        if (grid.length == 0 || table.numCols() == 0) {
+        if (table.numRows() == 0 || table.numCols() == 0) {
             return;
         }
+        boolean merged = table.cells().stream().anyMatch(c -> c.rowSpan() > 1 || c.colSpan() > 1);
+        if (merged) {
+            appendHtmlTable(md, table);
+            return;
+        }
+        String[][] grid = table.grid();
         appendRow(md, grid[0]);
         md.append('|').append(" --- |".repeat(table.numCols())).append('\n');
         for (int r = 1; r < grid.length; r++) {
             appendRow(md, grid[r]);
         }
         md.append('\n');
+    }
+
+    /**
+     * 有合併儲存格的表格輸出成 HTML。整張表是一個連續的 HTML 區塊（CommonMark 遇空行即結束 HTML 區塊），
+     * 欄標題用 th，文字跳脫 HTML、換行改 br。
+     */
+    private static void appendHtmlTable(StringBuilder md, TableBlock table) {
+        md.append("<table>\n");
+        for (int r = 0; r < table.numRows(); r++) {
+            final int row = r;
+            List<TableCell> cells = table.cells().stream().filter(c -> c.row() == row)
+                    .sorted(Comparator.comparingInt(TableCell::col)).toList();
+            if (cells.isEmpty()) {
+                // 整列都被上方 rowspan 覆蓋時仍要輸出 tr，列數才對得上
+                md.append("<tr></tr>\n");
+                continue;
+            }
+            md.append("<tr>");
+            for (TableCell c : cells) {
+                String tag = c.columnHeader() ? "th" : "td";
+                md.append('<').append(tag);
+                if (c.rowSpan() > 1) {
+                    md.append(" rowspan=\"").append(c.rowSpan()).append('"');
+                }
+                if (c.colSpan() > 1) {
+                    md.append(" colspan=\"").append(c.colSpan()).append('"');
+                }
+                md.append('>').append(htmlText(c.text())).append("</").append(tag).append('>');
+            }
+            md.append("</tr>\n");
+        }
+        md.append("</table>\n\n");
+    }
+
+    /** HTML 儲存格文字：跳脫 & < > "，換行改 br。 */
+    private static String htmlText(String text) {
+        return text.strip().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("\r\n", "<br>").replace("\n", "<br>");
     }
 
     private static void appendRow(StringBuilder md, String[] row) {

@@ -53,6 +53,17 @@ class ImageOffloaderTest {
         assertThat(UnifiedDocJson.write(out)).doesNotContain(Base64.getEncoder().encodeToString(PNG));
     }
 
+    /** 圖表內文字（innerTexts）要隨圖片保留。 */
+    @Test
+    void keepsInnerTexts() {
+        ImageBlock chart = new ImageBlock("#/pictures/0", 1, null, false, "image/png",
+                Base64.getEncoder().encodeToString(PNG), null, "圖 1", List.of("65.10%"));
+
+        UnifiedDoc out = offloader.offload(doc(new Page(1, null, null, List.of(chart))));
+
+        assertThat(out.images().getFirst().innerTexts()).containsExactly("65.10%");
+    }
+
     /** 頁碼不同的圖片編號各自從 0 起，分批解析時鍵也不會撞。 */
     @Test
     void keysAreUniquePerPage() {

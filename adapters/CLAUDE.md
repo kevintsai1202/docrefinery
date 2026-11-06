@@ -63,6 +63,7 @@ mvn -pl adapters -am clean test "-Dtest=DoclingLiveTest" "-Dsurefire.failIfNoSpe
 - 座標 `coord_origin` 常為 `BOTTOMLEFT`，需用 `pages[頁碼].size.height` 翻轉 y；表格儲存格內的 bbox 則是 `TOPLEFT`。
 - `prov` 是陣列，取第一個；`pages` 是以字串頁碼為鍵的物件。
 - 表格的表名、註解是表格的子節點（`captions`、`footnotes`），會緊接在表格後成為文字區塊；表名另外寫入 `TableBlock.caption`。
+- **圖片的子節點**：Docling 會把圖表內辨識出的標籤、數值都掛成圖片的子文字（實測第 17 頁一張圖 40 個：2 個 label=caption 的圖標題 + 38 個標籤數字，且 `captions[]` 為空）。處理規則：列在 `captions[]` 的照表格方式輸出成文字區塊；未列入但 label=caption 的併成 `ImageBlock.caption`；其餘收進 `ImageBlock.innerTexts`，不成為獨立段落。圖內的表格、圖片照一般方式走訪。fixture：`docling/convert-response-p17.json`。
 - 效能：CPU 版每頁約 25～42 秒。預設讀取逾時 15 分鐘；服務端同步等待上限由 deploy 的 `DOCLING_MAX_SYNC_WAIT` 控制，兩者要一起調。
 - `partial_success` 時保留已解析內容，`errors[]`（`component_type`、`module_name`、`error_message`、`page_no`，已對照服務的 `/openapi.json` 的 `ErrorItem`）轉成 `UnifiedDoc.issues`（`ParseIssue`）；`failure`／`skipped` 丟 `ParserException`。
 

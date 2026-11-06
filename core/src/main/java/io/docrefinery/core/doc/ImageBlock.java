@@ -1,5 +1,7 @@
 package io.docrefinery.core.doc;
 
+import java.util.List;
+
 /**
  * 裁切圖片區塊（cropped image）：圖表、照片等。
  *
@@ -14,6 +16,8 @@ package io.docrefinery.core.doc;
  * @param dataBase64 圖片內容的 Base64 字串（不含 data URI 前綴），沒有則為 null
  * @param sourceRef  引擎給的圖片路徑或網址，沒有則為 null
  * @param caption    圖說，沒有則為 null
+ * @param innerTexts 圖內文字（例如圖表的標籤與數值，引擎從圖中辨識出的片段，依原順序）；1.2 版新增。
+ *                   這些片段沒有結構，不放進正文 MD；日後圖表語義由視覺模型產生描述
  */
 public record ImageBlock(
         String id,
@@ -23,5 +27,16 @@ public record ImageBlock(
         String mimeType,
         String dataBase64,
         String sourceRef,
-        String caption) implements Block {
+        String caption,
+        List<String> innerTexts) implements Block {
+
+    public ImageBlock {
+        innerTexts = innerTexts == null ? List.of() : List.copyOf(innerTexts);
+    }
+
+    /** 沒有圖內文字的圖片。 */
+    public ImageBlock(String id, int pageNo, BBox bbox, boolean furniture, String mimeType, String dataBase64,
+                      String sourceRef, String caption) {
+        this(id, pageNo, bbox, furniture, mimeType, dataBase64, sourceRef, caption, List.of());
+    }
 }
