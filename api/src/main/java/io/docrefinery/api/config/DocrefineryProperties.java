@@ -1,0 +1,80 @@
+package io.docrefinery.api.config;
+
+import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * Docrefinery 設定（application.yml 的 {@code docrefinery.*}，可用環境變數覆寫）。
+ *
+ * @param tenant  M2a 尚無認證，所有資料歸到此租戶
+ * @param docling docling-serve 連線
+ * @param s3      物件儲存連線
+ * @param worker  背景解析 worker
+ */
+@ConfigurationProperties("docrefinery")
+public record DocrefineryProperties(
+        @DefaultValue("default") String tenant,
+        @DefaultValue Docling docling,
+        @DefaultValue S3 s3,
+        @DefaultValue Worker worker) {
+
+    /**
+     * docling-serve 連線設定。
+     *
+     * @param baseUrl         服務位址
+     * @param connectTimeout  連線逾時
+     * @param readTimeout     單次轉換的讀取逾時；須大於 docling-serve 的 DOCLING_SERVE_MAX_SYNC_WAIT
+     * @param tableMode       表格模式 accurate／fast
+     * @param documentTimeout 傳給 docling-serve 的單次轉換上限
+     */
+    public record Docling(
+            @DefaultValue("http://localhost:5001") String baseUrl,
+            @DefaultValue("10s") Duration connectTimeout,
+            @DefaultValue("15m") Duration readTimeout,
+            @DefaultValue("accurate") String tableMode,
+            @DefaultValue("10m") Duration documentTimeout) {
+    }
+
+    /**
+     * S3 相容物件儲存設定（本機 RustFS）。
+     *
+     * @param endpoint              服務位址；AWS S3 留空
+     * @param region                區域
+     * @param accessKey             存取金鑰
+     * @param secretKey             秘密金鑰
+     * @param bucket                bucket
+     * @param pathStyle             路徑式定址（RustFS 需要）
+     * @param createBucketIfMissing 啟動時自動建立 bucket
+     */
+    public record S3(
+            @DefaultValue("http://localhost:9000") String endpoint,
+            @DefaultValue("us-east-1") String region,
+            @DefaultValue("docrefinery") String accessKey,
+            @DefaultValue("docrefinery-dev-secret") String secretKey,
+            @DefaultValue("docrefinery") String bucket,
+            @DefaultValue("true") boolean pathStyle,
+            @DefaultValue("true") boolean createBucketIfMissing) {
+    }
+
+    /**
+     * 背景解析 worker 設定。
+     *
+     * <p>批次大小的取捨：CPU 版 docling-serve 實測每頁 25～74 秒，5 頁最壞約 370 秒，
+     * 低於 docling-serve 同步等待上限 600 秒並留有餘裕；10 頁最壞 740 秒會逾時。
+     * 租約須大於單批最壞耗時（≈ docling 讀取逾時 15 分鐘），否則解析中的任務會被其他 worker 搶走。
+     *
+     * @param enabled      是否啟用排程（測試時關閉，改手動呼叫）
+     * @param pollInterval 無任務時的輪詢間隔
+     * @param batchSize    每批送給引擎的頁數
+     * @param maxAttempts  每個任務最多嘗試次數
+     * @param lease        解析租約；每完成一批續租
+     */
+    public record Worker(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("5s") Duration pollInterval,
+            @DefaultValue("5") int batchSize,
+            @DefaultValue("3") int maxAttempts,
+            @DefaultValue("20m") Duration lease) {
+    }
+}

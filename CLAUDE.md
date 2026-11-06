@@ -7,7 +7,7 @@
 - 使用說明與指令：[README.md](README.md)
 
 本檔只放跨模組的規則。各模組目錄有自己的 CLAUDE.md，只開發單一模組時讀該模組的即可：
-[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
+[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
 
 ## 不可違反的架構原則
 
@@ -23,14 +23,14 @@
 
 | 模組 | 狀態 | 責任 | 可相依 |
 | --- | --- | --- | --- |
-| `core` | ✅ M1 | `UnifiedDoc` 資料結構、`ParserAdapter` 介面 | （無專案內相依；不得相依 Spring） |
-| `adapters` | ✅ M1 | `ParserAdapter` 實作：Docling（主力）、MinerU（僅單元測試） | core |
+| `core` | ✅ M1／M2a | `UnifiedDoc` 資料結構、`ParserAdapter`、`ObjectStore` 介面、`TaskStatus` 狀態轉移 | （無專案內相依；不得相依 Spring） |
+| `adapters` | ✅ M1／M2a | `ParserAdapter` 實作：Docling（主力）、MinerU（僅單元測試）；`PdfPageCounter` | core |
 | `pipeline` | 規劃中（M3） | 表格分類、欄位對齊、正規化、驗證、入庫流程 | core、llm、storage |
 | `llm` | 規劃中（M2） | `LLMGateway`：包 Spring AI `ChatClient`，記錄出境片段、模型、用量；遮罩規則 | core |
 | `audit` | 規劃中（M3） | Embabel 稽核 agent：跨表一致性、evaluator 迴圈、人工覆核 | core、llm、storage |
-| `storage` | 規劃中（M2） | PostgreSQL / pgvector / DuckDB 存取 | core |
+| `storage` | ✅ M2a | PostgreSQL（JPA + Flyway）、pgvector、S3 物件儲存；DuckDB 選用，M3 再評估 | core |
 | `mcp` | 規劃中（M4） | Spring AI MCP Server（`@McpTool`）、查詢 agent | core、storage、llm |
-| `api` | 規劃中（M2） | REST 上傳、任務查詢、點數 Gateway；組裝所有模組的 Spring Boot 應用 | 全部 |
+| `api` | ✅ M2a（點數 M2b） | Spring Boot 應用：REST 上傳、任務查詢、背景解析 worker；之後加點數 Gateway | 全部 |
 | `profiles/` | 規劃中（M3） | 行業 YAML（非 Maven 模組） | — |
 | `deploy/` | ✅ M1 | docker-compose 與環境設定（非 Maven 模組） | — |
 
@@ -48,6 +48,8 @@
 - Java 21、Maven 多模組、Spring Boot **4.1.1**（跟隨 Embabel 1.5.4 的相依線；Embabel 升級前不升 Boot）。
 - Spring AI 由 Embabel starter 傳遞，**不自行加 Spring AI BOM**（M2 起適用）。
 - Jackson **3**（`tools.jackson.*`；註解仍是 `com.fasterxml.jackson.annotation`）。常見改名：`asText()`→`asString()`、`textValue()`→`stringValue()`、`isTextual()`→`isString()`；`MissingNode.getInstance()` 取代 `missingNode()`。例外為 unchecked 的 `JacksonException`。
+- 資料庫：PostgreSQL + Spring Data JPA（動態查詢條件用 Specification）+ Flyway。行業事實資料用「固定欄位 + JSONB + 依 Profile 產生 VIEW」；動態部分若 JPA 處理不好，再額外加 jOOQ（開源版只支援開源資料庫，Oracle 需商業授權）。
+- 物件儲存：程式只用 S3 API（AWS SDK v2，path-style），本機用 RustFS。**不使用 MinIO**（社群版已封存、無安全修補）。
 - groupId `io.docrefinery`，artifactId `docrefinery-<模組>`。
 
 ## 建置與測試
@@ -63,7 +65,9 @@ mvn -pl adapters -am clean test 2>&1 | Tee-Object -FilePath logs/mvn-adapters.lo
 mvn clean test 2>&1 | Tee-Object -FilePath logs/mvn-test.log
 ```
 
-- **單元測試不得相依外部服務**（docling-serve、DB、LLM）。需要真實服務的測試命名為 `*LiveTest`，以環境變數閘控（`@EnabledIfEnvironmentVariable`），未設定時自動略過。
+- **單元測試（`*Test`）不得相依外部服務**（docling-serve、DB、LLM、Docker）。
+- **需要 Docker 的整合測試命名 `*IT`**（Testcontainers 起 PostgreSQL、RustFS），只在 `mvn verify` 由 failsafe 執行；模組 pom 需宣告 `maven-failsafe-plugin`（executions 由 Boot parent 綁好）。
+- **需要真實外部服務的測試命名 `*LiveTest`**，以環境變數閘控（`@EnabledIfEnvironmentVariable`），未設定時自動略過。
 - **一律加 `clean`**：VS Code 的 Java language server 會同時寫 `target/`，不 clean 的增量編譯曾出現 `NoClassDefFoundError`、「class file not found」等假錯誤。
 - 收尾驗證只跑受影響模組：改 core 跑 `-pl core` 與 `-pl adapters -am`；只改 adapters 跑 `-pl adapters -am`。
 

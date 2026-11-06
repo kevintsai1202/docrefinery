@@ -1,0 +1,183 @@
+package io.docrefinery.api.task;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.docrefinery.core.doc.EngineInfo;
+import io.docrefinery.core.doc.Page;
+import io.docrefinery.core.doc.UnifiedDoc;
+import io.docrefinery.core.doc.UnifiedDocJson;
+import io.docrefinery.core.parse.ParseOptions;
+import io.docrefinery.core.parse.ParseSource;
+import io.docrefinery.core.parse.ParserAdapter;
+import io.docrefinery.core.parse.ParserException;
+import io.docrefinery.core.storage.ObjectStore;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+/**
+ * 背景 worker 的流程邏輯（交易層以 mock 取代，不需資料庫）。
+ */
+class ParseWorkerTest {
+
+    private static final UUID ID = UUID.randomUUID();
+
+    private TaskTransactions tx;
+    private ObjectStore store;
+    private RecordingParser parser;
+    private ParseWorker worker;
+    /** 模擬資料庫裡的批次內容。 */
+    private final List<String> savedBatches = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        tx = mock(TaskTransactions.class);
+        store = mock(ObjectStore.class);
+        parser = new RecordingParser();
+        worker = new ParseWorker(tx, store, parser);
+        when(tx.batchContents(ID)).thenAnswer(inv -> List.copyOf(savedBatches));
+        org.mockito.Mockito.doAnswer(inv -> savedBatches.add(inv.getArgument(3)))
+                .when(tx).saveBatch(eq(ID), anyInt(), any(PageRange.class), anyString());
+    }
+
+    /** 12 頁、每批 5 頁：分 3 批呼叫引擎，合併後完成。 */
+    @Test
+    void parsesPdfInBatchesAndCompletes() throws IOException {
+        claim(null, 0, pdf(12));
+
+        assertThat(worker.runOnce()).isTrue();
+
+        assertThat(parser.ranges).containsExactly("1-5", "6-10", "11-12");
+        verify(tx).planPages(ID, 12);
+        ArgumentCaptor<UnifiedDoc> merged = ArgumentCaptor.forClass(UnifiedDoc.class);
+        verify(tx).complete(eq(ID), merged.capture());
+        assertThat(merged.getValue().pageCount()).isEqualTo(12);
+        verify(tx, never()).fail(any(), anyString());
+    }
+
+    /** 重試：已完成 5 頁且已有 1 批，從第 6 頁續跑、批次序號接 1。 */
+    @Test
+    void resumesFromCompletedBatches() throws IOException {
+        savedBatches.add(UnifiedDocJson.write(doc(1, 5)));
+        claim(12, 5, pdf(12));
+        when(tx.batchCount(ID)).thenReturn(1);
+
+        worker.runOnce();
+
+        assertThat(parser.ranges).containsExactly("6-10", "11-12");
+        verify(tx).saveBatch(eq(ID), eq(1), eq(new PageRange(6, 10)), anyString());
+        verify(tx, never()).planPages(any(), any());
+        verify(tx).complete(eq(ID), any());
+    }
+
+    /** 非 PDF：不分批，整份一次解析。 */
+    @Test
+    void nonPdfIsParsedWhole() {
+        claim(null, 0, "PK docx".getBytes(StandardCharsets.US_ASCII));
+        parser.wholeDocPages = 3;
+
+        worker.runOnce();
+
+        assertThat(parser.ranges).containsExactly("all");
+        verify(tx).planPages(ID, null);
+        verify(tx).saveBatch(eq(ID), eq(0), eq(new PageRange(1, 3)), anyString());
+        verify(tx).complete(eq(ID), any());
+    }
+
+    /** 引擎失敗：記錄失敗（由交易層決定重試或 FAILED），不呼叫 complete。 */
+    @Test
+    void engineFailureIsRecorded() throws IOException {
+        claim(null, 0, pdf(12));
+        parser.failOn = "6-10";
+
+        worker.runOnce();
+
+        assertThat(parser.ranges).containsExactly("1-5", "6-10");
+        verify(tx).fail(eq(ID), org.mockito.ArgumentMatchers.contains("逾時"));
+        verify(tx, never()).complete(any(), any());
+    }
+
+    @Test
+    void missingSourceObjectIsRecordedAsFailure() {
+        when(tx.claimNext()).thenReturn(Optional.of(claimed(null, 0)));
+        when(store.get("sources/sha")).thenReturn(Optional.empty());
+
+        worker.runOnce();
+
+        verify(tx).fail(eq(ID), org.mockito.ArgumentMatchers.contains("原始檔"));
+    }
+
+    @Test
+    void returnsFalseWhenNothingToDo() {
+        when(tx.claimNext()).thenReturn(Optional.empty());
+
+        assertThat(worker.runOnce()).isFalse();
+    }
+
+    private void claim(Integer totalPages, int pagesDone, byte[] content) {
+        when(tx.claimNext()).thenReturn(Optional.of(claimed(totalPages, pagesDone)));
+        when(store.get("sources/sha")).thenReturn(Optional.of(content));
+    }
+
+    private static ClaimedTask claimed(Integer totalPages, int pagesDone) {
+        return new ClaimedTask(ID, "default", "a.pdf", "sha", "application/pdf", "sources/sha", 5, totalPages,
+                pagesDone, 1);
+    }
+
+    private static byte[] pdf(int pages) throws IOException {
+        try (PDDocument d = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            for (int i = 0; i < pages; i++) {
+                d.addPage(new PDPage());
+            }
+            d.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static UnifiedDoc doc(int first, int last) {
+        return new UnifiedDoc(UnifiedDoc.CURRENT_SCHEMA_VERSION, "a.pdf", "sha", new EngineInfo("fake", null),
+                Instant.now(), IntStream.rangeClosed(first, last).mapToObj(n -> new Page(n, null, null, List.of()))
+                .toList());
+    }
+
+    /** 假引擎：記錄每次呼叫的頁範圍，可指定在某範圍失敗。 */
+    static final class RecordingParser implements ParserAdapter {
+        final List<String> ranges = new ArrayList<>();
+        String failOn;
+        int wholeDocPages = 1;
+
+        @Override
+        public String engineName() {
+            return "fake";
+        }
+
+        @Override
+        public UnifiedDoc parse(ParseSource source, ParseOptions options) {
+            String range = options.hasPageRange() ? options.firstPage() + "-" + options.lastPage() : "all";
+            ranges.add(range);
+            if (range.equals(failOn)) {
+                throw new ParserException("fake", "第 6 頁起逾時");
+            }
+            return options.hasPageRange() ? doc(options.firstPage(), options.lastPage()) : doc(1, wholeDocPages);
+        }
+    }
+}

@@ -1,0 +1,47 @@
+# docrefinery-storage — 模組指引
+
+跨模組規則見 [../CLAUDE.md](../CLAUDE.md)；資料結構見 [../core/CLAUDE.md](../core/CLAUDE.md)。
+
+## 責任與邊界
+
+**放這裡**
+- PostgreSQL 存取：JPA Entity、Spring Data Repository、Flyway migration（`src/main/resources/db/migration`）。
+- 物件儲存實作：`S3ObjectStore`（實作 core 的 `ObjectStore`，AWS SDK v2）。
+
+**不放這裡**
+- 業務流程（任務排程、解析、上傳受理）：屬 api。
+- Spring Bean 組裝：storage 不宣告 `@Configuration`；`S3ObjectStore` 由 api 以 `S3ObjectStore.create(settings)` 建立。Repository 由應用的自動設定掃描（應用類別放在根套件 `io.docrefinery`）。
+
+## 相依
+
+- 專案內：core。
+- 外部：spring-boot-starter-data-jpa、spring-boot-starter-flyway、flyway-database-postgresql、postgresql（runtime）、`software.amazon.awssdk:s3`。
+
+## 建置與測試（PowerShell 7，於專案根目錄）
+
+```powershell
+# 需要 Docker（Testcontainers 起 PostgreSQL 與 RustFS）；*IT 只在 verify 執行
+mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-verify.log
+```
+
+## 資料表（V1）
+
+| 表 | 用途 |
+| --- | --- |
+| `parse_task` | 解析任務：狀態、嘗試次數、分批進度（`total_pages`／`pages_done`）、租約（`lease_expires_at`）、`@Version` |
+| `parse_task_batch` | 分批結果（jsonb）；重試時從最後一批續跑，合併成功後刪除。唯一鍵 (task_id, batch_no) 防重複寫入 |
+| `parsed_document` | 合併後的 UnifiedDoc（jsonb），同時是解析快取：唯一鍵 (tenant_id, source_sha256, engine, schema_version) |
+
+所有表都有 `tenant_id`（M2a 固定 `default`）。
+
+## 慣例與已知陷阱
+
+- **結構變更只加新的 Flyway 版本檔**（V2、V3…），不改已套用的版本。V1 在 2026-11-06 首次套用到本機 compose 資料庫。
+- `ddl-auto=validate`：Hibernate 只驗證、不改表。
+- **雜湊欄位用 `VARCHAR(64)`，不要用 `CHAR(n)`**：PostgreSQL 回報為 `bpchar`，Hibernate validate 會判定型別不符而啟動失敗。
+- jsonb 欄位以 `String` + `@JdbcTypeCode(SqlTypes.JSON)` + `columnDefinition = "jsonb"` 映射，存入的是真正的 JSON（IT 以 `content->>'key'` 驗證過，不會被包成字串）。
+- 狀態變更只透過 `ParseTaskEntity` 的方法（`startParsing`、`batchCompleted`、`completed`、`failedAttempt`），內部用 `TaskStatus.requireTransitionTo` 檢查。
+- `lockNextClaimable` 用 `FOR UPDATE SKIP LOCKED`，**必須在交易內呼叫**；多 worker 並行不會撿到同一筆（IT 已驗證）。
+- 不要把實體帶出交易、跨外部 HTTP 呼叫後再存回（`@Version` 衝突）；每次更新在短交易內依 id 重讀。
+- S3：`S3ObjectStore.create` 已設 path-style 與 checksum `WHEN_REQUIRED`（非 AWS 的 S3 相容服務需要）。不使用 MinIO。
+- Testcontainers 2.x：`org.testcontainers.postgresql.PostgreSQLContainer`（artifact `testcontainers-postgresql`）；RustFS 用 `GenericContainer` 等 `/health`。測試映像沿用 compose 的 `pgvector/pgvector:pg17`、`rustfs/rustfs:1.0.4`。

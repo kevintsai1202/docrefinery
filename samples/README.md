@@ -14,6 +14,10 @@ Invoke-WebRequest -Uri 'https://ws.dgbas.gov.tw/001/Upload/463/relfile/11091/236
   -OutFile samples/raw/114-manpower-utilization-survey.pdf
 ```
 
+## 衍生樣本
+
+- `p16-17.pdf`：從上表報告取第 16–17 頁另存，供 `scripts/m2a-smoke.ps1` 煙霧測試（`ParseFlowLiveTest` 則在測試內自行擷取，不需此檔）。
+
 ## 測試用頁面
 
 | 頁 | 內容 | 用途 |

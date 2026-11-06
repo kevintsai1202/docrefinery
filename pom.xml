@@ -26,11 +26,17 @@
     <modules>
         <module>core</module>
         <module>adapters</module>
+        <module>storage</module>
+        <module>api</module>
     </modules>
 
     <properties>
         <java.version>21</java.version>
         <jsoup.version>1.24.1</jsoup.version>
+        <!-- S3 客戶端（物件儲存只走 S3 API，本機接 RustFS） -->
+        <awssdk.version>2.57.10</awssdk.version>
+        <!-- 讀取 PDF 頁數以分批解析 -->
+        <pdfbox.version>3.0.8</pdfbox.version>
     </properties>
 
     <dependencyManagement>
@@ -39,6 +45,28 @@
                 <groupId>io.docrefinery</groupId>
                 <artifactId>docrefinery-core</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.docrefinery</groupId>
+                <artifactId>docrefinery-adapters</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.docrefinery</groupId>
+                <artifactId>docrefinery-storage</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${awssdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>pdfbox</artifactId>
+                <version>${pdfbox.version}</version>
             </dependency>
             <!-- MinerU 的表格以 HTML 回傳，用 jsoup 還原合併儲存格 -->
             <dependency>

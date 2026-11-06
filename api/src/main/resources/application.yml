@@ -1,0 +1,47 @@
+# Docrefinery 應用設定。本機開發值對應 deploy/.env；各值可用環境變數覆寫
+# （Spring 寬鬆綁定，例如 DOCREFINERY_S3_ENDPOINT、SPRING_DATASOURCE_URL）。
+server:
+  # 8080、8088 常被其他本機專案占用
+  port: 8090
+
+spring:
+  application:
+    name: docrefinery
+  datasource:
+    url: jdbc:postgresql://localhost:${POSTGRES_HOST_PORT:5433}/${POSTGRES_DB:docrefinery}
+    username: ${POSTGRES_USER:docrefinery}
+    password: ${POSTGRES_PASSWORD:docrefinery}
+  jpa:
+    # 資料表由 Flyway 管理，Hibernate 只驗證
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  servlet:
+    multipart:
+      # 政府報告等大型 PDF 可達數十 MB
+      max-file-size: 200MB
+      max-request-size: 210MB
+
+docrefinery:
+  tenant: default
+  docling:
+    base-url: http://localhost:${DOCLING_HOST_PORT:5001}
+    read-timeout: 15m
+    document-timeout: 10m
+    table-mode: accurate
+  s3:
+    endpoint: http://localhost:${RUSTFS_API_PORT:9000}
+    region: us-east-1
+    access-key: ${RUSTFS_ACCESS_KEY:docrefinery}
+    secret-key: ${RUSTFS_SECRET_KEY:docrefinery-dev-secret}
+    bucket: docrefinery
+    path-style: true
+    create-bucket-if-missing: true
+  worker:
+    enabled: true
+    poll-interval: 5s
+    # 5 頁 × 最壞 74 秒/頁 ≈ 370 秒 < docling-serve 同步上限 600 秒
+    batch-size: 5
+    max-attempts: 3
+    # 須大於單批最壞耗時（docling read-timeout 15 分鐘）
+    lease: 20m
