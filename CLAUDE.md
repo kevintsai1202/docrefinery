@@ -1,0 +1,79 @@
+# Docrefinery（文煉）— 專案層級指引
+
+把 PDF／掃描文件解析成可查詢的結構化資料庫，以 MCP Tools 對外提供。核心價值在解析之後的資料治理（清洗 → 對齊 → 驗證 → 入庫 → 查詢）；解析引擎只當黑盒子呼叫。
+
+- 架構決策與理由：[需求討論.md](需求討論.md)（策略 C：自建核心中台 + 可插拔解析 adapter）
+- 已定案事項、四層架構、MVP 里程碑、命名：[產品規劃.md](產品規劃.md)
+- 使用說明與指令：[README.md](README.md)
+
+本檔只放跨模組的規則。各模組目錄有自己的 CLAUDE.md，只開發單一模組時讀該模組的即可：
+[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
+
+## 不可違反的架構原則
+
+1. **不改解析引擎原始碼**：docling-serve、MinerU 以官方容器 + HTTP 呼叫，不 fork、不魔改。效能靠 worker 水平擴充，不靠重寫。
+2. **解析在本地**：不使用 LlamaParse 等雲端解析 API；原檔與裁切圖片不出境。雲端 LLM 只收解析後的文字與表格片段，且一律經 `LLMGateway`（M2 起）。
+3. **`UnifiedDoc` 是唯一的跨模組文件格式**：解析之後的所有模組只認 `UnifiedDoc`，不得直接讀引擎原始 JSON。
+4. **主 pipeline 確定性、設定檔驅動**：解析、清洗、入庫不交給 agent 規劃器；Embabel 只用於稽核（audit）與查詢（mcp）。
+5. **行業差異寫在 Industry Profile YAML**，不寫死在程式。
+
+## 模組地圖與相依方向
+
+相依只能由上往下（右欄），不得反向，也不得跨過 core 直接相依其他模組的實作。
+
+| 模組 | 狀態 | 責任 | 可相依 |
+| --- | --- | --- | --- |
+| `core` | ✅ M1 | `UnifiedDoc` 資料結構、`ParserAdapter` 介面 | （無專案內相依；不得相依 Spring） |
+| `adapters` | ✅ M1 | `ParserAdapter` 實作：Docling（主力）、MinerU（僅單元測試） | core |
+| `pipeline` | 規劃中（M3） | 表格分類、欄位對齊、正規化、驗證、入庫流程 | core、llm、storage |
+| `llm` | 規劃中（M2） | `LLMGateway`：包 Spring AI `ChatClient`，記錄出境片段、模型、用量；遮罩規則 | core |
+| `audit` | 規劃中（M3） | Embabel 稽核 agent：跨表一致性、evaluator 迴圈、人工覆核 | core、llm、storage |
+| `storage` | 規劃中（M2） | PostgreSQL / pgvector / DuckDB 存取 | core |
+| `mcp` | 規劃中（M4） | Spring AI MCP Server（`@McpTool`）、查詢 agent | core、storage、llm |
+| `api` | 規劃中（M2） | REST 上傳、任務查詢、點數 Gateway；組裝所有模組的 Spring Boot 應用 | 全部 |
+| `profiles/` | 規劃中（M3） | 行業 YAML（非 Maven 模組） | — |
+| `deploy/` | ✅ M1 | docker-compose 與環境設定（非 Maven 模組） | — |
+
+`ParserAdapter` 介面刻意放在 core（不在 adapters），讓 pipeline 只相依 core，換引擎不必動下游。
+
+## 跨模組契約
+
+- **`ParserAdapter.parse` 失敗只丟 `ParserException`**（含引擎名稱），不丟其他 RuntimeException；任務狀態機依此決定重試或標記失敗。
+- **`UnifiedDoc` 結構變更**：遞增 `UnifiedDoc.CURRENT_SCHEMA_VERSION`，並同步更新 adapters 的 mapper 與 fixture 測試。舊快取以版本號判斷是否重解析。
+- **座標與頁碼**：頁碼 1 起算；`BBox` 為左上原點 0..1 比例。各引擎的原始座標只在 adapter 內處理。
+- **溯源**：每個 Block 的 `id` 是引擎原始參照；`sourceSha256` 用於解析快取去重。下游入庫時須保留「檔案雜湊 + 頁碼 + Block id + bbox」。
+
+## 技術基準
+
+- Java 21、Maven 多模組、Spring Boot **4.1.1**（跟隨 Embabel 1.5.4 的相依線；Embabel 升級前不升 Boot）。
+- Spring AI 由 Embabel starter 傳遞，**不自行加 Spring AI BOM**（M2 起適用）。
+- Jackson **3**（`tools.jackson.*`；註解仍是 `com.fasterxml.jackson.annotation`）。常見改名：`asText()`→`asString()`、`textValue()`→`stringValue()`、`isTextual()`→`isString()`；`MissingNode.getInstance()` 取代 `missingNode()`。例外為 unchecked 的 `JacksonException`。
+- groupId `io.docrefinery`，artifactId `docrefinery-<模組>`。
+
+## 建置與測試
+
+指令皆為 PowerShell 7、於專案根目錄執行，輸出 tee 到 `logs/`：
+
+```powershell
+# 只建置／測試單一模組（-am 連帶建置它相依的模組）
+mvn -pl core clean test 2>&1 | Tee-Object -FilePath logs/mvn-core.log
+mvn -pl adapters -am clean test 2>&1 | Tee-Object -FilePath logs/mvn-adapters.log
+
+# 全部單元測試
+mvn clean test 2>&1 | Tee-Object -FilePath logs/mvn-test.log
+```
+
+- **單元測試不得相依外部服務**（docling-serve、DB、LLM）。需要真實服務的測試命名為 `*LiveTest`，以環境變數閘控（`@EnabledIfEnvironmentVariable`），未設定時自動略過。
+- **一律加 `clean`**：VS Code 的 Java language server 會同時寫 `target/`，不 clean 的增量編譯曾出現 `NoClassDefFoundError`、「class file not found」等假錯誤。
+- 收尾驗證只跑受影響模組：改 core 跑 `-pl core` 與 `-pl adapters -am`；只改 adapters 跑 `-pl adapters -am`。
+
+## 新增模組時
+
+1. 在根 `pom.xml` 的 `<modules>` 加入，並於 `<dependencyManagement>` 登記版本。
+2. 依上表的「可相依」設定 pom 相依；不得反向相依。
+3. 建立該模組自己的 `CLAUDE.md`，至少包含：責任與邊界（放什麼／不放什麼）、可相依的模組、單獨建置測試的指令、模組專屬慣例與已知陷阱。格式參考 [core/CLAUDE.md](core/CLAUDE.md)。
+4. 更新本檔「模組地圖」的狀態欄。
+
+## 樣本資料
+
+樣本 PDF 不進版控，來源與下載方式見 [samples/README.md](samples/README.md)。新增樣本時記錄來源網址與下載日期。
