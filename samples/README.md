@@ -18,6 +18,8 @@ Invoke-WebRequest -Uri 'https://ws.dgbas.gov.tw/001/Upload/463/relfile/11091/236
 
 - `p16-17.pdf`：從上表報告取第 16–17 頁另存，供 `scripts/m2a-smoke.ps1` 煙霧測試（`ParseFlowLiveTest` 則在測試內自行擷取，不需此檔）。
 
+- `scan-p16.pdf`：第 16 頁轉成 150dpi 純影像 PDF（模擬掃描檔，無文字層），供 OCR 比較與簡轉繁驗證；產生方式見 `scripts/ocr-benchmark.py` 說明（pypdfium2 render）。
+
 ## 測試用頁面
 
 | 頁 | 內容 | 用途 |

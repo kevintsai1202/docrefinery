@@ -36,6 +36,11 @@
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>
         </dependency>
+        <!-- OCR 文字簡轉繁（掃描頁才套用） -->
+        <dependency>
+            <groupId>com.github.houbb</groupId>
+            <artifactId>opencc4j</artifactId>
+        </dependency>
         <!-- 讀 PDF 總頁數，決定分批解析的頁範圍 -->
         <dependency>
             <groupId>org.apache.pdfbox</groupId>

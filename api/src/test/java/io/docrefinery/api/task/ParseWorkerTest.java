@@ -53,7 +53,7 @@ class ParseWorkerTest {
         tx = mock(TaskTransactions.class);
         store = mock(ObjectStore.class);
         parser = new RecordingParser();
-        worker = new ParseWorker(tx, store, parser, new ImageOffloader(store));
+        worker = new ParseWorker(tx, store, parser, new ImageOffloader(store), true);
         when(tx.batchContents(ID)).thenAnswer(inv -> List.copyOf(savedBatches));
         org.mockito.Mockito.doAnswer(inv -> savedBatches.add(inv.getArgument(3)))
                 .when(tx).saveBatch(eq(ID), anyInt(), any(PageRange.class), anyString());
@@ -131,6 +131,31 @@ class ParseWorkerTest {
         });
     }
 
+    /** 掃描頁（沒有文字層；測試用的空白 PDF 每頁都是）上的 OCR 簡體字轉成繁體。 */
+    @Test
+    void convertsSimplifiedOcrTextOnScannedPages() throws IOException {
+        claim(null, 0, pdf(2));
+        parser.withSimplified = true;
+
+        worker.runOnce();
+
+        assertThat(savedBatches).isNotEmpty().allSatisfy(json -> {
+            assertThat(json).contains("年齡別人數").doesNotContain("年龄别人数");
+        });
+    }
+
+    /** 設定關閉時不轉換。 */
+    @Test
+    void conversionCanBeDisabled() throws IOException {
+        worker = new ParseWorker(tx, store, parser, new ImageOffloader(store), false);
+        claim(null, 0, pdf(2));
+        parser.withSimplified = true;
+
+        worker.runOnce();
+
+        assertThat(savedBatches).allSatisfy(json -> assertThat(json).contains("年龄别人数"));
+    }
+
     @Test
     void missingSourceObjectIsRecordedAsFailure() {
         when(tx.claimNext()).thenReturn(Optional.of(claimed(null, 0)));
@@ -183,6 +208,8 @@ class ParseWorkerTest {
         int wholeDocPages = 1;
         /** 是否在每批第一頁附一張內嵌圖片。 */
         boolean withImage;
+        /** 每頁附一段簡體字文字（模擬 RapidOCR 的輸出）。 */
+        boolean withSimplified;
 
         @Override
         public String engineName() {
@@ -197,6 +224,12 @@ class ParseWorkerTest {
                 throw new ParserException("fake", "第 6 頁起逾時");
             }
             UnifiedDoc doc = options.hasPageRange() ? doc(options.firstPage(), options.lastPage()) : doc(1, wholeDocPages);
+            if (withSimplified) {
+                doc = new UnifiedDoc(doc.schemaVersion(), doc.sourceName(), doc.sourceSha256(), doc.engine(),
+                        doc.parsedAt(), doc.pages().stream().map(p -> new Page(p.pageNo(), null, null, List.of(
+                        new io.docrefinery.core.doc.TextBlock("t", p.pageNo(), null, false,
+                                io.docrefinery.core.doc.TextRole.PARAGRAPH, "年龄别人数", null)))).toList());
+            }
             if (!withImage) {
                 return doc;
             }

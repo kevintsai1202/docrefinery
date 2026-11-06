@@ -13,6 +13,7 @@ import org.springframework.util.unit.DataSize;
  * @param s3      物件儲存連線
  * @param worker  背景解析 worker
  * @param upload  上傳檢查
+ * @param ocr     OCR 後處理
  */
 @ConfigurationProperties("docrefinery")
 public record DocrefineryProperties(
@@ -20,7 +21,17 @@ public record DocrefineryProperties(
         @DefaultValue Docling docling,
         @DefaultValue S3 s3,
         @DefaultValue Worker worker,
-        @DefaultValue Upload upload) {
+        @DefaultValue Upload upload,
+        @DefaultValue Ocr ocr) {
+
+    /**
+     * OCR 後處理。
+     *
+     * @param toTraditional 掃描頁（無文字層）與圖片的 OCR 文字簡轉繁（台灣用字）。
+     *                      docling 預設的 RapidOCR 以簡中為主，會輸出簡體字；有文字層的頁面不受影響
+     */
+    public record Ocr(@DefaultValue("true") boolean toTraditional) {
+    }
 
     /**
      * 上傳大小上限（依格式）。{@code spring.servlet.multipart.max-file-size} 是整體硬上限，須不小於這裡最大值。

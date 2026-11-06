@@ -63,6 +63,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - **批次大小 5 頁**：CPU 版 docling 每頁 25～74 秒，5 頁最壞約 370 秒 < docling-serve 同步上限 600 秒；10 頁會逾時。
 - **租約 20 分鐘**：須大於單批最壞耗時（docling read-timeout 15 分鐘），每完成一批續租；租約過期的任務會被重新認領，嘗試次數用完則轉 FAILED。
 - 失敗時已完成批次保留，重試從下一頁續跑；全部合併成功後刪除批次。
+- OCR 後處理：`docrefinery.ocr.to-traditional`（預設 true）時，PDF 的掃描頁與圖片檔的文字簡轉繁（見 adapters/CLAUDE.md）；在圖片另存之前執行。
 - 非 PDF（或 PDFBox 讀不到頁數）整份一次解析，不先轉 PDF：docling-serve 1.38.2 實測可直接解析 DOCX（無頁概念，全歸第 1 頁）、PPTX（每張投影片一頁）、XLSX（一頁一表）。
 - **上傳檢查（`UploadPolicy`）**：依檔案內容的特徵位元組判斷格式，不信任副檔名與用戶端 Content-Type；任務與物件儲存一律記判斷出的 MIME。
   - 支援：PDF、DOCX、PPTX、XLSX（zip 內主檔名判斷，不解壓）、PNG、JPEG、TIFF、BMP、WEBP。舊版 .doc／.xls／.ppt（OLE2）回 415 並提示另存新版（未驗證 docling 對舊格式的支援）。

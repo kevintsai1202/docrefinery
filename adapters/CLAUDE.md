@@ -65,7 +65,8 @@ mvn -pl adapters -am clean test "-Dtest=DoclingLiveTest" "-Dsurefire.failIfNoSpe
 - 表格的表名、註解是表格的子節點（`captions`、`footnotes`），會緊接在表格後成為文字區塊；表名另外寫入 `TableBlock.caption`。
 - **圖片的子節點**：Docling 會把圖表內辨識出的標籤、數值都掛成圖片的子文字（實測第 17 頁一張圖 40 個：2 個 label=caption 的圖標題 + 38 個標籤數字，且 `captions[]` 為空）。處理規則：列在 `captions[]` 的照表格方式輸出成文字區塊；未列入但 label=caption 的併成 `ImageBlock.caption`；其餘收進 `ImageBlock.innerTexts`，不成為獨立段落。圖內的表格、圖片照一般方式走訪。fixture：`docling/convert-response-p17.json`。
 - Office 檔可直接送 docling-serve（2026-11-06 實測 1.38.2）：DOCX 無 `pages`、項目無 `prov`（mapper 歸到第 1 頁）；PPTX 每張投影片一頁且有 `prov`；XLSX 一頁、表格。不需先轉 PDF。
-- 效能：CPU 版每頁約 25～42 秒。預設讀取逾時 15 分鐘；服務端同步等待上限由 deploy 的 `DOCLING_MAX_SYNC_WAIT` 控制，兩者要一起調。
+- **OCR（2026-11-06 實測）**：映像只有 RapidOCR PP-OCRv6（簡中為主，`auto` 預設選它）、tesseract 英文、EasyOCR 英文／拉丁；`ocr_lang=zh-Hant` 對所有引擎都失敗。另掛繁中模型實測更差（tesseract chi_tra 44%、EasyOCR ch_tra 6%），RapidOCR 89%（數字 91%）但會出簡體字。結論：保留 RapidOCR，以 `OcrTextNormalizer`（opencc4j 1.14.0，台灣用字）事後轉繁，`占`、`台` 保留原字。只轉 `ScannedPageDetector` 判定的掃描頁（PDFBox 抽不到 20 個以上非空白字元的頁）與圖片檔；有文字層的頁不轉。錯字與數字誤讀不會被修正。比較腳本 `scripts/ocr-benchmark.py`。
+- 效能：CPU 版每頁約 25～42 秒；掃描頁開 OCR 約多 35%。預設讀取逾時 15 分鐘；服務端同步等待上限由 deploy 的 `DOCLING_MAX_SYNC_WAIT` 控制，兩者要一起調。
 - `partial_success` 時保留已解析內容，`errors[]`（`component_type`、`module_name`、`error_message`、`page_no`，已對照服務的 `/openapi.json` 的 `ErrorItem`）轉成 `UnifiedDoc.issues`（`ParseIssue`）；`failure`／`skipped` 丟 `ParserException`。
 
 ## MinerU 要點（依文件，未實測）
