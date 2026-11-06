@@ -1,0 +1,152 @@
+package io.docrefinery.core.markdown;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.docrefinery.core.doc.Block;
+import io.docrefinery.core.doc.EngineInfo;
+import io.docrefinery.core.doc.ImageBlock;
+import io.docrefinery.core.doc.Page;
+import io.docrefinery.core.doc.TableBlock;
+import io.docrefinery.core.doc.TableCell;
+import io.docrefinery.core.doc.TextBlock;
+import io.docrefinery.core.doc.TextRole;
+import io.docrefinery.core.doc.UnifiedDoc;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * UnifiedDoc → Markdown。產出的 MD 是預覽與日後進向量資料庫的正文格式。
+ */
+class MarkdownRendererTest {
+
+    @Test
+    void rendersHeadingLevels() {
+        String md = render(page(1,
+                text(TextRole.TITLE, "人力運用調查報告", null),
+                text(TextRole.SECTION_HEADER, "調查結果", 1),
+                text(TextRole.SECTION_HEADER, "非典型工作者", 2),
+                text(TextRole.SECTION_HEADER, "沒有層級", null),
+                text(TextRole.SECTION_HEADER, "很深", 9)));
+
+        assertThat(md).contains("# 人力運用調查報告\n", "## 調查結果\n", "### 非典型工作者\n",
+                "## 沒有層級\n", "###### 很深\n");
+    }
+
+    @Test
+    void rendersParagraphListFormulaAndCode() {
+        String md = render(page(1,
+                text(TextRole.PARAGRAPH, "第一段。", null),
+                text(TextRole.LIST_ITEM, "項目一", null),
+                text(TextRole.LIST_ITEM, "項目二", null),
+                text(TextRole.FORMULA, "r = a / b", null),
+                text(TextRole.CODE, "x = 1", null)));
+
+        assertThat(md).contains("第一段。\n\n", "- 項目一\n- 項目二\n", "$$\nr = a / b\n$$", "```\nx = 1\n```");
+    }
+
+    /** GFM 表格不支援合併儲存格：以 grid() 展開（合併值重複），第一列當表頭；| 要跳脫。 */
+    @Test
+    void rendersTableFromGridWithEscaping() {
+        TableBlock table = new TableBlock("#/tables/0", 1, null, false, 3, 3, List.of(
+                new TableCell(0, 0, 2, 1, "項目", true, false),
+                new TableCell(0, 1, 1, 2, "年別", true, false),
+                new TableCell(1, 1, 1, 1, "113年", true, false),
+                new TableCell(1, 2, 1, 1, "114年", true, false),
+                new TableCell(2, 0, 1, 1, "人數|千人", false, true),
+                new TableCell(2, 1, 1, 1, "11 580", false, false),
+                new TableCell(2, 2, 1, 1, "第一行\n第二行", false, false)),
+                "表1 非典型工作者人數", null);
+
+        String md = render(page(1, table));
+
+        assertThat(md).contains(
+                "**表1 非典型工作者人數**\n\n"
+                        + "| 項目 | 年別 | 年別 |\n"
+                        + "| --- | --- | --- |\n"
+                        + "| 項目 | 113年 | 114年 |\n"
+                        + "| 人數\\|千人 | 11 580 | 第一行<br>第二行 |\n");
+    }
+
+    /** Docling 把表名同時放在 TableBlock.caption 與緊接的 CAPTION 文字區塊：只輸出一次。註解要保留。 */
+    @Test
+    void captionIsRenderedOnceAndFootnoteKept() {
+        TableBlock table = new TableBlock("#/tables/0", 1, null, false, 1, 1,
+                List.of(new TableCell(0, 0, 1, 1, "x", true, false)), "表1 人數", null);
+
+        String md = render(page(1, table,
+                text(TextRole.CAPTION, "表1 人數", null),
+                text(TextRole.FOOTNOTE, "註：單位為千人。", null)));
+
+        assertThat(md.split("表1 人數", -1)).hasSize(2);
+        assertThat(md).contains("註：單位為千人。");
+    }
+
+    @Test
+    void rendersImageWithLinkerAndCaption() {
+        ImageBlock image = new ImageBlock("#/pictures/0", 2, null, false, "image/png", null,
+                "images/sha/p2-0.png", "圖 1 趨勢");
+
+        String md = MarkdownRenderer.render(doc(page(2, image, text(TextRole.CAPTION, "圖 1 趨勢", null))),
+                img -> "/files/" + img.sourceRef());
+
+        assertThat(md).contains("![圖 1 趨勢](/files/images/sha/p2-0.png)\n\n*圖 1 趨勢*");
+        assertThat(md.split("圖 1 趨勢", -1)).hasSize(3);
+    }
+
+    /** 預設連結就是物件鍵（進向量資料庫時使用）。 */
+    @Test
+    void defaultLinkIsSourceRef() {
+        ImageBlock image = new ImageBlock("#/pictures/0", 1, null, false, "image/png", null,
+                "images/sha/p1-0.png", null);
+
+        assertThat(MarkdownRenderer.render(doc(page(1, image)))).contains("![](images/sha/p1-0.png)");
+    }
+
+    /** 頁首、頁尾、頁碼不進 MD。 */
+    @Test
+    void skipsFurniture() {
+        String md = render(page(1,
+                new TextBlock("h", 1, null, true, TextRole.PAGE_HEADER, "(4)", null),
+                text(TextRole.PARAGRAPH, "內文", null),
+                new TextBlock("f", 1, null, true, TextRole.PAGE_FOOTER, "行政院主計總處", null)));
+
+        assertThat(md).doesNotContain("(4)", "行政院主計總處").contains("內文");
+    }
+
+    /** 每頁前加頁碼標記（HTML 註解），預覽依此分頁、日後切塊依此溯源。 */
+    @Test
+    void addsPageMarkersInOrder() {
+        String md = MarkdownRenderer.render(doc(
+                page(16, text(TextRole.PARAGRAPH, "甲", null)),
+                page(17, text(TextRole.PARAGRAPH, "乙", null))));
+
+        assertThat(md).startsWith("<!-- page 16 -->\n\n甲");
+        assertThat(md.indexOf("<!-- page 17 -->")).isGreaterThan(md.indexOf("甲"));
+        assertThat(MarkdownRenderer.PAGE_MARKER.matcher(md).results().count()).isEqualTo(2);
+    }
+
+    /** 跳脫 HTML 是預覽的責任；MD 保留原文。 */
+    @Test
+    void keepsRawTextUnchanged() {
+        assertThat(render(page(1, text(TextRole.PARAGRAPH, "<script>alert(1)</script>", null))))
+                .contains("<script>alert(1)</script>");
+    }
+
+    private static String render(Page page) {
+        return MarkdownRenderer.render(doc(page));
+    }
+
+    private static UnifiedDoc doc(Page... pages) {
+        return new UnifiedDoc(UnifiedDoc.CURRENT_SCHEMA_VERSION, "a.pdf", "sha", new EngineInfo("docling-serve", "1"),
+                Instant.parse("2026-11-06T00:00:00Z"), List.of(pages));
+    }
+
+    private static Page page(int no, Block... blocks) {
+        return new Page(no, null, null, List.of(blocks));
+    }
+
+    private static TextBlock text(TextRole role, String text, Integer level) {
+        return new TextBlock("#/texts/0", 1, null, false, role, text, level);
+    }
+}

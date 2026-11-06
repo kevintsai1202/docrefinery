@@ -1,5 +1,6 @@
 package io.docrefinery.api.web;
 
+import io.docrefinery.api.document.DocumentViewService;
 import io.docrefinery.api.intake.DocumentIntakeService;
 import io.docrefinery.api.task.TaskTransactions;
 import io.docrefinery.api.task.TaskView;
@@ -26,10 +27,12 @@ public class DocumentController {
 
     private final DocumentIntakeService intake;
     private final TaskTransactions tx;
+    private final DocumentViewService views;
 
-    public DocumentController(DocumentIntakeService intake, TaskTransactions tx) {
+    public DocumentController(DocumentIntakeService intake, TaskTransactions tx, DocumentViewService views) {
         this.intake = intake;
         this.tx = tx;
+        this.views = views;
     }
 
     /**
@@ -51,5 +54,33 @@ public class DocumentController {
     public String unified(@PathVariable UUID id) {
         return tx.documentContent(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到解析結果：" + id));
+    }
+
+    /** Markdown 正文（頁首頁尾已略過；圖片連結指向取圖 API）。 */
+    @GetMapping(value = "/{id}/markdown", produces = "text/markdown;charset=UTF-8")
+    public String markdown(@PathVariable UUID id) {
+        return views.markdown(id).orElseThrow(() -> notFound(id));
+    }
+
+    /** 預覽頁：依頁顯示文字、表格、圖片與解析問題，供人工核對。 */
+    @GetMapping(value = "/{id}/preview", produces = "text/html;charset=UTF-8")
+    public String preview(@PathVariable UUID id) {
+        return views.preview(id).orElseThrow(() -> notFound(id));
+    }
+
+    /** 取文件抽出的圖片；檔名格式 p{頁碼}-{序號}.{副檔名}。 */
+    @GetMapping("/{id}/images/{file}")
+    public ResponseEntity<byte[]> image(@PathVariable UUID id, @PathVariable String file) {
+        try {
+            DocumentViewService.Image image = views.image(id, file)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到圖片：" + file));
+            return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.contentType())).body(image.content());
+        } catch (DocumentViewService.InvalidImageNameException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    private static ResponseStatusException notFound(UUID id) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到解析結果：" + id);
     }
 }

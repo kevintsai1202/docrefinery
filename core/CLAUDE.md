@@ -47,6 +47,21 @@ mvn -pl adapters -am clean test 2>&1 | Tee-Object -FilePath logs/mvn-adapters.lo
 - 引擎回報的非致命問題放 `UnifiedDoc.issues`（`ParseIssue`，1.1 版新增）；mapper 用不含 issues 的建構子，adapter 依引擎狀態以 `withIssues(...)` 附加。
 - 文件層級的 `textBlocks()`、`tables()`、`images()`、`pageCount()` 是衍生方法，**不序列化**（測試有檢查）。新增衍生方法時不要用 `getXxx` 命名，否則 Jackson 會把它寫進 JSON。
 
+## Markdown（`io.docrefinery.core.markdown.MarkdownRenderer`）
+
+正文 MD 是預覽與日後進向量資料庫的格式；表格精確結構留在 `TableBlock` 走清洗入庫，圖表日後以視覺模型產生描述。
+
+- 每頁前加 `<!-- page N -->`（`PAGE_MARKER`），供預覽分頁、日後切塊溯源。
+- TITLE → `#`；SECTION_HEADER 層級 n → n+1 個 `#`（上限 6），無層級 → `##`。目前 Docling 未開 `do_pdf_heading_hierarchy`，標題層級都相同。
+- furniture 不輸出；表格以 `grid()` 展開成 GFM 表格（合併值重複、第一列當表頭、`|` 跳脫、換行改 `<br>`）。
+- 表名、圖說只輸出一次（同頁有相同 caption 的 CAPTION 文字區塊略過）；FOOTNOTE 保留。
+- 圖片連結由 `ImageLinker` 決定：預設是物件鍵，預覽用取圖 API 網址。
+- MD 不跳脫原文 HTML，轉成 HTML 顯示時由呼叫端跳脫。
+
+## 向量化介面（`io.docrefinery.core.embedding.TextEmbedder`）
+
+只有介面、尚無實作。日後由 llm 模組把 Spring AI `EmbeddingModel` 轉接成本介面，模型由設定切換；每筆向量要記錄 `modelId()`，換模型需整批重算。
+
 ## JSON 序列化
 
 - 一律經 `UnifiedDocJson`（`write`／`writePretty`／`read`），不要在各模組自建 mapper 設定。

@@ -125,6 +125,15 @@ class ParseFlowLiveTest {
             }
         }
         assertThat(images).as("第 17 頁應有圖片").isPositive();
+
+        // Markdown 與預覽頁：表 1 以表格呈現、圖片連到取圖 API
+        String docId = task.path("documentId").asString();
+        String md = mvc.perform(get("/api/v1/documents/{id}/markdown", docId))
+                .andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        Files.writeString(Path.of("target", "m2a-output", "p16-17.md"), md);
+        assertThat(md).contains("**表1", "| --- |", "/api/v1/documents/" + docId + "/images/p2-0.png");
+        mvc.perform(get("/api/v1/documents/{id}/preview", docId)).andExpect(status().isOk());
     }
 
     /** 從 PDF 取出指定頁另存成新 PDF（頁碼 1 起、含頭尾）。 */

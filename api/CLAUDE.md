@@ -35,6 +35,9 @@ mvn -pl api spring-boot:run
 
 # 煙霧測試：上傳 → 輪詢 → 取結果
 ./scripts/m2a-smoke.ps1 -PdfPath samples/raw/p16-17.pdf
+
+# 預覽頁截圖（documentId 由上一步取得；首次需 npx playwright install chromium）
+./scripts/preview-screenshot.ps1 -DocumentId <documentId> -OutFile logs/preview.png
 ```
 
 ## API
@@ -44,6 +47,9 @@ mvn -pl api spring-boot:run
 | POST | `/api/v1/documents`（multipart `file`） | 上傳並建立任務，回 202 + 任務。快取命中直接 PARSED；同檔進行中則回傳既有任務 |
 | GET | `/api/v1/tasks/{id}` | 狀態、進度（`pagesDone`／`totalPages`）、嘗試次數、`lastError`、`documentId` |
 | GET | `/api/v1/documents/{id}/unified` | 合併後的 UnifiedDoc JSON |
+| GET | `/api/v1/documents/{id}/markdown` | 正文 Markdown（頁首頁尾略過；圖片連到取圖 API） |
+| GET | `/api/v1/documents/{id}/preview` | 預覽頁 HTML：依頁顯示文字、表格、圖片與解析問題，供人工核對 |
+| GET | `/api/v1/documents/{id}/images/{file}` | 抽出的圖片；`file` 須符合 `p{頁}-{序號}.{副檔名}`，否則 400 |
 
 ## 設計要點與陷阱
 
@@ -57,4 +63,6 @@ mvn -pl api spring-boot:run
 - 測試替換解析引擎：`@TestConfiguration` 提供 `@Primary` 的假 `ParserAdapter`；排程以 `docrefinery.worker.enabled=false` 關閉，改手動呼叫 `ParseWorker.runOnce()`。
 - Boot 4 測試註解位置：`org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`（artifact `spring-boot-starter-webmvc-test`）。
 - 埠 8090（8080、8088 常被其他本機專案占用）。`mvn spring-boot:run` 被中止後 Windows 上 java 子程序可能殘留，確認 8090 已釋放。
+- 預覽頁（`PreviewPage`）用 commonmark 轉 HTML，`escapeHtml(true)`、`sanitizeUrls(true)`：PDF 原文可能含 HTML。頁碼標記是 HTML 註解，須在轉 HTML 前切頁。
+- 取圖 API 的物件鍵由文件自己的 sha256 組成，不採用用戶端路徑；檔名白名單擋路徑穿越。
 - **抽出的圖片一律另存物件儲存，不進資料庫**（使用者決定，2026-11-06）：`ImageOffloader` 在每批寫入資料庫前把 `ImageBlock.dataBase64` 寫到 `images/{sha256}/p{頁碼}-{該頁序號}.{副檔名}`，區塊改存物件鍵（`sourceRef`）、base64 清為 null。批次暫存與最終結果都不含圖片內容。

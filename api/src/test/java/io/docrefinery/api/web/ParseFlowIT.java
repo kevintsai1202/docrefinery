@@ -3,6 +3,7 @@ package io.docrefinery.api.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -28,6 +29,7 @@ import io.docrefinery.core.parse.ParserAdapter;
 import io.docrefinery.core.parse.ParserException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -144,6 +146,33 @@ class ParseFlowIT {
             assertThat(unified).contains(key);
             assertThat(objectStore.get(key)).hasValueSatisfying(b -> assertThat(b).isEqualTo(FakeParser.IMAGE));
         }
+
+        // Markdown：正文與指向取圖 API 的連結
+        String md = mvc.perform(get("/api/v1/documents/{id}/markdown", docId))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/markdown"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(md).contains("<!-- page 12 -->", "第 12 頁", "(/api/v1/documents/" + docId + "/images/p6-0.png)");
+
+        // 預覽頁：HTML，含圖片
+        String html = mvc.perform(get("/api/v1/documents/{id}/preview", docId))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/html"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(html).contains("第 11 頁", "<img src=\"/api/v1/documents/" + docId + "/images/p11-0.png\"");
+
+        // 取圖 API
+        mvc.perform(get("/api/v1/documents/{id}/images/{file}", docId, "p1-0.png"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(content().bytes(FakeParser.IMAGE));
+        mvc.perform(get("/api/v1/documents/{id}/images/{file}", docId, "p99-0.png"))
+                .andExpect(status().isNotFound());
+        // 檔名只接受 p{頁}-{序號}.{副檔名}，擋掉路徑穿越與任意物件鍵
+        mvc.perform(get("/api/v1/documents/{id}/images/{file}", docId, "..sources.png"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/documents/{id}/images/{file}", docId, "p1-0.exe"))
+                .andExpect(status().isBadRequest());
     }
 
     /** 同一份檔案再上傳：解析快取命中，直接 PARSED、指向同一份結果，不呼叫引擎。 */
@@ -224,6 +253,14 @@ class ParseFlowIT {
     void unknownTaskIs404() throws Exception {
         mvc.perform(get("/api/v1/tasks/{id}", "00000000-0000-0000-0000-000000000000"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unknownDocumentPreviewMarkdownAndImageAre404() throws Exception {
+        String id = "00000000-0000-0000-0000-000000000000";
+        mvc.perform(get("/api/v1/documents/{id}/preview", id)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/documents/{id}/markdown", id)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/documents/{id}/images/{file}", id, "p1-0.png")).andExpect(status().isNotFound());
     }
 
     @Test
