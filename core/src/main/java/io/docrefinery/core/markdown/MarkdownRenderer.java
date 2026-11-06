@@ -129,6 +129,15 @@ public final class MarkdownRenderer {
         return Math.min(level + 1, 6);
     }
 
+    /**
+     * 單一表格轉 MD（表名粗體 + GFM 或 HTML 表格），與整份輸出的格式一致。切塊時每個表格自成一塊用。
+     */
+    public static String renderTable(TableBlock table) {
+        StringBuilder md = new StringBuilder();
+        appendTable(md, table);
+        return md.toString();
+    }
+
     private static void appendTable(StringBuilder md, TableBlock table) {
         // 列表項目後要空行，避免表格被併進清單
         ensureBlankLine(md);

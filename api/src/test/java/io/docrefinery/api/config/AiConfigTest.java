@@ -7,7 +7,13 @@ import io.docrefinery.core.embedding.TextEmbedder;
 import io.docrefinery.llm.chat.AuditingChatModel;
 import io.docrefinery.llm.chat.LlmGateway;
 import io.docrefinery.llm.jev.JevClient;
+import io.docrefinery.api.index.IndexWorker;
+import io.docrefinery.api.index.IndexWorkerScheduler;
+import io.docrefinery.pipeline.search.HybridSearch;
 import io.docrefinery.storage.ai.AiCallLogRepository;
+import io.docrefinery.storage.chunk.DocumentChunkStore;
+import io.docrefinery.storage.document.ParsedDocumentRepository;
+import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -26,7 +32,10 @@ class AiConfigTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(Props.class, AiConfig.class)
-            .withBean(AiCallLogRepository.class, () -> mock(AiCallLogRepository.class));
+            .withBean(AiCallLogRepository.class, () -> mock(AiCallLogRepository.class))
+            .withBean(DocumentChunkStore.class, () -> mock(DocumentChunkStore.class))
+            .withBean(ParsedDocumentRepository.class, () -> mock(ParsedDocumentRepository.class))
+            .withBean(Clock.class, Clock::systemUTC);
 
     @Test
     void blankKeysCreateNoAiBeans() {
@@ -37,6 +46,10 @@ class AiConfigTest {
                     assertThat(ctx).doesNotHaveBean(LlmGateway.class);
                     assertThat(ctx).doesNotHaveBean(JevClient.class);
                     assertThat(ctx).doesNotHaveBean(TextEmbedder.class);
+                    // 沒有向量模型就不建索引，也沒有檢索
+                    assertThat(ctx).doesNotHaveBean(IndexWorker.class);
+                    assertThat(ctx).doesNotHaveBean(IndexWorkerScheduler.class);
+                    assertThat(ctx).doesNotHaveBean(HybridSearch.class);
                 });
     }
 
@@ -48,6 +61,9 @@ class AiConfigTest {
                     assertThat(ctx).hasSingleBean(JevClient.class);
                     assertThat(ctx.getBean(TextEmbedder.class).modelId()).isEqualTo("voyage:voyage-4");
                     assertThat(ctx.getBean(TextEmbedder.class).dimensions()).isEqualTo(1024);
+                    assertThat(ctx).hasSingleBean(IndexWorker.class);
+                    assertThat(ctx).hasSingleBean(IndexWorkerScheduler.class);
+                    assertThat(ctx).hasSingleBean(HybridSearch.class);
                 });
     }
 }

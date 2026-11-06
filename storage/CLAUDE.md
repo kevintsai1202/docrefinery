@@ -24,13 +24,18 @@
 mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-verify.log
 ```
 
-## 資料表（V1、V2）
+## 資料表（V1～V4）
 
 | 表 | 用途 |
 | --- | --- |
 | `parse_task` | 解析任務：狀態、嘗試次數、分批進度（`total_pages`／`pages_done`）、租約（`lease_expires_at`）、`@Version` |
 | `parse_task_batch` | 分批結果（jsonb）；重試時從最後一批續跑，合併成功後刪除。唯一鍵 (task_id, batch_no) 防重複寫入 |
 | `parsed_document` | 合併後的 UnifiedDoc（jsonb），同時是解析快取：唯一鍵 (tenant_id, source_sha256, engine, schema_version)。V2 加 `issues`：資料庫產生欄位 `GENERATED ALWAYS AS (COALESCE(content->'issues','[]')) STORED`，寫入時算一次、與 content 永遠一致 |
+
+| `ai_call_log`（V3） | 對外 AI 呼叫稽核（LLM、Jev、Voyage）：供應商、模型、用途、token、狀態；預設只存遮罩後輸入的 SHA-256 與長度 |
+| `document_chunk`（V4） | 切塊與向量：`embedding vector(1024)`（HNSW cosine）、`content` 的 trigram GIN 索引、`block_ids`／`heading_path`（jsonb）溯源。以 `DocumentChunkStore`（JdbcClient）存取，不是 JPA 實體 |
+
+V4 也在 `parsed_document` 加了索引狀態：`index_status`（PENDING → INDEXING → INDEXED／FAILED，預設 PENDING）、`index_error`、`index_started_at`（租約）、`indexed_at`。V4 需要 `vector`、`pg_trgm` 擴充套件（pgvector 映像內建，建立需 superuser）。
 
 所有表都有 `tenant_id`（M2a 固定 `default`）。
 

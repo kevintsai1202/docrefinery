@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  docrefinery-pipeline：解析之後的確定性處理流程（設定檔驅動，不交給 agent）。
+  目前：結構切塊、覆蓋率檢查、向量化入庫、雙軌檢索合併。之後：表格分類、欄位對齊、正規化、驗證。
+  本模組不含 Spring 設定，Bean 組裝在 api。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.docrefinery</groupId>
+        <artifactId>docrefinery-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>docrefinery-pipeline</artifactId>
+    <name>Docrefinery Pipeline</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.docrefinery</groupId>
+            <artifactId>docrefinery-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.docrefinery</groupId>
+            <artifactId>docrefinery-llm</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.docrefinery</groupId>
+            <artifactId>docrefinery-storage</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

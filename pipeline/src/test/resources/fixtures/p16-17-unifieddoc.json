@@ -1,0 +1,3746 @@
+{
+ "pages": [
+  {
+   "width": 595.32,
+   "blocks": [
+    {
+     "id": "#/texts/0",
+     "bbox": {
+      "x0": 0.08002418867163878,
+      "x1": 0.09970550292279781,
+      "y0": 0.05337528506271368,
+      "y1": 0.06356100342075244
+     },
+     "role": "PAGE_HEADER",
+     "text": "(4)",
+     "type": "text",
+     "level": null,
+     "pageNo": 1,
+     "furniture": true
+    },
+    {
+     "id": "#/tables/0",
+     "bbox": {
+      "x0": 0.07109433372548764,
+      "x1": 0.9305023602991296,
+      "y0": 0.1056793919651638,
+      "y1": 0.8912864558204052
+     },
+     "html": null,
+     "type": "table",
+     "cells": [
+      {
+       "col": 1,
+       "row": 0,
+       "text": "109年",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": true
+      },
+      {
+       "col": 2,
+       "row": 0,
+       "text": "110年",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": true
+      },
+      {
+       "col": 3,
+       "row": 0,
+       "text": "111年",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": true
+      },
+      {
+       "col": 4,
+       "row": 0,
+       "text": "112年",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": true
+      },
+      {
+       "col": 5,
+       "row": 0,
+       "text": "113年",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": true
+      },
+      {
+       "col": 6,
+       "row": 0,
+       "text": "114年",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": true
+      },
+      {
+       "col": 0,
+       "row": 1,
+       "text": "總就業人數(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 1,
+       "text": "11 462",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 1,
+       "text": "11 445",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 1,
+       "text": "11 371",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 1,
+       "text": "11 507",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 1,
+       "text": "11 580",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 1,
+       "text": "11 635",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 2,
+       "text": "非典型工作者(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 2,
+       "text": "799",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 2,
+       "text": "797",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 2,
+       "text": "798",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 2,
+       "text": "806",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 2,
+       "text": "804",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 2,
+       "text": "799",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 3,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 3,
+       "text": "-2.42",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 3,
+       "text": "-0.24",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 3,
+       "text": "0.06",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 3,
+       "text": "1.08",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 3,
+       "text": "-0.25",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 3,
+       "text": "-0.71",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 4,
+       "text": "占總就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 4,
+       "text": "6.97",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 4,
+       "text": "6.97",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 4,
+       "text": "7.02",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 4,
+       "text": "7.01",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 4,
+       "text": "6.95",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 4,
+       "text": "6.86",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 5,
+       "text": "性別",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 6,
+       "text": "男性 (千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 6,
+       "text": "438",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 6,
+       "text": "447",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 6,
+       "text": "449",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 6,
+       "text": "453",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 6,
+       "text": "448",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 6,
+       "text": "443",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 7,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 7,
+       "text": "1.10",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 7,
+       "text": "2.19",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 7,
+       "text": "0.33",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 7,
+       "text": "0.91",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 7,
+       "text": "-1.05",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 7,
+       "text": "-1.20",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 8,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 8,
+       "text": "6.89",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 8,
+       "text": "7.06",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 8,
+       "text": "7.14",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 8,
+       "text": "7.16",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 8,
+       "text": "7.05",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 8,
+       "text": "6.96",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 9,
+       "text": "女性 (千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 9,
+       "text": "361",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 9,
+       "text": "350",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 9,
+       "text": "349",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 9,
+       "text": "354",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 9,
+       "text": "356",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 9,
+       "text": "356",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 10,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 10,
+       "text": "-6.38",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 10,
+       "text": "-3.19",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 10,
+       "text": "-0.30",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 10,
+       "text": "1.31",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 10,
+       "text": "0.78",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 10,
+       "text": "-0.09",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 11,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 11,
+       "text": "7.08",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 11,
+       "text": "6.84",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 11,
+       "text": "6.86",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 11,
+       "text": "6.83",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 11,
+       "text": "6.82",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 11,
+       "text": "6.75",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 12,
+       "text": "年齡別",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 13,
+       "text": "15-24歲(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 13,
+       "text": "187",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 13,
+       "text": "155",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 13,
+       "text": "153",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 13,
+       "text": "148",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 13,
+       "text": "145",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 13,
+       "text": "144",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 14,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 14,
+       "text": "-4.71",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 14,
+       "text": "-16.75",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 14,
+       "text": "-1.27",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 14,
+       "text": "-3.59",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 14,
+       "text": "-1.90",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 14,
+       "text": "-0.42",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 15,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 15,
+       "text": "22.11",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 15,
+       "text": "19.46",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 15,
+       "text": "19.87",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 15,
+       "text": "20.14",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 15,
+       "text": "20.01",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 15,
+       "text": "20.54",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 16,
+       "text": "25-44歲(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 16,
+       "text": "263",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 16,
+       "text": "259",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 16,
+       "text": "267",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 16,
+       "text": "233",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 16,
+       "text": "242",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 16,
+       "text": "240",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 17,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 17,
+       "text": "-5.72",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 17,
+       "text": "-1.50",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 17,
+       "text": "3.07",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 17,
+       "text": "-12.54",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 17,
+       "text": "3.79",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 17,
+       "text": "-0.77",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 18,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 18,
+       "text": "4.42",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 18,
+       "text": "4.42",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 18,
+       "text": "4.61",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 18,
+       "text": "4.02",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 18,
+       "text": "4.21",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 18,
+       "text": "4.26",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 19,
+       "text": "45歲以上(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 19,
+       "text": "350",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 19,
+       "text": "383",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 19,
+       "text": "377",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 19,
+       "text": "425",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 19,
+       "text": "417",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 19,
+       "text": "414",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 20,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 20,
+       "text": "1.54",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 20,
+       "text": "9.52",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 20,
+       "text": "-1.44",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 20,
+       "text": "12.62",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 20,
+       "text": "-1.89",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 20,
+       "text": "-0.77",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 21,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 21,
+       "text": "7.50",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 21,
+       "text": "8.00",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 21,
+       "text": "7.84",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 21,
+       "text": "8.55",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 21,
+       "text": "8.17",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 21,
+       "text": "7.83",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 22,
+       "text": "部分時間工作者(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 22,
+       "text": "421",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 22,
+       "text": "412",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 22,
+       "text": "415",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 22,
+       "text": "433",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 22,
+       "text": "438",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 22,
+       "text": "443",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 23,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 23,
+       "text": "-0.79",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 23,
+       "text": "-2.18",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 23,
+       "text": "0.78",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 23,
+       "text": "4.31",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 23,
+       "text": "1.07",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 23,
+       "text": "1.26",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 24,
+       "text": "占總就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 24,
+       "text": "3.68",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 24,
+       "text": "3.60",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 24,
+       "text": "3.65",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 24,
+       "text": "3.76",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 24,
+       "text": "3.78",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 24,
+       "text": "3.81",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 25,
+       "text": "性別",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 26,
+       "text": "男性 (千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 26,
+       "text": "172",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 26,
+       "text": "175",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 26,
+       "text": "172",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 26,
+       "text": "161",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 26,
+       "text": "164",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 26,
+       "text": "162",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 27,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 27,
+       "text": "-3.81",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 27,
+       "text": "2.00",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 27,
+       "text": "-1.57",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 27,
+       "text": "-6.68",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 27,
+       "text": "1.96",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 27,
+       "text": "-0.85",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 28,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 28,
+       "text": "2.70",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 28,
+       "text": "2.76",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 28,
+       "text": "2.74",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 28,
+       "text": "2.54",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 28,
+       "text": "2.58",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 28,
+       "text": "2.55",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 29,
+       "text": "女性 (千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 29,
+       "text": "250",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 29,
+       "text": "237",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 29,
+       "text": "243",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 29,
+       "text": "272",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 29,
+       "text": "274",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 29,
+       "text": "281",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 30,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 30,
+       "text": "1.41",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 30,
+       "text": "-5.05",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 30,
+       "text": "2.51",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 30,
+       "text": "12.09",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 30,
+       "text": "0.54",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 30,
+       "text": "2.52",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 31,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 31,
+       "text": "4.89",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 31,
+       "text": "4.64",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 31,
+       "text": "4.78",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 31,
+       "text": "5.26",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 31,
+       "text": "5.24",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 31,
+       "text": "5.33",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 32,
+       "text": "年齡別",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 33,
+       "text": "15-24歲(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 33,
+       "text": "137",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 33,
+       "text": "119",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 33,
+       "text": "122",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 33,
+       "text": "117",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 33,
+       "text": "108",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 33,
+       "text": "111",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 34,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 34,
+       "text": "-2.97",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 34,
+       "text": "-12.91",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 34,
+       "text": "2.45",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 34,
+       "text": "-4.32",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 34,
+       "text": "-7.61",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 34,
+       "text": "2.92",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 35,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 35,
+       "text": "16.24",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 35,
+       "text": "14.95",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 35,
+       "text": "15.84",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 35,
+       "text": "15.93",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 35,
+       "text": "14.91",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 35,
+       "text": "15.82",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 36,
+       "text": "25-44歲(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 36,
+       "text": "119",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 36,
+       "text": "104",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 36,
+       "text": "115",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 36,
+       "text": "103",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 36,
+       "text": "114",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 36,
+       "text": "109",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 37,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 37,
+       "text": "6.77",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 37,
+       "text": "-12.80",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 37,
+       "text": "11.08",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 37,
+       "text": "-10.25",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 37,
+       "text": "9.07",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 37,
+       "text": "-3.05",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 38,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 38,
+       "text": "2.00",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 38,
+       "text": "1.77",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 38,
+       "text": "1.99",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 38,
+       "text": "1.78",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 38,
+       "text": "1.96",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 38,
+       "text": "1.94",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 39,
+       "text": "45歲以上(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 39,
+       "text": "165",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 39,
+       "text": "189",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 39,
+       "text": "178",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 39,
+       "text": "213",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 39,
+       "text": "217",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 39,
+       "text": "223",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 40,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 40,
+       "text": "-3.88",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 40,
+       "text": "14.36",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 40,
+       "text": "-5.93",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 40,
+       "text": "19.66",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 40,
+       "text": "1.95",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 40,
+       "text": "2.66",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 41,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 41,
+       "text": "3.55",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 41,
+       "text": "3.95",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 41,
+       "text": "3.70",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 41,
+       "text": "4.28",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 41,
+       "text": "4.25",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 41,
+       "text": "4.22",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 42,
+       "text": "臨時性或人力派遣工作者(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 42,
+       "text": "634",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 42,
+       "text": "618",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 42,
+       "text": "613",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 42,
+       "text": "591",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 42,
+       "text": "578",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 42,
+       "text": "566",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 43,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 43,
+       "text": "-1.53",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 43,
+       "text": "-2.64",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 43,
+       "text": "-0.77",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 43,
+       "text": "-3.62",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 43,
+       "text": "-2.20",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 43,
+       "text": "-2.03",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 44,
+       "text": "占總就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 44,
+       "text": "5.53",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 44,
+       "text": "5.40",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 44,
+       "text": "5.39",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 44,
+       "text": "5.13",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 44,
+       "text": "4.99",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 44,
+       "text": "4.86",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 45,
+       "text": "性別",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 46,
+       "text": "男性 (千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 46,
+       "text": "382",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 46,
+       "text": "378",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 46,
+       "text": "380",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 46,
+       "text": "372",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 46,
+       "text": "379",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 46,
+       "text": "369",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 47,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 47,
+       "text": "5.44",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 47,
+       "text": "-1.00",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 47,
+       "text": "0.58",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 47,
+       "text": "-2.02",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 47,
+       "text": "1.75",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 47,
+       "text": "-2.50",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 48,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 48,
+       "text": "6.00",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 48,
+       "text": "5.97",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 48,
+       "text": "6.04",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 48,
+       "text": "5.88",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 48,
+       "text": "5.96",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 48,
+       "text": "5.81",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 49,
+       "text": "女性 (千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 49,
+       "text": "253",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 49,
+       "text": "240",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 49,
+       "text": "233",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 49,
+       "text": "218",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 49,
+       "text": "199",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 49,
+       "text": "197",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 50,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 50,
+       "text": "-10.46",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 50,
+       "text": "-5.13",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 50,
+       "text": "-2.89",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 50,
+       "text": "-6.23",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 50,
+       "text": "-8.94",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 50,
+       "text": "-1.13",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 51,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 51,
+       "text": "4.95",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 51,
+       "text": "4.69",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 51,
+       "text": "4.58",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 51,
+       "text": "4.22",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 51,
+       "text": "3.80",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 51,
+       "text": "3.73",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 52,
+       "text": "年齡別",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 53,
+       "text": "15-24歲(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 53,
+       "text": "157",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 53,
+       "text": "118",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 53,
+       "text": "123",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 53,
+       "text": "109",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 53,
+       "text": "119",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 53,
+       "text": "116",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 54,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 54,
+       "text": "-6.11",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 54,
+       "text": "-25.10",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 54,
+       "text": "4.52",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 54,
+       "text": "-10.89",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 54,
+       "text": "9.10",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 54,
+       "text": "-2.66",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 55,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 55,
+       "text": "18.60",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 55,
+       "text": "14.73",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 55,
+       "text": "15.92",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 55,
+       "text": "14.91",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 55,
+       "text": "16.48",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 55,
+       "text": "16.54",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 56,
+       "text": "25-44歲(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 56,
+       "text": "208",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 56,
+       "text": "210",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 56,
+       "text": "200",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 56,
+       "text": "186",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 56,
+       "text": "181",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 56,
+       "text": "179",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 57,
+       "text": "年增率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 57,
+       "text": "-5.86",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 57,
+       "text": "1.02",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 57,
+       "text": "-4.87",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 57,
+       "text": "-6.97",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 57,
+       "text": "-2.76",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 57,
+       "text": "-1.00",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 58,
+       "text": "占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 58,
+       "text": "3.50",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 58,
+       "text": "3.59",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 58,
+       "text": "3.46",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 58,
+       "text": "3.21",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 58,
+       "text": "3.15",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 58,
+       "text": "3.17",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 59,
+       "text": "45歲以上(千人)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 59,
+       "text": "269",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 59,
+       "text": "290",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 59,
+       "text": "290",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 59,
+       "text": "295",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 59,
+       "text": "277",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 59,
+       "text": "270",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 0,
+       "row": 60,
+       "text": "年增率(%) 占其就業人數比率(%)",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": true,
+       "columnHeader": false
+      },
+      {
+       "col": 1,
+       "row": 60,
+       "text": "5.21 5.77",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 2,
+       "row": 60,
+       "text": "7.62 6.05",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 3,
+       "row": 60,
+       "text": "0.07 6.02",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 4,
+       "row": 60,
+       "text": "1.78 5.94",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 5,
+       "row": 60,
+       "text": "-6.04 5.43",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      },
+      {
+       "col": 6,
+       "row": 60,
+       "text": "-2.43 5.12",
+       "colSpan": 1,
+       "rowSpan": 1,
+       "rowHeader": false,
+       "columnHeader": false
+      }
+     ],
+     "pageNo": 1,
+     "caption": "表1 非典型工作者人數及占各該特性別就業人數比率",
+     "numCols": 7,
+     "numRows": 61,
+     "furniture": false
+    },
+    {
+     "id": "#/texts/1",
+     "bbox": {
+      "x0": 0.25965867096687495,
+      "x1": 0.8051974736276295,
+      "y0": 0.08114067844925878,
+      "y1": 0.09781684720638531
+     },
+     "role": "CAPTION",
+     "text": "表1 非典型工作者人數及占各該特性別就業人數比率",
+     "type": "text",
+     "level": null,
+     "pageNo": 1,
+     "furniture": false
+    },
+    {
+     "id": "#/texts/2",
+     "bbox": {
+      "x0": 0.08002418867163878,
+      "x1": 0.9250352751461398,
+      "y0": 0.8892139395667047,
+      "y1": 0.9212834948688711
+     },
+     "role": "FOOTNOTE",
+     "text": "註：1.非典型工作包含「部分時間」及「臨時性或人力派遣」工作，由於「部分時間工作者」可能亦是「臨時性或人力派遣工作 者」，故二者占全體就業人數之比率合計高於非典型工作者之比率。 2. 本表係歷年5月資料，惟110年、114年分別因COVID-19疫情三級警戒及預算凍結影響而延至10月辦理。",
+     "type": "text",
+     "level": null,
+     "pageNo": 1,
+     "furniture": false
+    }
+   ],
+   "height": 841.92,
+   "pageNo": 1
+  },
+  {
+   "width": 595.32,
+   "blocks": [
+    {
+     "id": "#/texts/3",
+     "bbox": {
+      "x0": 0.8995834173217764,
+      "x1": 0.9192647315729356,
+      "y0": 0.05337528506271368,
+      "y1": 0.06356100342075244
+     },
+     "role": "PAGE_HEADER",
+     "text": "(5)",
+     "type": "text",
+     "level": null,
+     "pageNo": 2,
+     "furniture": true
+    },
+    {
+     "id": "#/texts/4",
+     "bbox": {
+      "x0": 0.12743398508365247,
+      "x1": 0.9194382852919438,
+      "y0": 0.08216462371721772,
+      "y1": 0.12608803686811096
+     },
+     "role": "SECTION_HEADER",
+     "text": "（二）「想改做全時、正式工作」之非典型工作者計6.7萬人，未及1 成",
+     "type": "text",
+     "level": 1,
+     "pageNo": 2,
+     "furniture": false
+    },
+    {
+     "id": "#/texts/5",
+     "bbox": {
+      "x0": 0.20100114224282736,
+      "x1": 0.932200430020829,
+      "y0": 0.1356376377803116,
+      "y1": 0.3292308532877232
+     },
+     "role": "PARAGRAPH",
+     "text": "114年10月從事非典型工作最主要原因，「職類特性」（係 指該項工作多具臨時、短期等工作特質，如營建工）計28.5萬 人或占35.69%，較113年減少2.66個百分點；「偏好此類工作型 態」計 17.3萬人或占21.68%，較113年增加5.54個百分點。按性 別觀察，女性從事非典型工作原因以「兼顧家務」占34.80%為 主，男性則以「職類特性」占56.19%為主。至於因「找不到全時、 正式工作」而非自願從事者降至6.23%，較113年續減0.98個百分 點（詳附表2）。",
+     "type": "text",
+     "level": null,
+     "pageNo": 2,
+     "furniture": false
+    },
+    {
+     "id": "#/texts/6",
+     "bbox": {
+      "x0": 0.20100114224282736,
+      "x1": 0.9253342740038968,
+      "y0": 0.33521717027746106,
+      "y1": 0.4290028031166856
+     },
+     "role": "PARAGRAPH",
+     "text": "114年10月非典型工作者中，想改做全時、正式工作者計6.7 萬人或占8.42%，較113年續減4.54個百分點。觀察各性別及年 齡別非典型工作者中，想改做全時、正式工作之占比以男性及 25~44歲者較高，分別為8.95%及10.92%（詳附表3）。",
+     "type": "text",
+     "level": null,
+     "pageNo": 2,
+     "furniture": false
+    },
+    {
+     "id": "#/texts/7",
+     "bbox": {
+      "x0": 0.11050191493650474,
+      "x1": 0.3525556675401465,
+      "y0": 0.44026278031166854,
+      "y1": 0.45921945077917137
+     },
+     "role": "SECTION_HEADER",
+     "text": "二、失業者尋職情形",
+     "type": "text",
+     "level": 1,
+     "pageNo": 2,
+     "furniture": false
+    },
+    {
+     "id": "#/texts/8",
+     "bbox": {
+      "x0": 0.14577706107639588,
+      "x1": 0.9138950480413895,
+      "y0": 0.4721898042569366,
+      "y1": 0.6642032972253896
+     },
+     "role": "PARAGRAPH",
+     "text": "114 年 10 月失業者計 40.4 萬人，找尋之職業以「服務及銷售人 員」計 9.3 萬人或占 22.97%最多，「技術人員」8.2 萬人或占 20.37%次之；尋職過程中曾遇就業機會者計 13.1 萬人或占 32.51%， 較上年減少 1.6 萬人或 10.52%，未接受該機會之原因以「待遇不符 期望」占 65.10%為主；未遇就業機會者計 27.3 萬人或占失業者 67.49%，較上年增加 2 萬人或 8.00%，原因以「待遇不符期望」 及「找不到想要做的職業類別」為主，分別占 31.92%及 25.76% （詳附表5）。",
+     "type": "text",
+     "level": null,
+     "pageNo": 2,
+     "furniture": false
+    },
+    {
+     "id": "#/pictures/0",
+     "bbox": {
+      "x0": 0.13666289924775196,
+      "x1": 0.8976827531852979,
+      "y0": 0.6746321653243764,
+      "y1": 0.9105951667115127
+     },
+     "type": "image",
+     "pageNo": 2,
+     "caption": "圖1 失業者曾遇就業機會卻未接受之主要原因 圖2 失業者未遇就業機會之主要原因",
+     "mimeType": "image/png",
+     "furniture": false,
+     "sourceRef": "images/16f4b9f0d5ac339c47db7fa6229277645aea51f6ffa2c74f39524cc85dadcf01/p2-0.png",
+     "dataBase64": null,
+     "innerTexts": [
+      "待遇不符期望",
+      "65.10%",
+      "工作地點",
+      "不理想",
+      "7.78%",
+      "工作環境不良",
+      "7.57%",
+      "興趣不合4.96%",
+      "工作時間長短",
+      "不適合4.89%",
+      "需輪班或排(輪)休2.46%",
+      "遠景不佳1.66%",
+      "學非所用0.79%",
+      "其他(如已定於短期",
+      "內開始工作) 4.79%",
+      "民國114年10月",
+      "曾遇就業機會",
+      "之失業者13.1萬人",
+      "待遇不符期望",
+      "31.92％",
+      "找不到想要",
+      "做的職業類別",
+      "25.76%",
+      "年齡限制",
+      "14.80%",
+      "專長技能",
+      "（含證照資",
+      "格）不合",
+      "12.76%",
+      "勞動條件不理想",
+      "9.36%",
+      "教育程度",
+      "不合4.52%",
+      "其他0.88%",
+      "民國114年10月",
+      "未遇就業機會",
+      "之失業者27.3萬",
+      "人"
+     ]
+    }
+   ],
+   "height": 841.92,
+   "pageNo": 2
+  }
+ ],
+ "engine": {
+  "name": "docling-serve",
+  "version": "1.38.2"
+ },
+ "issues": [],
+ "parsedAt": "2026-11-06T09:54:54.391626300Z",
+ "sourceName": "p16-17.pdf",
+ "sourceSha256": "16f4b9f0d5ac339c47db7fa6229277645aea51f6ffa2c74f39524cc85dadcf01",
+ "schemaVersion": "1.2"
+}

@@ -42,7 +42,7 @@ mvn -pl llm -am clean test "-Dtest=ProvidersLiveTest" "-Dsurefire.failIfNoSpecif
 
 - **稽核預設不存原文**，只存遮罩後輸入的 SHA-256 與長度。`docrefinery.ai.store-content=true` 才存，存的也是遮罩後內容。log 不得印出請求內容或 Authorization 標頭。
 - **Muse Spark 是推理模型**：推理 token 也算在 completion。額度不足時可見輸出可能為空，一律視為失敗並重試一次。2026-11-06 實測：minimal 約 3.4 秒、295 token；high 約 10 秒、1,179 token。所以抽取與摘要用 minimal，綜合用 medium。
-- **重試只在一層做**：OpenAiChatModel 設 `maxRetries(0)`，由 `LlmGateway` 控制，避免重試次數疊加。Jev／Voyage 只對 429、5xx、連線錯誤重試一次。
+- **重試只在一層做**：OpenAiChatModel 設 `maxRetries(0)`，由 `LlmGateway` 控制，避免重試次數疊加。Jev 只對 429、5xx、連線錯誤重試一次；Voyage 目前不重試，失敗直接丟出（建索引會標記 FAILED）。
 - **Jev**：問題 ID 不會送給模型，instructions 要寫完整語意。Noul 接近 0.5 表示「是／否機率相近」，不是「中等程度」。官方限速 1200 rpm，平行數由 `max-concurrency` 控制。
 - **Voyage**：明確送 `output_dimension`，並檢查回傳維度。換模型或維度都要重建向量索引（`modelId()` 會記在向量旁）。
 - **政府專案**不得使用中國製模型（例如 bge），向量模型以 `TextEmbedder` 介面替換。

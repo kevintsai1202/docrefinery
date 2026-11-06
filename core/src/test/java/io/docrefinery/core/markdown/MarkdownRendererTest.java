@@ -179,6 +179,16 @@ class MarkdownRendererTest {
         return new Page(no, null, null, List.of(blocks));
     }
 
+    /** 單一表格可獨立轉 MD（切塊時每個表格自成一塊），格式與整份輸出一致。 */
+    @Test
+    void rendersSingleTableStandalone() {
+        TableBlock table = new TableBlock("#/tables/0", 1, null, false, 2, 1, List.of(
+                new TableCell(0, 0, 1, 1, "項目", true, false),
+                new TableCell(1, 0, 1, 1, "人數", false, false)), "表1 人數", null);
+
+        assertThat(MarkdownRenderer.renderTable(table)).isEqualTo("**表1 人數**\n\n| 項目 |\n| --- |\n| 人數 |\n\n");
+    }
+
     private static TextBlock text(TextRole role, String text, Integer level) {
         return new TextBlock("#/texts/0", 1, null, false, role, text, level);
     }

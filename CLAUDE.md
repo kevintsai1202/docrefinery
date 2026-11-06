@@ -7,7 +7,7 @@
 - 使用說明與指令：[README.md](README.md)
 
 本檔只放跨模組的規則。各模組目錄有自己的 CLAUDE.md，只開發單一模組時讀該模組的即可：
-[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[llm/CLAUDE.md](llm/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
+[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[llm/CLAUDE.md](llm/CLAUDE.md)、[pipeline/CLAUDE.md](pipeline/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
 
 ## 不可違反的架構原則
 
@@ -26,7 +26,7 @@
 | --- | --- | --- | --- |
 | `core` | ✅ M1／M2a | `UnifiedDoc` 資料結構、`ParserAdapter`、`ObjectStore` 介面、`TaskStatus` 狀態轉移 | （無專案內相依；不得相依 Spring） |
 | `adapters` | ✅ M1／M2a | `ParserAdapter` 實作：Docling（主力）、MinerU（僅單元測試）；`PdfPageCounter` | core |
-| `pipeline` | 規劃中（M3） | 表格分類、欄位對齊、正規化、驗證、入庫流程 | core、llm、storage |
+| `pipeline` | 🟡 M3.5 切塊入庫 | 已完成：結構切塊、覆蓋率檢查、向量化入庫、雙軌檢索合併。規劃中（M3）：表格分類、欄位對齊、正規化、驗證 | core、llm、storage |
 | `llm` | ✅ M2c | `LLMGateway`：可稽核的 Spring AI `ChatModel`（遮罩、用量紀錄）、Jev 用戶端（分類／重排）、Voyage 向量化 | core |
 | `audit` | 規劃中（M3） | Embabel 稽核 agent：跨表一致性、evaluator 迴圈、人工覆核 | core、llm、storage |
 | `storage` | ✅ M2a | PostgreSQL（JPA + Flyway）、pgvector、S3 物件儲存；DuckDB 選用，M3 再評估 | core |

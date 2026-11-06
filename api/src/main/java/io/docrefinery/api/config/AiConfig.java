@@ -1,6 +1,8 @@
 package io.docrefinery.api.config;
 
 import io.docrefinery.api.ai.JpaAiCallRecorder;
+import io.docrefinery.api.index.IndexWorker;
+import io.docrefinery.api.index.IndexWorkerScheduler;
 import io.docrefinery.core.embedding.TextEmbedder;
 import io.docrefinery.llm.audit.AiCallRecorder;
 import io.docrefinery.llm.audit.AuditSettings;
@@ -14,7 +16,14 @@ import io.docrefinery.llm.embedding.VoyageEmbedder;
 import io.docrefinery.llm.embedding.VoyageSettings;
 import io.docrefinery.llm.jev.JevClient;
 import io.docrefinery.llm.jev.JevSettings;
+import io.docrefinery.pipeline.chunk.ChunkerOptions;
+import io.docrefinery.pipeline.chunk.StructuralChunker;
+import io.docrefinery.pipeline.index.ChunkIndexer;
+import io.docrefinery.pipeline.search.HybridSearch;
 import io.docrefinery.storage.ai.AiCallLogRepository;
+import io.docrefinery.storage.chunk.DocumentChunkStore;
+import io.docrefinery.storage.document.ParsedDocumentRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -26,10 +35,13 @@ import org.springframework.web.client.RestClient;
 /**
  * 對外 AI 呼叫的 Bean 組裝（M2c）。所有出境都經遮罩與稽核：
  * LLM 用 {@link AuditingChatModel} 包住 Spring AI 的 OpenAiChatModel（Embabel 之後注入同一個 ChatModel），
- * Jev 與 Voyage 以 RestClient 直接呼叫。金鑰空白的服務不建立 Bean。
+ * Jev 與 Voyage 以 RestClient 直接呼叫。金鑰空白的服務不建立 Bean；沒有向量模型時也不建索引、不提供檢索。
  */
 @Configuration(proxyBeanMethods = false)
 public class AiConfig {
+
+    /** 單份文件建索引的租約：大型文件（數百切塊、多批向量 API）也應在此時間內完成。 */
+    private static final Duration INDEX_LEASE = Duration.ofMinutes(15);
 
     @Bean
     AiCallRecorder aiCallRecorder(AiCallLogRepository repository) {
@@ -87,6 +99,34 @@ public class AiConfig {
         AiProperties.Voyage v = ai.voyage();
         return new VoyageEmbedder(restClient(v.timeout()), new VoyageSettings(v.baseUrl(), v.apiKey(), v.model(),
                 v.dimensions(), v.batchSize()), recorder, masker, audit);
+    }
+
+    /** 切塊參數；表格附註前綴之後改由 Industry Profile 提供。 */
+    @Bean
+    ChunkerOptions chunkerOptions() {
+        return ChunkerOptions.defaults();
+    }
+
+    /** 背景建索引（只在有向量模型時建立）。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    IndexWorker indexWorker(DocumentChunkStore store, ParsedDocumentRepository documents, TextEmbedder embedder,
+            ChunkerOptions chunkerOptions, Clock clock) {
+        return new IndexWorker(store, documents,
+                new ChunkIndexer(new StructuralChunker(chunkerOptions), embedder, store), clock, INDEX_LEASE);
+    }
+
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    IndexWorkerScheduler indexWorkerScheduler(IndexWorker worker, DocrefineryProperties props) {
+        return new IndexWorkerScheduler(worker, props);
+    }
+
+    /** 雙軌檢索（向量＋關鍵字），每軌撈 50 筆候選。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    HybridSearch hybridSearch(TextEmbedder embedder, DocumentChunkStore store) {
+        return new HybridSearch(embedder, store, 50);
     }
 
     /** 帶逾時的 RestClient（不記錄請求內容，避免金鑰與原文進 log）。 */
