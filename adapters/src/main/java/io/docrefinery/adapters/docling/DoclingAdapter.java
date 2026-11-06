@@ -1,12 +1,15 @@
 package io.docrefinery.adapters.docling;
 
 import io.docrefinery.core.doc.EngineInfo;
+import io.docrefinery.core.doc.ParseIssue;
 import io.docrefinery.core.doc.UnifiedDoc;
 import io.docrefinery.core.parse.ParseOptions;
 import io.docrefinery.core.parse.ParseSource;
 import io.docrefinery.core.parse.ParserAdapter;
 import io.docrefinery.core.parse.ParserException;
 import java.net.http.HttpClient;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -80,7 +83,7 @@ public class DoclingAdapter implements ParserAdapter {
 
         JsonNode response = readJson(body);
         String status = response.path("status").asString("");
-        // partial_success 代表部分頁面失敗，仍回傳已解析的內容；失敗細節在 errors
+        // partial_success 代表部分頁面失敗，仍回傳已解析的內容；失敗細節存入 UnifiedDoc.issues
         if (!"success".equals(status) && !"partial_success".equals(status)) {
             throw new ParserException(ENGINE, "轉換狀態為 " + status + "，errors=" + response.path("errors"));
         }
@@ -88,7 +91,27 @@ public class DoclingAdapter implements ParserAdapter {
         if (!content.isObject()) {
             throw new ParserException(ENGINE, "回應缺少 document.json_content");
         }
-        return DoclingDocumentMapper.map(content, source.fileName(), source.sha256(), engine);
+        return DoclingDocumentMapper.map(content, source.fileName(), source.sha256(), engine)
+                .withIssues(issuesOf(response.path("errors")));
+    }
+
+    /**
+     * 把 docling-serve 的 errors[]（ErrorItem：component_type、module_name、error_message、page_no）轉成 ParseIssue。
+     * 欄位名稱已對照 docling-serve 1.38.2 的 /openapi.json。
+     * 欄位缺漏時以整個節點文字當訊息，確保問題不被吞掉。
+     */
+    private static List<ParseIssue> issuesOf(JsonNode errors) {
+        List<ParseIssue> issues = new ArrayList<>();
+        for (JsonNode e : errors) {
+            String type = e.path("component_type").asString("");
+            String module = e.path("module_name").asString("");
+            String component = type.isEmpty() && module.isEmpty() ? null
+                    : type.isEmpty() ? module : module.isEmpty() ? type : type + "/" + module;
+            String message = e.path("error_message").asString("");
+            Integer pageNo = e.path("page_no").isInt() ? e.path("page_no").asInt() : null;
+            issues.add(new ParseIssue(component, message.isEmpty() ? e.toString() : message, pageNo));
+        }
+        return issues;
     }
 
     /** 組 multipart 表單。檔案欄位需帶檔名，docling-serve 以副檔名判斷格式。 */

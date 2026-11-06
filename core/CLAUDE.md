@@ -43,6 +43,7 @@ mvn -pl adapters -am clean test 2>&1 | Tee-Object -FilePath logs/mvn-adapters.lo
 - 引擎沒提供的值用 `null`（例如 `Page.width/height`、`Block.bbox`），不要塞假值。
 - `TableBlock` 只存儲存格與跨度；`grid()` 是衍生檢視，合併儲存格的文字填滿其涵蓋範圍，未覆蓋處為空字串。
 - 版面裝飾（頁首、頁尾、頁碼）以 `furniture=true` 標記保留，不在 core 或 adapter 階段刪除。
+- 引擎回報的非致命問題放 `UnifiedDoc.issues`（`ParseIssue`，1.1 版新增）；mapper 用不含 issues 的建構子，adapter 依引擎狀態以 `withIssues(...)` 附加。
 - 文件層級的 `textBlocks()`、`tables()`、`images()`、`pageCount()` 是衍生方法，**不序列化**（測試有檢查）。新增衍生方法時不要用 `getXxx` 命名，否則 Jackson 會把它寫進 JSON。
 
 ## JSON 序列化

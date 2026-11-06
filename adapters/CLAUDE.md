@@ -64,7 +64,7 @@ mvn -pl adapters -am clean test "-Dtest=DoclingLiveTest" "-Dsurefire.failIfNoSpe
 - `prov` 是陣列，取第一個；`pages` 是以字串頁碼為鍵的物件。
 - 表格的表名、註解是表格的子節點（`captions`、`footnotes`），會緊接在表格後成為文字區塊；表名另外寫入 `TableBlock.caption`。
 - 效能：CPU 版每頁約 25～42 秒。預設讀取逾時 15 分鐘；服務端同步等待上限由 deploy 的 `DOCLING_MAX_SYNC_WAIT` 控制，兩者要一起調。
-- 目前 `partial_success` 時 `errors[]` 未保存，M2 做溯源時要補。
+- `partial_success` 時保留已解析內容，`errors[]`（`component_type`、`module_name`、`error_message`、`page_no`，已對照服務的 `/openapi.json` 的 `ErrorItem`）轉成 `UnifiedDoc.issues`（`ParseIssue`）；`failure`／`skipped` 丟 `ParserException`。
 
 ## MinerU 要點（依文件，未實測）
 

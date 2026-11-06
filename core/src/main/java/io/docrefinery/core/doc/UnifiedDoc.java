@@ -16,6 +16,7 @@ import java.util.List;
  * @param engine        產生此文件的解析引擎
  * @param parsedAt      解析完成時間
  * @param pages         各頁內容，依頁碼排序
+ * @param issues        引擎回報的非致命問題（1.1 版新增）；沒有問題時為空清單，舊版 JSON 讀回時也是空清單
  */
 public record UnifiedDoc(
         String schemaVersion,
@@ -23,13 +24,26 @@ public record UnifiedDoc(
         String sourceSha256,
         EngineInfo engine,
         Instant parsedAt,
-        List<Page> pages) {
+        List<Page> pages,
+        List<ParseIssue> issues) {
 
     /** 目前的結構版本。 */
-    public static final String CURRENT_SCHEMA_VERSION = "1.0";
+    public static final String CURRENT_SCHEMA_VERSION = "1.1";
 
     public UnifiedDoc {
         pages = pages == null ? List.of() : List.copyOf(pages);
+        issues = issues == null ? List.of() : List.copyOf(issues);
+    }
+
+    /** 建立沒有問題紀錄的文件（多數 mapper 使用；問題由 adapter 依引擎狀態另行附加）。 */
+    public UnifiedDoc(String schemaVersion, String sourceName, String sourceSha256, EngineInfo engine,
+                      Instant parsedAt, List<Page> pages) {
+        this(schemaVersion, sourceName, sourceSha256, engine, parsedAt, pages, List.of());
+    }
+
+    /** 回傳附上指定問題紀錄的新文件（record 不可變）。 */
+    public UnifiedDoc withIssues(List<ParseIssue> newIssues) {
+        return new UnifiedDoc(schemaVersion, sourceName, sourceSha256, engine, parsedAt, pages, newIssues);
     }
 
     /** 頁數。 */

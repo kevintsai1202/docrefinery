@@ -83,8 +83,39 @@ class UnifiedDocTest {
 
         assertThat(json).contains("\"type\":\"text\"", "\"type\":\"table\"", "\"type\":\"image\"");
         // 文件層級的衍生檢視不應被序列化，避免 JSON 重複存一份
-        assertThat(json).doesNotContain("\"tables\"", "\"textBlocks\"", "\"pageCount\"", "\"grid\"");
+        assertThat(json).doesNotContain("\"tables\"", "\"textBlocks\"", "\"pageCount\"", "\"grid\"",
+                "\"withIssues\"");
         assertThat(back).isEqualTo(doc);
+    }
+
+    /** 引擎回報的非致命問題（例如 Docling partial_success 的 errors）要能隨文件保存與還原。 */
+    @Test
+    void issuesSurviveJsonRoundTrip() {
+        UnifiedDoc doc = sampleDoc().withIssues(List.of(new ParseIssue("pipeline/table_structure", "第 3 頁表格逾時", 3)));
+
+        UnifiedDoc back = UnifiedDocJson.read(UnifiedDocJson.write(doc));
+
+        assertThat(back.issues()).containsExactly(new ParseIssue("pipeline/table_structure", "第 3 頁表格逾時", 3));
+        assertThat(back).isEqualTo(doc);
+    }
+
+    /** 1.0 版的快取 JSON 沒有 issues 欄位，讀回時視為空清單，不可失敗。 */
+    @Test
+    void readsSchema10JsonWithoutIssues() {
+        String v10 = """
+                {"schemaVersion":"1.0","sourceName":"a.pdf","sourceSha256":"abc",
+                 "engine":{"name":"docling-serve","version":null},"parsedAt":"2026-11-06T00:00:00Z","pages":[]}""";
+
+        UnifiedDoc doc = UnifiedDocJson.read(v10);
+
+        assertThat(doc.issues()).isEmpty();
+        assertThat(doc.schemaVersion()).isEqualTo("1.0");
+    }
+
+    @Test
+    void newDocumentsDefaultToNoIssuesAndCurrentVersion11() {
+        assertThat(sampleDoc().issues()).isEmpty();
+        assertThat(UnifiedDoc.CURRENT_SCHEMA_VERSION).isEqualTo("1.1");
     }
 
     @Test

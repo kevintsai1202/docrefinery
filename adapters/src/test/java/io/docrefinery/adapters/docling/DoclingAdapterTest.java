@@ -108,6 +108,42 @@ class DoclingAdapterTest {
                 .hasMessageContaining("PDF 已損毀");
     }
 
+    /** partial_success：保留已解析內容，並把 errors 存成文件的 issues，供溯源。 */
+    @Test
+    void partialSuccessKeepsContentAndRecordsIssues() {
+        server.expect(requestTo("http://docling/version"))
+                .andRespond(withSuccess(VERSION_JSON, MediaType.APPLICATION_JSON));
+        String partial = TestResources.text("docling/convert-response-p16.json")
+                .replace("\"status\": \"success\"", "\"status\": \"partial_success\"")
+                .replace("\"status\":\"success\"", "\"status\":\"partial_success\"")
+                .replace("\"errors\": []", "\"errors\": [{\"component_type\":\"pipeline\",\"module_name\":\"table_structure\",\"error_message\":\"第 3 頁表格逾時\",\"page_no\":3}]")
+                .replace("\"errors\":[]", "\"errors\":[{\"component_type\":\"pipeline\",\"module_name\":\"table_structure\",\"error_message\":\"第 3 頁表格逾時\",\"page_no\":3}]");
+        assertThat(partial).contains("partial_success").contains("第 3 頁表格逾時");
+        server.expect(requestTo("http://docling/v1/convert/file"))
+                .andRespond(withSuccess(partial, MediaType.APPLICATION_JSON));
+
+        UnifiedDoc doc = adapter.parse(new ParseSource("a.pdf", new byte[]{1}), ParseOptions.DEFAULT);
+
+        assertThat(doc.tables()).hasSize(1);
+        assertThat(doc.issues()).singleElement().satisfies(i -> {
+            assertThat(i.component()).isEqualTo("pipeline/table_structure");
+            assertThat(i.message()).isEqualTo("第 3 頁表格逾時");
+            assertThat(i.pageNo()).isEqualTo(3);
+        });
+    }
+
+    /** 完全成功時沒有 issues。 */
+    @Test
+    void successHasNoIssues() {
+        server.expect(requestTo("http://docling/version"))
+                .andRespond(withSuccess(VERSION_JSON, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://docling/v1/convert/file"))
+                .andRespond(withSuccess(TestResources.text("docling/convert-response-p16.json"),
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.parse(new ParseSource("a.pdf", new byte[]{1}), ParseOptions.DEFAULT).issues()).isEmpty();
+    }
+
     @Test
     void httpErrorRaisesParserException() {
         server.expect(requestTo("http://docling/version"))
