@@ -94,6 +94,22 @@ test('惡意內容：腳本與事件屬性不執行、不殘留', async ({ page 
   expect(await page.locator('#docFrame').getAttribute('sandbox')).not.toContain('allow-scripts');
 });
 
+test('載入檢視工具不產生 404（含 source map 等附屬資源）', async ({ page }) => {
+  const missing: string[] = [];
+  page.on('response', (res) => {
+    if (res.status() === 404) missing.push(res.url());
+  });
+  // 開發者工具開著時瀏覽器才會抓 source map；這裡直接檢查 vendor 檔不再引用 .map
+  for (const file of ['vendor/marked-18.1.3.umd.js', 'vendor/purify-3.4.17.min.js']) {
+    const body = await (await page.request.get(`/viewer/${file}`)).text();
+    expect(body, file).not.toContain('sourceMappingURL');
+  }
+  await page.reload();
+  await paste(page, '# 標題');
+  await expect(frame(page).locator('h1')).toHaveText('標題');
+  expect(missing).toEqual([]);
+});
+
 test('不合法的 doc 參數顯示錯誤', async ({ page }) => {
   await page.goto('/viewer/index.html?doc=../../etc');
   await expect(page.locator('#status')).toHaveClass(/error/);
