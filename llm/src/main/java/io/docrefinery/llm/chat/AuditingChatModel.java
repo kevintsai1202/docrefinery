@@ -1,0 +1,102 @@
+package io.docrefinery.llm.chat;
+
+import io.docrefinery.llm.audit.AiCallException;
+import io.docrefinery.llm.audit.AiCallRecorder;
+import io.docrefinery.llm.audit.AuditSettings;
+import io.docrefinery.llm.audit.CallAuditor;
+import io.docrefinery.llm.audit.Masker;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.chat.prompt.Prompt;
+
+/**
+ * 可稽核的 ChatModel 裝飾器：送出前遮罩系統與使用者訊息、每次呼叫寫稽核紀錄、空回應視為失敗。
+ * 刻意實作 Spring AI 的 {@link ChatModel}：之後 Embabel 也注入這個 bean，遮罩與稽核不會被繞過。
+ * 只支援同步 call；stream 未實作（目前沒有串流需求，避免繞過稽核）。
+ */
+public class AuditingChatModel implements ChatModel {
+
+    private final ChatModel delegate;
+    private final Masker masker;
+    private final CallAuditor auditor;
+    /** 設定的模型 ID；供應商回應未帶模型名時使用。 */
+    private final String model;
+
+    public AuditingChatModel(ChatModel delegate, AiCallRecorder recorder, Masker masker, AuditSettings settings,
+            String provider, String model) {
+        this.delegate = delegate;
+        this.masker = masker;
+        this.auditor = new CallAuditor(recorder, settings, provider);
+        this.model = model;
+    }
+
+    /**
+     * 遮罩 → 呼叫 → 檢查非空 → 寫紀錄。任何失敗都寫一筆 FAILED 紀錄並包成 {@link AiCallException}。
+     */
+    @Override
+    public ChatResponse call(Prompt prompt) {
+        AiCallContext.Current ctx = AiCallContext.current();
+        Prompt masked = mask(prompt);
+        String input = masked.getInstructions().stream().map(Message::getText)
+                .filter(t -> t != null).collect(Collectors.joining("\n"));
+        Instant start = Instant.now();
+        ChatResponse response;
+        try {
+            response = delegate.call(masked);
+        } catch (RuntimeException e) {
+            auditor.record(model, ctx.purpose(), ctx.correlationId(), input, null, null, null, null, e.toString(), start);
+            throw new AiCallException("LLM 呼叫失敗：" + e.getMessage(), e);
+        }
+
+        String text = response == null || response.getResult() == null ? null
+                : response.getResult().getOutput().getText();
+        Usage usage = response == null || response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        Integer promptTokens = usage == null ? null : usage.getPromptTokens();
+        Integer completionTokens = usage == null ? null : usage.getCompletionTokens();
+        String finish = response == null || response.getResult() == null || response.getResult().getMetadata() == null
+                ? null : response.getResult().getMetadata().getFinishReason();
+        String usedModel = response != null && response.getMetadata() != null
+                && response.getMetadata().getModel() != null && !response.getMetadata().getModel().isBlank()
+                ? response.getMetadata().getModel() : model;
+
+        if (text == null || text.isBlank()) {
+            // 推理模型可能把 token 額度用在推理上，可見輸出為空；當失敗處理，交給上層決定重試
+            String error = "模型回應為空（finish_reason=" + finish + "）";
+            auditor.record(usedModel, ctx.purpose(), ctx.correlationId(), input, null, promptTokens, completionTokens,
+                    finish, error, start);
+            throw new AiCallException(error);
+        }
+        auditor.record(usedModel, ctx.purpose(), ctx.correlationId(), input, text, promptTokens, completionTokens,
+                finish, null, start);
+        return response;
+    }
+
+    @Override
+    public ChatOptions getDefaultOptions() {
+        return delegate.getDefaultOptions();
+    }
+
+    /** 遮罩系統與使用者訊息的文字；其他訊息（助理、工具）原樣保留。 */
+    private Prompt mask(Prompt prompt) {
+        List<Message> messages = new ArrayList<>();
+        for (Message m : prompt.getInstructions()) {
+            if (m instanceof UserMessage u) {
+                messages.add(u.mutate().text(masker.mask(u.getText())).build());
+            } else if (m instanceof SystemMessage s) {
+                messages.add(s.mutate().text(masker.mask(s.getText())).build());
+            } else {
+                messages.add(m);
+            }
+        }
+        return prompt.mutate().messages(messages).build();
+    }
+}

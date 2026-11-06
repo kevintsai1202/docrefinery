@@ -7,6 +7,9 @@ server:
 spring:
   application:
     name: docrefinery
+  config:
+    # 金鑰放專案根目錄 .env（不進版控）；從根目錄或 api/ 啟動都讀得到
+    import: "optional:file:./.env[.properties],optional:file:../.env[.properties]"
   datasource:
     url: jdbc:postgresql://localhost:${POSTGRES_HOST_PORT:5433}/${POSTGRES_DB:docrefinery}
     username: ${POSTGRES_USER:docrefinery}
@@ -49,6 +52,30 @@ docrefinery:
   ocr:
     # 掃描頁與圖片的 OCR 簡體字轉繁體（RapidOCR 以簡中為主）；有文字層的頁面不轉
     to-traditional: true
+  ai:
+    # 稽核紀錄是否保存遮罩後原文；預設只存 SHA-256 與長度
+    store-content: false
+    llm:
+      # 對應 .env 的既有變數名；金鑰空白時不建立 LLM Bean
+      api-key: ${API_KEY:}
+      base-url: ${LLM_BASE_URL:https://api.meta.ai/v1}
+      model: ${LLM_MODEL:muse-spark-1.3-contributor}
+      # 實測 Muse Spark：minimal 約 3.4 秒、high 約 10 秒且 token 4 倍；.env 的 LLM_REASONING_EFFORT 只套用到綜合分析
+      extraction-effort: minimal
+      summary-effort: minimal
+      synthesis-effort: ${LLM_REASONING_EFFORT:medium}
+      timeout: 3m
+    jev:
+      api-key: ${TYPESAFE_API_KEY:}
+      model: jev-1.14.0
+      # 官方限速 1200 rpm；重排時每個候選一個請求
+      max-concurrency: 8
+    voyage:
+      api-key: ${VOYAGE_API_KEY:}
+      model: ${EMBEDDING_MODEL:voyage-4}
+      # 換維度須重建向量索引
+      dimensions: 1024
+      batch-size: 64
   worker:
     enabled: true
     poll-interval: 5s

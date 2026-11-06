@@ -7,7 +7,7 @@
 - 使用說明與指令：[README.md](README.md)
 
 本檔只放跨模組的規則。各模組目錄有自己的 CLAUDE.md，只開發單一模組時讀該模組的即可：
-[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
+[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[llm/CLAUDE.md](llm/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
 
 ## 不可違反的架構原則
 
@@ -27,7 +27,7 @@
 | `core` | ✅ M1／M2a | `UnifiedDoc` 資料結構、`ParserAdapter`、`ObjectStore` 介面、`TaskStatus` 狀態轉移 | （無專案內相依；不得相依 Spring） |
 | `adapters` | ✅ M1／M2a | `ParserAdapter` 實作：Docling（主力）、MinerU（僅單元測試）；`PdfPageCounter` | core |
 | `pipeline` | 規劃中（M3） | 表格分類、欄位對齊、正規化、驗證、入庫流程 | core、llm、storage |
-| `llm` | 規劃中（M2） | `LLMGateway`：包 Spring AI `ChatClient`，記錄出境片段、模型、用量；遮罩規則 | core |
+| `llm` | ✅ M2c | `LLMGateway`：可稽核的 Spring AI `ChatModel`（遮罩、用量紀錄）、Jev 用戶端（分類／重排）、Voyage 向量化 | core |
 | `audit` | 規劃中（M3） | Embabel 稽核 agent：跨表一致性、evaluator 迴圈、人工覆核 | core、llm、storage |
 | `storage` | ✅ M2a | PostgreSQL（JPA + Flyway）、pgvector、S3 物件儲存；DuckDB 選用，M3 再評估 | core |
 | `graph` | 規劃中（M3.5） | 輕量圖譜：縣市／議題／實體／摘要節點，PostgreSQL 持久化、JGraphT 記憶體查詢（GraphRAG，見 docs/plans/2026-11-06-GraphRAG-整合規劃.md） | core、storage |
@@ -48,7 +48,7 @@
 ## 技術基準
 
 - Java 21、Maven 多模組、Spring Boot **4.1.1**（跟隨 Embabel 1.5.4 的相依線；Embabel 升級前不升 Boot）。
-- Spring AI 由 Embabel starter 傳遞，**不自行加 Spring AI BOM**（M2 起適用）。
+- Spring AI 版本跟隨 Embabel（1.5.4 對應 **2.0.1**）。Embabel 未提供 Spring AI BOM，根 pom 自行匯入 `spring-ai-bom` 並釘同版；升級 Embabel 時一併核對。
 - Jackson **3**（`tools.jackson.*`；註解仍是 `com.fasterxml.jackson.annotation`）。常見改名：`asText()`→`asString()`、`textValue()`→`stringValue()`、`isTextual()`→`isString()`；`MissingNode.getInstance()` 取代 `missingNode()`。例外為 unchecked 的 `JacksonException`。
 - 資料庫：PostgreSQL + Spring Data JPA（動態查詢條件用 Specification）+ Flyway。行業事實資料用「固定欄位 + JSONB + 依 Profile 產生 VIEW」；動態部分若 JPA 處理不好，再額外加 jOOQ（開源版只支援開源資料庫，Oracle 需商業授權）。
 - 物件儲存：程式只用 S3 API（AWS SDK v2，path-style），本機用 RustFS。**不使用 MinIO**（社群版已封存、無安全修補）。
@@ -68,6 +68,7 @@ mvn clean test 2>&1 | Tee-Object -FilePath logs/mvn-test.log
 ```
 
 - **單元測試（`*Test`）不得相依外部服務**（docling-serve、DB、LLM、Docker）。
+- **API 金鑰放專案根目錄 `.env`**（已 gitignore，不得提交、不得印出值）；api 以 `spring.config.import` 讀取，對應見 `application.yml` 的 `docrefinery.ai`。
 - **需要 Docker 的整合測試命名 `*IT`**（Testcontainers 起 PostgreSQL、RustFS），只在 `mvn verify` 由 failsafe 執行；模組 pom 需宣告 `maven-failsafe-plugin`（executions 由 Boot parent 綁好）。
 - **需要真實外部服務的測試命名 `*LiveTest`**，以環境變數閘控（`@EnabledIfEnvironmentVariable`），未設定時自動略過。
 - **瀏覽器端測試在 `e2e/`**（Playwright），對執行中的應用跑，指令見 [api/CLAUDE.md](api/CLAUDE.md)。

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  docrefinery-llm：對外 AI 呼叫的唯一出口（LLMGateway）。
+  LLM 走 Spring AI（包成可稽核的 ChatModel，Embabel 之後也用它）；Jev、Voyage 以 RestClient 直接呼叫。
+  每次呼叫都經遮罩並寫稽核紀錄（AiCallRecorder）；本模組不碰資料庫，紀錄由 api 接到 storage。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.docrefinery</groupId>
+        <artifactId>docrefinery-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>docrefinery-llm</artifactId>
+    <name>Docrefinery LLM Gateway</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.docrefinery</groupId>
+            <artifactId>docrefinery-core</artifactId>
+        </dependency>
+        <!-- OpenAI 相容 ChatModel（Muse Spark 走 OpenAI 相容 API） -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

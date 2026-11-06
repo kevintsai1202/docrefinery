@@ -20,3 +20,8 @@ e2e/playwright-report/
 
 # 參考用的課程／簡報 PDF，不進版控
 /*.pdf
+
+# 本機金鑰與設定，絕不進版控
+/.env
+/.env.*
+!/.env.example

@@ -1,0 +1,99 @@
+package io.docrefinery.api.config;
+
+import io.docrefinery.api.ai.JpaAiCallRecorder;
+import io.docrefinery.core.embedding.TextEmbedder;
+import io.docrefinery.llm.audit.AiCallRecorder;
+import io.docrefinery.llm.audit.AuditSettings;
+import io.docrefinery.llm.audit.Masker;
+import io.docrefinery.llm.audit.Maskers;
+import io.docrefinery.llm.chat.AuditingChatModel;
+import io.docrefinery.llm.chat.LlmGateway;
+import io.docrefinery.llm.chat.LlmSettings;
+import io.docrefinery.llm.chat.ModelRole;
+import io.docrefinery.llm.embedding.VoyageEmbedder;
+import io.docrefinery.llm.embedding.VoyageSettings;
+import io.docrefinery.llm.jev.JevClient;
+import io.docrefinery.llm.jev.JevSettings;
+import io.docrefinery.storage.ai.AiCallLogRepository;
+import java.time.Duration;
+import java.util.Map;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+
+/**
+ * 對外 AI 呼叫的 Bean 組裝（M2c）。所有出境都經遮罩與稽核：
+ * LLM 用 {@link AuditingChatModel} 包住 Spring AI 的 OpenAiChatModel（Embabel 之後注入同一個 ChatModel），
+ * Jev 與 Voyage 以 RestClient 直接呼叫。金鑰空白的服務不建立 Bean。
+ */
+@Configuration(proxyBeanMethods = false)
+public class AiConfig {
+
+    @Bean
+    AiCallRecorder aiCallRecorder(AiCallLogRepository repository) {
+        return new JpaAiCallRecorder(repository);
+    }
+
+    /** 出境遮罩規則；之後依 Industry Profile 組合。 */
+    @Bean
+    Masker outboundMasker() {
+        return Maskers.taiwanNationalId();
+    }
+
+    @Bean
+    AuditSettings auditSettings(DocrefineryProperties props, AiProperties ai) {
+        return new AuditSettings(props.tenant(), ai.storeContent());
+    }
+
+    /** 可稽核的 ChatModel（也是之後 Embabel 使用的 ChatModel）。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
+    AuditingChatModel auditingChatModel(AiProperties ai, AiCallRecorder recorder, Masker masker,
+            AuditSettings audit) {
+        AiProperties.Llm l = ai.llm();
+        org.springframework.ai.openai.OpenAiChatModel raw = org.springframework.ai.openai.OpenAiChatModel.builder()
+                .options(org.springframework.ai.openai.OpenAiChatOptions.builder()
+                        .apiKey(l.apiKey()).baseUrl(l.baseUrl()).model(l.model()).timeout(l.timeout())
+                        // 重試交給 LlmGateway（空回應、壞 JSON 各重試一次），避免兩層重試疊加
+                        .maxRetries(0)
+                        .build())
+                .build();
+        return new AuditingChatModel(raw, recorder, masker, audit, "meta", l.model());
+    }
+
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
+    LlmGateway llmGateway(AuditingChatModel chatModel, AiProperties ai) {
+        AiProperties.Llm l = ai.llm();
+        return new LlmGateway(chatModel, new LlmSettings(l.model(), Map.of(
+                ModelRole.EXTRACTION, l.extractionEffort(),
+                ModelRole.SUMMARY, l.summaryEffort(),
+                ModelRole.SYNTHESIS, l.synthesisEffort()), l.timeout()));
+    }
+
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.jev.api-key:}'.isBlank()")
+    JevClient jevClient(AiProperties ai, AiCallRecorder recorder, Masker masker, AuditSettings audit) {
+        AiProperties.Jev j = ai.jev();
+        return new JevClient(restClient(j.timeout()), new JevSettings(j.baseUrl(), j.apiKey(), j.model(),
+                j.maxConcurrency()), recorder, masker, audit);
+    }
+
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    TextEmbedder textEmbedder(AiProperties ai, AiCallRecorder recorder, Masker masker, AuditSettings audit) {
+        AiProperties.Voyage v = ai.voyage();
+        return new VoyageEmbedder(restClient(v.timeout()), new VoyageSettings(v.baseUrl(), v.apiKey(), v.model(),
+                v.dimensions(), v.batchSize()), recorder, masker, audit);
+    }
+
+    /** 帶逾時的 RestClient（不記錄請求內容，避免金鑰與原文進 log）。 */
+    private static RestClient restClient(Duration readTimeout) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(10));
+        factory.setReadTimeout(readTimeout);
+        return RestClient.builder().requestFactory(factory).build();
+    }
+}
