@@ -36,8 +36,12 @@ mvn -pl api spring-boot:run
 # 煙霧測試：上傳 → 輪詢 → 取結果
 ./scripts/m2a-smoke.ps1 -PdfPath samples/raw/p16-17.pdf
 
-# 預覽頁截圖（documentId 由上一步取得；首次需 npx playwright install chromium）
-./scripts/preview-screenshot.ps1 -DocumentId <documentId> -OutFile logs/preview.png
+# 線上檢視工具：瀏覽器開 http://localhost:8090/viewer/index.html?doc=<documentId>
+#（或 /api/v1/documents/<documentId>/preview 會轉過去）；不帶 doc 時可開本機 .md／.html 或貼上內容
+# 截圖：./scripts/preview-screenshot.ps1 -DocumentId <documentId> -OutFile logs/preview.png
+
+# 檢視工具 e2e（應用需執行中；首次 cd e2e; npm install）
+Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-viewer.log; Set-Location ..
 ```
 
 ## API
@@ -48,7 +52,8 @@ mvn -pl api spring-boot:run
 | GET | `/api/v1/tasks/{id}` | 狀態、進度（`pagesDone`／`totalPages`）、嘗試次數、`lastError`、`documentId` |
 | GET | `/api/v1/documents/{id}/unified` | 合併後的 UnifiedDoc JSON |
 | GET | `/api/v1/documents/{id}/markdown` | 正文 Markdown（頁首頁尾略過；圖片連到取圖 API） |
-| GET | `/api/v1/documents/{id}/preview` | 預覽頁 HTML：依頁顯示文字、表格、圖片與解析問題，供人工核對 |
+| GET | `/api/v1/documents/{id}` | 解析結果摘要（檔名、引擎、頁數、結構版本、解析問題），供檢視工具 |
+| GET | `/api/v1/documents/{id}/preview` | 302 轉到線上檢視工具 `/viewer/index.html?doc={id}` |
 | GET | `/api/v1/documents/{id}/images/{file}` | 抽出的圖片；`file` 須符合 `p{頁}-{序號}.{副檔名}`，否則 400 |
 
 ## 設計要點與陷阱
@@ -63,6 +68,13 @@ mvn -pl api spring-boot:run
 - 測試替換解析引擎：`@TestConfiguration` 提供 `@Primary` 的假 `ParserAdapter`；排程以 `docrefinery.worker.enabled=false` 關閉，改手動呼叫 `ParseWorker.runOnce()`。
 - Boot 4 測試註解位置：`org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`（artifact `spring-boot-starter-webmvc-test`）。
 - 埠 8090（8080、8088 常被其他本機專案占用）。`mvn spring-boot:run` 被中止後 Windows 上 java 子程序可能殘留，確認 8090 已釋放。
-- 預覽頁（`PreviewPage`）用 commonmark 轉 HTML，`escapeHtml(true)`、`sanitizeUrls(true)`：PDF 原文可能含 HTML。頁碼標記是 HTML 註解，須在轉 HTML 前切頁。
+- **線上檢視工具**（`src/main/resources/static/viewer/`，唯讀）：作法參考 task-mgr 的 `driveMarkdown.ts`。
+  - marked 18.1.3 + DOMPurify 3.4.17 放在 `viewer/vendor/`（含授權檔），不連外部 CDN；升版時換檔並改 `index.html` 的檔名。
+  - 流程：Markdown → marked（GFM）→ DOMPurify（禁 script／iframe／form／style 等標籤與 style 屬性，連結開新分頁）→ 沙盒 iframe 的 srcdoc。Markdown 內嵌的 HTML（例如合併儲存格表格）照樣呈現；`.html` 內容略過 marked 直接淨化。
+  - **沙盒旗標 `allow-same-origin allow-popups allow-popups-to-escape-sandbox`，刻意不給 `allow-scripts`**：父頁需要操作 iframe（目錄跳轉、圖片放大、插入解析問題），圖片走同源的取圖 API；只有 same-origin 與 scripts 同時給才危險，日後不可加 `allow-scripts`。父頁 CSP 只允許同源腳本，srcdoc 繼承之，另有自己的 CSP（只允許圖片與內嵌樣式）。
+  - 頁碼標記 `<!-- page N -->` 在 marked 之前換成 `<div class="page-break" data-page="N">`（HTML 註解會被淨化掉）。
+  - Spring 不會把 `/viewer/` 對應到 `index.html`，網址一律寫完整 `/viewer/index.html`。
+  - 點過 iframe 內容後焦點在 iframe 裡，鍵盤事件要在 iframe 文件上也註冊（Esc 關閉放大圖）。
+- e2e（`e2e/`，Playwright 1.58.2）：`viewer-local.spec.ts` 測貼上／本機檔案、合併儲存格 HTML 表格、惡意內容不執行；`viewer-document.spec.ts` 上傳 `samples/raw/p16-17.pdf` 走完解析後檢查檢視工具並截圖到 `logs/`。設定不負責啟動應用，位址可用 `DOCREFINERY_URL` 覆寫。
 - 取圖 API 的物件鍵由文件自己的 sha256 組成，不採用用戶端路徑；檔名白名單擋路徑穿越。
 - **抽出的圖片一律另存物件儲存，不進資料庫**（使用者決定，2026-11-06）：`ImageOffloader` 在每批寫入資料庫前把 `ImageBlock.dataBase64` 寫到 `images/{sha256}/p{頁碼}-{該頁序號}.{副檔名}`，區塊改存物件鍵（`sourceRef`）、base64 清為 null。批次暫存與最終結果都不含圖片內容。

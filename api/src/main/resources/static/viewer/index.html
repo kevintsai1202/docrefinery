@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    線上 Markdown／HTML 檢視工具（唯讀）。
+    安全：父頁只允許同源腳本；內容經 DOMPurify 淨化後放進沙盒 iframe（allow-same-origin 但「不」給 allow-scripts），
+    srcdoc 文件繼承本頁 CSP，即使淨化漏網也無法執行腳本。詳見 api/CLAUDE.md。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>文件檢視 — Docrefinery</title>
+  <link rel="stylesheet" href="viewer.css">
+  <script src="vendor/marked-18.1.3.umd.js"></script>
+  <script src="vendor/purify-3.4.17.min.js"></script>
+  <script src="viewer.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">文煉 <span>文件檢視</span></div>
+  <div class="doc-title" id="docTitle">尚未開啟文件</div>
+  <div class="actions">
+    <label class="btn" title="開啟本機的 .md 或 .html 檔">
+      <input type="file" id="fileInput" accept=".md,.markdown,.html,.htm,.txt" hidden>開啟檔案
+    </label>
+    <button class="btn" id="pasteBtn" type="button" title="貼上 Markdown 或 HTML 內容">貼上內容</button>
+    <button class="btn" id="rawBtn" type="button" disabled title="切換顯示原始碼">原始碼</button>
+    <button class="btn" id="downloadBtn" type="button" disabled title="下載目前內容">下載</button>
+  </div>
+</header>
+<div class="meta" id="meta" hidden></div>
+<div class="layout">
+  <nav class="toc" id="toc" aria-label="目錄">
+    <div class="toc-empty">開啟文件後顯示目錄</div>
+  </nav>
+  <main class="content">
+    <div class="status" id="status">
+      <p>用網址參數 <code>?doc=解析結果 id</code> 開啟已解析的文件，或用右上角「開啟檔案」「貼上內容」檢視任意 Markdown／HTML。</p>
+    </div>
+    <iframe id="docFrame" title="文件內容" hidden
+            sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+            referrerpolicy="no-referrer"></iframe>
+    <pre class="raw" id="rawView" hidden></pre>
+  </main>
+</div>
+
+<dialog id="pasteDialog">
+  <form method="dialog" class="paste-form">
+    <h2>貼上內容</h2>
+    <textarea id="pasteText" placeholder="貼上 Markdown 或 HTML…" spellcheck="false"></textarea>
+    <div class="paste-actions">
+      <label>格式
+        <select id="pasteType">
+          <option value="auto">自動判斷</option>
+          <option value="md">Markdown</option>
+          <option value="html">HTML</option>
+        </select>
+      </label>
+      <span class="spacer"></span>
+      <button class="btn" value="cancel">取消</button>
+      <button class="btn primary" id="pasteOk" value="ok">顯示</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="lightbox" id="lightbox" hidden>
+  <img id="lightboxImg" alt="">
+  <div class="lightbox-caption" id="lightboxCaption"></div>
+</div>
+</body>
+</html>

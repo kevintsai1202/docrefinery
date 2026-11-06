@@ -1,0 +1,12 @@
+{
+  "name": "docrefinery-e2e",
+  "private": true,
+  "description": "Docrefinery 線上檢視工具的瀏覽器端測試（Playwright）",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@types/node": "^22.20.5"
+  }
+}

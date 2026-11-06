@@ -37,8 +37,6 @@
         <awssdk.version>2.57.10</awssdk.version>
         <!-- 讀取 PDF 頁數以分批解析 -->
         <pdfbox.version>3.0.8</pdfbox.version>
-        <!-- 預覽頁把 Markdown 轉 HTML -->
-        <commonmark.version>0.32.0</commonmark.version>
     </properties>
 
     <dependencyManagement>
@@ -69,16 +67,6 @@
                 <groupId>org.apache.pdfbox</groupId>
                 <artifactId>pdfbox</artifactId>
                 <version>${pdfbox.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.commonmark</groupId>
-                <artifactId>commonmark</artifactId>
-                <version>${commonmark.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.commonmark</groupId>
-                <artifactId>commonmark-ext-gfm-tables</artifactId>
-                <version>${commonmark.version}</version>
             </dependency>
             <!-- MinerU 的表格以 HTML 回傳，用 jsoup 還原合併儲存格 -->
             <dependency>

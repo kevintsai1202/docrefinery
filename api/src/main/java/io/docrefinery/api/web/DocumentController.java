@@ -1,10 +1,12 @@
 package io.docrefinery.api.web;
 
+import io.docrefinery.api.document.DocumentSummary;
 import io.docrefinery.api.document.DocumentViewService;
 import io.docrefinery.api.intake.DocumentIntakeService;
 import io.docrefinery.api.task.TaskTransactions;
 import io.docrefinery.api.task.TaskView;
 import java.io.IOException;
+import java.net.URI;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -62,10 +64,20 @@ public class DocumentController {
         return views.markdown(id).orElseThrow(() -> notFound(id));
     }
 
-    /** 預覽頁：依頁顯示文字、表格、圖片與解析問題，供人工核對。 */
-    @GetMapping(value = "/{id}/preview", produces = "text/html;charset=UTF-8")
-    public String preview(@PathVariable UUID id) {
-        return views.preview(id).orElseThrow(() -> notFound(id));
+    /** 解析結果摘要（檢視工具的標頭與各頁解析問題）。 */
+    @GetMapping("/{id}")
+    public DocumentSummary summary(@PathVariable UUID id) {
+        return views.summary(id).orElseThrow(() -> notFound(id));
+    }
+
+    /** 預覽：轉到線上檢視工具（靜態頁，見 resources/static/viewer）。 */
+    @GetMapping("/{id}/preview")
+    public ResponseEntity<Void> preview(@PathVariable UUID id) {
+        if (!views.exists(id)) {
+            throw notFound(id);
+        }
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(URI.create("/viewer/index.html?doc=" + id)).build();
     }
 
     /** 取文件抽出的圖片；檔名格式 p{頁碼}-{序號}.{副檔名}。 */

@@ -69,6 +69,7 @@ mvn clean test 2>&1 | Tee-Object -FilePath logs/mvn-test.log
 - **單元測試（`*Test`）不得相依外部服務**（docling-serve、DB、LLM、Docker）。
 - **需要 Docker 的整合測試命名 `*IT`**（Testcontainers 起 PostgreSQL、RustFS），只在 `mvn verify` 由 failsafe 執行；模組 pom 需宣告 `maven-failsafe-plugin`（executions 由 Boot parent 綁好）。
 - **需要真實外部服務的測試命名 `*LiveTest`**，以環境變數閘控（`@EnabledIfEnvironmentVariable`），未設定時自動略過。
+- **瀏覽器端測試在 `e2e/`**（Playwright），對執行中的應用跑，指令見 [api/CLAUDE.md](api/CLAUDE.md)。
 - **一律加 `clean`**：VS Code 的 Java language server 會同時寫 `target/`，不 clean 的增量編譯曾出現 `NoClassDefFoundError`、「class file not found」等假錯誤。
 - 收尾驗證只跑受影響模組：改 core 跑 `-pl core` 與 `-pl adapters -am`；只改 adapters 跑 `-pl adapters -am`。
 

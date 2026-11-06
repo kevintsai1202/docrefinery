@@ -14,7 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 解析結果的檢視：Markdown、預覽頁、圖片。只讀，不改資料。
+ * 解析結果的檢視：摘要、Markdown、圖片。只讀，不改資料。
+ * 人工檢視介面是靜態的線上檢視工具（{@code /viewer/index.html}），透過這些 API 取資料。
  */
 @Service
 public class DocumentViewService {
@@ -49,10 +50,18 @@ public class DocumentViewService {
         return load(documentId).map(doc -> MarkdownRenderer.render(doc, apiLinker(documentId)));
     }
 
-    /** 預覽頁 HTML。 */
+    /** 摘要（標頭資訊與解析問題）。 */
     @Transactional(readOnly = true)
-    public Optional<String> preview(UUID documentId) {
-        return load(documentId).map(doc -> PreviewPage.render(doc, apiLinker(documentId)));
+    public Optional<DocumentSummary> summary(UUID documentId) {
+        return entity(documentId).map(d -> new DocumentSummary(d.getId(), d.getSourceName(), d.getSourceSha256(),
+                d.getEngine(), d.getEngineVersion(), d.getSchemaVersion(), d.getPageCount(),
+                UnifiedDocJson.read(d.getContent()).issues(), d.getCreatedAt()));
+    }
+
+    /** 文件是否存在（同租戶）。 */
+    @Transactional(readOnly = true)
+    public boolean exists(UUID documentId) {
+        return entity(documentId).isPresent();
     }
 
     /**

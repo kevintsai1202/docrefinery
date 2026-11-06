@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -154,12 +155,20 @@ class ParseFlowIT {
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(md).contains("<!-- page 12 -->", "第 12 頁", "(/api/v1/documents/" + docId + "/images/p6-0.png)");
 
-        // 預覽頁：HTML，含圖片
-        String html = mvc.perform(get("/api/v1/documents/{id}/preview", docId))
+        // 預覽：轉到線上檢視工具
+        mvc.perform(get("/api/v1/documents/{id}/preview", docId))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/viewer/index.html?doc=" + docId));
+
+        // 文件摘要：檢視工具的標頭與解析問題
+        JsonNode summary = JSON.readTree(mvc.perform(get("/api/v1/documents/{id}", docId))
                 .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith("text/html"))
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(html).contains("第 11 頁", "<img src=\"/api/v1/documents/" + docId + "/images/p11-0.png\"");
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(summary.path("sourceName").asString()).isEqualTo("report.pdf");
+        assertThat(summary.path("engine").asString()).isEqualTo("docling-serve");
+        assertThat(summary.path("pageCount").asInt()).isEqualTo(12);
+        assertThat(summary.path("schemaVersion").asString()).isEqualTo(UnifiedDoc.CURRENT_SCHEMA_VERSION);
+        assertThat(summary.path("issues").isArray()).isTrue();
 
         // 取圖 API
         mvc.perform(get("/api/v1/documents/{id}/images/{file}", docId, "p1-0.png"))
@@ -259,6 +268,7 @@ class ParseFlowIT {
     void unknownDocumentPreviewMarkdownAndImageAre404() throws Exception {
         String id = "00000000-0000-0000-0000-000000000000";
         mvc.perform(get("/api/v1/documents/{id}/preview", id)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/documents/{id}", id)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/documents/{id}/markdown", id)).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/documents/{id}/images/{file}", id, "p1-0.png")).andExpect(status().isNotFound());
     }

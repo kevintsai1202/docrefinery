@@ -8,6 +8,8 @@
 
 M2a 設計見 [docs/plans/2026-11-06-M2a-上傳解析任務.md](docs/plans/2026-11-06-M2a-上傳解析任務.md)；API 與執行方式見 [api/CLAUDE.md](api/CLAUDE.md)。
 
+解析結果用瀏覽器檢視：`http://localhost:8090/viewer/index.html?doc=<documentId>`（唯讀線上檢視工具，也能開本機 .md／.html 或貼上內容）。
+
 ### M1 解析底座
 
 | 模組 | 內容 |
