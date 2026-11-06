@@ -36,6 +36,22 @@ services:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
 
+  # 物件儲存（M2 起存放原始檔）：RustFS，S3 相容、Apache 2.0。
+  # 不使用 MinIO：官方社群版 2026-02 已封存、不再有安全修補。
+  # 程式只透過 S3 API 存取，正式環境可改接 AWS S3、Cloudflare R2、SeaweedFS 等，只改設定。
+  rustfs:
+    image: rustfs/rustfs:${RUSTFS_VERSION:-1.0.4}
+    ports:
+      - "${RUSTFS_API_PORT:-9000}:9000"      # S3 API
+      - "${RUSTFS_CONSOLE_PORT:-9001}:9001"  # 網頁管理介面
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-docrefinery}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-docrefinery-dev-secret}
+    volumes:
+      # 容器以非 root（UID 10001）執行；用具名 volume 避免 Windows bind mount 的權限問題
+      - rustfsdata:/data
+    restart: unless-stopped
+
   # MinerU 解析服務：需 NVIDIA GPU（vLLM VLM 後端），本機無 GPU，先不啟用。
   # 有 GPU 主機時，依官方文件從 MinerU repo 建置映像：
   #   docker build -t mineru:4 -f docker/global/Dockerfile .
@@ -55,3 +71,4 @@ services:
 
 volumes:
   pgdata:
+  rustfsdata:

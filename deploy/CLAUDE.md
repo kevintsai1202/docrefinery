@@ -6,7 +6,7 @@
 
 | 檔案 | 用途 |
 | --- | --- |
-| `docker-compose.yml` | 服務定義：docling-serve（CPU 版）、PostgreSQL + pgvector；MinerU 區塊已註解 |
+| `docker-compose.yml` | 服務定義：docling-serve（CPU 版）、PostgreSQL + pgvector、RustFS（S3 物件儲存）；MinerU 區塊已註解 |
 | `.env` | 可調整值：對外埠、docling-serve 同步等待上限、DB 名稱與帳密（僅本機開發用） |
 
 ## 調整設定
@@ -39,6 +39,15 @@ docker compose -f deploy/docker-compose.yml up -d
 
 - 映像 `pgvector/pgvector:pg17`，資料存在具名 volume `pgdata`。
 - 本機 5432 已被其他專案的 `postgres-vector-db` 容器占用，預設對外 5433。
+
+### RustFS（S3 相容物件儲存，M2 起存放原始檔）
+
+- 映像 `rustfs/rustfs`，版本固定在 `.env` 的 `RUSTFS_VERSION`（目前 1.0.4，約 420 MB）。升級前先查 RustFS 的安全公告：1.0 之前出過多個嚴重 CVE（硬編碼 token、內嵌 HMAC 預設值等），雖已修復，仍屬年輕專案。
+- S3 API：`http://localhost:9000`（健康檢查 `/health`）；網頁管理介面：`http://localhost:9001/rustfs/console/`（根路徑 `/` 回 403 是正常的）。
+- 帳密：`.env` 的 `RUSTFS_ACCESS_KEY`／`RUSTFS_SECRET_KEY`。客戶端須用**路徑式定址**（path-style）。
+- 容器以非 root（UID 10001）執行，資料用具名 volume `rustfsdata`；改用 bind mount 時目錄必須可被 10001 寫入，否則啟動失敗。
+- 2026-11-06 已用 S3 客戶端實測：建 bucket、上傳、下載、列表、刪除（含中文物件鍵）皆正常。
+- **不使用 MinIO**：官方社群版 2026-02 已封存、映像停發、不再有安全修補。正式環境可改接 AWS S3、Cloudflare R2、SeaweedFS，程式不變、只改設定。
 
 ### MinerU（暫不串接）
 
