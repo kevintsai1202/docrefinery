@@ -20,7 +20,9 @@ flowchart LR
     credit["點數 Gateway（M2b）"]:::plan
     llm["LLMGateway（M2c）"]:::plan
     pipeline["清洗入庫 pipeline（M3）<br/>分類 → 對齊 → 驗證"]:::plan
-    mcp["MCP Server（M4）"]:::plan
+    enrich["向量與圖譜豐富化（M3.5）<br/>MD 切塊、摘要／實體抽取"]:::plan
+    graphsvc["graph（M3.5）<br/>JGraphT 記憶體圖譜"]:::plan
+    mcp["MCP Server（M4）<br/>全局分析 agent：SQL 軌道＋圖譜軌道"]:::plan
   end
 
   subgraph engines["解析引擎（本地容器，黑盒子）"]
@@ -50,6 +52,9 @@ flowchart LR
   pipeline -.-> llm -.-> cloud
   pipeline -.-> pg
   agent -.-> mcp -.-> pg
+  pipeline -.-> enrich -.-> llm
+  enrich -.-> graphsvc -.-> pg
+  mcp -.-> graphsvc
 
   classDef plan stroke-dasharray: 5 5,color:#888;
 ```
@@ -66,6 +71,10 @@ flowchart BT
   llm["llm（M2c）"]:::plan
   audit["audit（M3，Embabel）"]:::plan
   mcp["mcp（M4）"]:::plan
+  graphm["graph（M3.5）"]:::plan
+  graphm -.-> core
+  graphm -.-> storage
+  mcp -.-> graphm
 
   adapters --> core
   storage --> core

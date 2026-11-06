@@ -30,7 +30,8 @@
 | `llm` | 規劃中（M2） | `LLMGateway`：包 Spring AI `ChatClient`，記錄出境片段、模型、用量；遮罩規則 | core |
 | `audit` | 規劃中（M3） | Embabel 稽核 agent：跨表一致性、evaluator 迴圈、人工覆核 | core、llm、storage |
 | `storage` | ✅ M2a | PostgreSQL（JPA + Flyway）、pgvector、S3 物件儲存；DuckDB 選用，M3 再評估 | core |
-| `mcp` | 規劃中（M4） | Spring AI MCP Server（`@McpTool`）、查詢 agent | core、storage、llm |
+| `graph` | 規劃中（M3.5） | 輕量圖譜：縣市／議題／實體／摘要節點，PostgreSQL 持久化、JGraphT 記憶體查詢（GraphRAG，見 docs/plans/2026-11-06-GraphRAG-整合規劃.md） | core、storage |
+| `mcp` | 規劃中（M4） | Spring AI MCP Server（`@McpTool`）、查詢 agent（含跨文件全局分析） | core、storage、llm、graph |
 | `api` | ✅ M2a（點數 M2b） | Spring Boot 應用：REST 上傳、任務查詢、背景解析 worker；之後加點數 Gateway | 全部 |
 | `profiles/` | 規劃中（M3） | 行業 YAML（非 Maven 模組） | — |
 | `deploy/` | ✅ M1 | docker-compose 與環境設定（非 Maven 模組） | — |
