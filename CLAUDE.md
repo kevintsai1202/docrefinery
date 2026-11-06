@@ -16,6 +16,7 @@
 3. **`UnifiedDoc` 是唯一的跨模組文件格式**：解析之後的所有模組只認 `UnifiedDoc`，不得直接讀引擎原始 JSON。
 4. **主 pipeline 確定性、設定檔驅動**：解析、清洗、入庫不交給 agent 規劃器；Embabel 只用於稽核（audit）與查詢（mcp）。
 5. **行業差異寫在 Industry Profile YAML**，不寫死在程式。
+6. **抽出的圖檔一律另存物件儲存，不放資料庫**：資料庫內的 UnifiedDoc 只留物件鍵（`ImageBlock.sourceRef`），`dataBase64` 為 null。
 
 ## 模組地圖與相依方向
 

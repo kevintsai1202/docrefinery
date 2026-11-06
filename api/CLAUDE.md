@@ -8,7 +8,7 @@
 - 應用進入點 `io.docrefinery.DocrefineryApplication`（放根套件，讓自動設定掃到 storage 的實體與 Repository）。
 - 設定 `DocrefineryProperties`（`docrefinery.*`）與 Bean 組裝 `InfrastructureConfig`（解析引擎、物件儲存、Clock）。
 - REST：`DocumentController`、`TaskController`。
-- 上傳受理 `DocumentIntakeService`、任務交易 `TaskTransactions`、背景 worker `ParseWorker` + `ParseWorkerScheduler`。
+- 上傳受理 `DocumentIntakeService`、任務交易 `TaskTransactions`、背景 worker `ParseWorker` + `ParseWorkerScheduler`、圖片另存 `ImageOffloader`。
 
 **不放這裡**
 - 引擎轉換邏輯（adapters）、資料表與 Repository（storage）、資料結構（core）。
@@ -57,4 +57,4 @@ mvn -pl api spring-boot:run
 - 測試替換解析引擎：`@TestConfiguration` 提供 `@Primary` 的假 `ParserAdapter`；排程以 `docrefinery.worker.enabled=false` 關閉，改手動呼叫 `ParseWorker.runOnce()`。
 - Boot 4 測試註解位置：`org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`（artifact `spring-boot-starter-webmvc-test`）。
 - 埠 8090（8080、8088 常被其他本機專案占用）。`mvn spring-boot:run` 被中止後 Windows 上 java 子程序可能殘留，確認 8090 已釋放。
-- 尚未處理：Docling 內嵌圖片（base64）仍存在 jsonb 內，大文件會讓單筆資料很大；是否改存物件儲存待決定。
+- **抽出的圖片一律另存物件儲存，不進資料庫**（使用者決定，2026-11-06）：`ImageOffloader` 在每批寫入資料庫前把 `ImageBlock.dataBase64` 寫到 `images/{sha256}/p{頁碼}-{該頁序號}.{副檔名}`，區塊改存物件鍵（`sourceRef`）、base64 清為 null。批次暫存與最終結果都不含圖片內容。

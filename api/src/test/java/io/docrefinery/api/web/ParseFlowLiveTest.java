@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.docrefinery.api.task.ParseWorker;
+import io.docrefinery.core.storage.ObjectStore;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -78,6 +79,8 @@ class ParseFlowLiveTest {
     MockMvc mvc;
     @Autowired
     ParseWorker worker;
+    @Autowired
+    ObjectStore objectStore;
 
     @Test
     void parsesTwoPageExtractInTwoBatches() throws Exception {
@@ -108,6 +111,20 @@ class ParseFlowLiveTest {
         assertThat(doc.path("engine").path("version").asString()).isNotBlank();
         // 第 1 頁（原第 16 頁）有表 1
         assertThat(doc.toString()).contains("\"type\":\"table\"");
+        // 抽出的圖片一律在物件儲存，解析結果只留物件鍵
+        int images = 0;
+        for (JsonNode page : doc.path("pages")) {
+            for (JsonNode block : page.path("blocks")) {
+                if ("image".equals(block.path("type").asString())) {
+                    images++;
+                    assertThat(block.path("dataBase64").isNull()).isTrue();
+                    String key = block.path("sourceRef").asString();
+                    assertThat(key).startsWith("images/");
+                    assertThat(objectStore.exists(key)).as(key).isTrue();
+                }
+            }
+        }
+        assertThat(images).as("第 17 頁應有圖片").isPositive();
     }
 
     /** 從 PDF 取出指定頁另存成新 PDF（頁碼 1 起、含頭尾）。 */

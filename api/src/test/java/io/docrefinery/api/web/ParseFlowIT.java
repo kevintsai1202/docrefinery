@@ -15,6 +15,9 @@ import io.docrefinery.storage.task.ParseTaskRepository;
 import java.time.Duration;
 import java.util.Optional;
 import io.docrefinery.core.doc.EngineInfo;
+import io.docrefinery.core.doc.ImageBlock;
+import io.docrefinery.core.storage.ObjectStore;
+import java.util.ArrayList;
 import io.docrefinery.core.doc.Page;
 import io.docrefinery.core.doc.TextBlock;
 import io.docrefinery.core.doc.TextRole;
@@ -97,6 +100,8 @@ class ParseFlowIT {
     @Autowired
     TaskTransactions tx;
     @Autowired
+    ObjectStore objectStore;
+    @Autowired
     ParseTaskRepository taskRepository;
 
     @BeforeEach
@@ -130,6 +135,15 @@ class ParseFlowIT {
         JsonNode doc = JSON.readTree(unified);
         assertThat(doc.path("pages")).hasSize(12);
         assertThat(doc.path("schemaVersion").asString()).isEqualTo(UnifiedDoc.CURRENT_SCHEMA_VERSION);
+
+        // 每批第一頁（1、6、11）各有一張圖：資料庫只存物件鍵，圖檔在物件儲存
+        String sha = done.path("sourceSha256").asString();
+        assertThat(unified).doesNotContain(FakeParser.IMAGE_BASE64);
+        for (int page : new int[]{1, 6, 11}) {
+            String key = "images/" + sha + "/p" + page + "-0.png";
+            assertThat(unified).contains(key);
+            assertThat(objectStore.get(key)).hasValueSatisfying(b -> assertThat(b).isEqualTo(FakeParser.IMAGE));
+        }
     }
 
     /** 同一份檔案再上傳：解析快取命中，直接 PARSED、指向同一份結果，不呼叫引擎。 */
@@ -257,6 +271,9 @@ class ParseFlowIT {
 
     /** 假引擎：依頁範圍產生頁面；可指定某範圍第一次呼叫失敗。 */
     static class FakeParser implements ParserAdapter {
+        /** 假圖片內容與其 base64。 */
+        static final byte[] IMAGE = {(byte) 0x89, 'P', 'N', 'G'};
+        static final String IMAGE_BASE64 = java.util.Base64.getEncoder().encodeToString(IMAGE);
         final List<String> calls = new CopyOnWriteArrayList<>();
         volatile String failOnceOn;
 
@@ -273,10 +290,15 @@ class ParseFlowIT {
                 failOnceOn = null;
                 throw new ParserException("docling-serve", "第 6 頁起逾時");
             }
-            List<Page> pages = IntStream.rangeClosed(options.firstPage(), options.lastPage())
+            List<Page> pages = new ArrayList<>(IntStream.rangeClosed(options.firstPage(), options.lastPage())
                     .mapToObj(n -> new Page(n, 595.0, 842.0, List.of(new TextBlock("#/texts/0", n, null, false,
                             TextRole.PARAGRAPH, "第 " + n + " 頁", null))))
-                    .toList();
+                    .toList());
+            // 每批第一頁附一張內嵌圖片（模擬 Docling image_export_mode=embedded）
+            Page first = pages.getFirst();
+            pages.set(0, new Page(first.pageNo(), 595.0, 842.0, List.of(first.blocks().getFirst(),
+                    new ImageBlock("#/pictures/0", first.pageNo(), null, false, "image/png", IMAGE_BASE64,
+                            null, "圖"))));
             return new UnifiedDoc(UnifiedDoc.CURRENT_SCHEMA_VERSION, source.fileName(), source.sha256(),
                     new EngineInfo("docling-serve", "fake"), Instant.now(), pages);
         }

@@ -53,7 +53,7 @@ class ParseWorkerTest {
         tx = mock(TaskTransactions.class);
         store = mock(ObjectStore.class);
         parser = new RecordingParser();
-        worker = new ParseWorker(tx, store, parser);
+        worker = new ParseWorker(tx, store, parser, new ImageOffloader(store));
         when(tx.batchContents(ID)).thenAnswer(inv -> List.copyOf(savedBatches));
         org.mockito.Mockito.doAnswer(inv -> savedBatches.add(inv.getArgument(3)))
                 .when(tx).saveBatch(eq(ID), anyInt(), any(PageRange.class), anyString());
@@ -116,6 +116,21 @@ class ParseWorkerTest {
         verify(tx, never()).complete(any(), any());
     }
 
+    /** 引擎回傳的內嵌圖片在存批次前就移到物件儲存，批次 JSON 不含 base64。 */
+    @Test
+    void imagesAreOffloadedBeforeBatchIsSaved() throws IOException {
+        claim(null, 0, pdf(2));
+        parser.withImage = true;
+
+        worker.runOnce();
+
+        verify(store).put(eq("images/sha/p1-0.png"), any(), eq("image/png"));
+        assertThat(savedBatches).isNotEmpty().allSatisfy(json -> {
+            assertThat(json).doesNotContain(RecordingParser.IMAGE_BASE64);
+            assertThat(json).contains("images/sha/p1-0.png");
+        });
+    }
+
     @Test
     void missingSourceObjectIsRecordedAsFailure() {
         when(tx.claimNext()).thenReturn(Optional.of(claimed(null, 0)));
@@ -162,8 +177,12 @@ class ParseWorkerTest {
     /** 假引擎：記錄每次呼叫的頁範圍，可指定在某範圍失敗。 */
     static final class RecordingParser implements ParserAdapter {
         final List<String> ranges = new ArrayList<>();
+        /** 假圖片內容的 base64（"PNG"）。 */
+        static final String IMAGE_BASE64 = "UE5H";
         String failOn;
         int wholeDocPages = 1;
+        /** 是否在每批第一頁附一張內嵌圖片。 */
+        boolean withImage;
 
         @Override
         public String engineName() {
@@ -177,7 +196,16 @@ class ParseWorkerTest {
             if (range.equals(failOn)) {
                 throw new ParserException("fake", "第 6 頁起逾時");
             }
-            return options.hasPageRange() ? doc(options.firstPage(), options.lastPage()) : doc(1, wholeDocPages);
+            UnifiedDoc doc = options.hasPageRange() ? doc(options.firstPage(), options.lastPage()) : doc(1, wholeDocPages);
+            if (!withImage) {
+                return doc;
+            }
+            List<Page> pages = new ArrayList<>(doc.pages());
+            Page first = pages.getFirst();
+            pages.set(0, new Page(first.pageNo(), null, null, List.of(new io.docrefinery.core.doc.ImageBlock(
+                    "#/pictures/0", first.pageNo(), null, false, "image/png", IMAGE_BASE64, null, null))));
+            return new UnifiedDoc(doc.schemaVersion(), doc.sourceName(), doc.sourceSha256(), doc.engine(),
+                    doc.parsedAt(), pages);
         }
     }
 }

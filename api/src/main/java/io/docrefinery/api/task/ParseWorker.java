@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * 背景解析 worker：認領任務 → 取原始檔 → 分批呼叫解析引擎 → 合併 → 完成。
+ * 背景解析 worker：認領任務 → 取原始檔 → 分批呼叫解析引擎 → 圖片移到物件儲存 → 合併 → 完成。
  *
  * <p>本類別不開交易；所有資料庫操作透過 {@link TaskTransactions} 的短交易進行，
  * 呼叫解析引擎（可能數分鐘）時不持有資料庫連線或鎖。排程由 {@link ParseWorkerScheduler} 觸發。
@@ -28,11 +28,14 @@ public class ParseWorker {
     private final TaskTransactions tx;
     private final ObjectStore store;
     private final ParserAdapter parser;
+    /** 內嵌圖片改存物件儲存，確保圖片不進資料庫。 */
+    private final ImageOffloader images;
 
-    public ParseWorker(TaskTransactions tx, ObjectStore store, ParserAdapter parser) {
+    public ParseWorker(TaskTransactions tx, ObjectStore store, ParserAdapter parser, ImageOffloader images) {
         this.tx = tx;
         this.store = store;
         this.parser = parser;
+        this.images = images;
     }
 
     /**
@@ -67,13 +70,14 @@ public class ParseWorker {
             if (totalPages == null) {
                 // 非 PDF（或無法讀頁數）：整份一次解析
                 if (batchNo == 0) {
-                    UnifiedDoc doc = parser.parse(source, ParseOptions.DEFAULT);
+                    UnifiedDoc doc = images.offload(parser.parse(source, ParseOptions.DEFAULT));
                     tx.saveBatch(task.id(), 0, new PageRange(1, Math.max(1, doc.pageCount())),
                             UnifiedDocJson.write(doc));
                 }
             } else {
                 for (PageRange range : BatchPlan.remaining(totalPages, task.batchSize(), task.pagesDone())) {
-                    UnifiedDoc doc = parser.parse(source, ParseOptions.pages(range.first(), range.last()));
+                    UnifiedDoc doc = images.offload(
+                            parser.parse(source, ParseOptions.pages(range.first(), range.last())));
                     tx.saveBatch(task.id(), batchNo++, range, UnifiedDocJson.write(doc));
                     log.info("任務 {} 完成第 {}-{} 頁", task.id(), range.first(), range.last());
                 }
