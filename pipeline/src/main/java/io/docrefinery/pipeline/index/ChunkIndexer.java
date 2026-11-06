@@ -2,6 +2,7 @@ package io.docrefinery.pipeline.index;
 
 import io.docrefinery.core.doc.UnifiedDoc;
 import io.docrefinery.core.embedding.TextEmbedder;
+import io.docrefinery.llm.chat.AiCallContext;
 import io.docrefinery.pipeline.chunk.Chunk;
 import io.docrefinery.pipeline.chunk.ChunkResult;
 import io.docrefinery.pipeline.chunk.StructuralChunker;
@@ -41,8 +42,10 @@ public class ChunkIndexer {
         }
         ChunkResult result = chunker.chunk(doc);
         List<Chunk> chunks = result.chunks();
+        // 在「index／解析結果 id」情境下呼叫向量 API，稽核紀錄才查得到是哪份文件
         List<float[]> vectors = chunks.isEmpty() ? List.of()
-                : embedder.embedDocuments(chunks.stream().map(Chunk::embeddingText).toList());
+                : AiCallContext.call("index", documentId.toString(),
+                        () -> embedder.embedDocuments(chunks.stream().map(Chunk::embeddingText).toList()));
         List<ChunkRow> rows = new ArrayList<>(chunks.size());
         for (int i = 0; i < chunks.size(); i++) {
             Chunk c = chunks.get(i);

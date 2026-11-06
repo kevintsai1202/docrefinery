@@ -17,7 +17,10 @@ async function uploadAndWait(request: APIRequestContext): Promise<string> {
     },
   });
   expect(upload.status()).toBe(202);
-  let task = await upload.json();
+  // 上傳當下就有文件 id；解析進度看任務
+  const body = await upload.json();
+  const documentId: string = body.documentId;
+  let task = body.task;
   const deadline = Date.now() + 5 * 60 * 1000;
   while (task.status !== 'PARSED') {
     expect(task.status, `解析失敗：${task.lastError}`).not.toBe('FAILED');
@@ -25,7 +28,7 @@ async function uploadAndWait(request: APIRequestContext): Promise<string> {
     await new Promise((r) => setTimeout(r, 3000));
     task = await (await request.get(`/api/v1/tasks/${task.id}`)).json();
   }
-  return task.documentId;
+  return documentId;
 }
 
 test('開啟已解析文件：分頁、表格、圖片、目錄、解析問題列', async ({ page, request }) => {

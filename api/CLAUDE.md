@@ -48,13 +48,22 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
-| POST | `/api/v1/documents`（multipart `file`） | 上傳並建立任務，回 202 + 任務。快取命中直接 PARSED；同檔進行中則回傳既有任務 |
-| GET | `/api/v1/tasks/{id}` | 狀態、進度（`pagesDone`／`totalPages`）、嘗試次數、`lastError`、`documentId` |
+| POST | `/api/v1/documents`（multipart `file`） | 上傳，回 202 `{documentId, projectId, task}`。文件 id 當下就有（每次上傳一份新文件）；快取命中時 task 直接 PARSED，同檔進行中則共用既有任務 |
+| GET | `/api/v1/tasks/{id}` | 狀態、進度（`pagesDone`／`totalPages`）、嘗試次數、`lastError`、`parsedDocumentId`（解析結果，同內容的上傳共用） |
+| GET | `/api/v1/domains` | 可選的領域（`profiles/*.yaml`） |
+| GET／POST | `/api/v1/projects` | 列出／建立專案 `{name, domain}`（名稱重複 409、未知領域 400） |
+| GET | `/api/v1/projects/{id}` | 專案與議題清單 |
+| POST | `/api/v1/projects/{id}/topic-suggestions` | 依領域取 AI 建議議題（不存檔；沒有 LLM 金鑰 503） |
+| PUT | `/api/v1/projects/{id}/topics` | 整批取代議題 `[{name, description, source: AI|USER}]`，最多 254 個 |
 | GET | `/api/v1/documents/{id}/unified` | 合併後的 UnifiedDoc JSON |
 | GET | `/api/v1/documents/{id}/markdown` | 正文 Markdown（頁首頁尾略過；圖片連到取圖 API） |
 | GET | `/api/v1/documents/{id}` | 解析結果摘要（檔名、引擎、頁數、結構版本、解析問題），供檢視工具 |
 | GET | `/api/v1/documents/{id}/preview` | 302 轉到線上檢視工具 `/viewer/index.html?doc={id}` |
 | GET | `/api/v1/documents/{id}/images/{file}` | 抽出的圖片；`file` 須符合 `p{頁}-{序號}.{副檔名}`，否則 400 |
+
+上傳可帶 `projectId`（multipart 參數），未指定放預設專案 `00000000-0000-0000-0000-000000000001`。專案設定頁：`http://localhost:8090/projects/index.html`。領域設定目錄依序找 `docrefinery.profiles.dir`、`./profiles`、`../profiles`，設定檔有誤啟動即失敗。
+
+`/api/v1/documents/{id}` 系列的 `{id}` 是**文件 id**（上傳回應的 `documentId`），由 `document → parse_task → parsed_document` 對到解析結果；文件不存在回 404、尚未解析完成回 409。2026-11-07 前的連結用的是解析結果 id，已失效。
 
 ## 設計要點與陷阱
 

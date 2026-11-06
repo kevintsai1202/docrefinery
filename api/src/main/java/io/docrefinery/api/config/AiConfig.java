@@ -3,11 +3,13 @@ package io.docrefinery.api.config;
 import io.docrefinery.api.ai.JpaAiCallRecorder;
 import io.docrefinery.api.index.IndexWorker;
 import io.docrefinery.api.index.IndexWorkerScheduler;
+import io.docrefinery.api.project.TopicSuggester;
 import io.docrefinery.core.embedding.TextEmbedder;
 import io.docrefinery.llm.audit.AiCallRecorder;
 import io.docrefinery.llm.audit.AuditSettings;
 import io.docrefinery.llm.audit.Masker;
 import io.docrefinery.llm.audit.Maskers;
+import io.docrefinery.llm.audit.RetryPolicy;
 import io.docrefinery.llm.chat.AuditingChatModel;
 import io.docrefinery.llm.chat.LlmGateway;
 import io.docrefinery.llm.chat.LlmSettings;
@@ -40,9 +42,6 @@ import org.springframework.web.client.RestClient;
 @Configuration(proxyBeanMethods = false)
 public class AiConfig {
 
-    /** 單份文件建索引的租約：大型文件（數百切塊、多批向量 API）也應在此時間內完成。 */
-    private static final Duration INDEX_LEASE = Duration.ofMinutes(15);
-
     @Bean
     AiCallRecorder aiCallRecorder(AiCallLogRepository repository) {
         return new JpaAiCallRecorder(repository);
@@ -52,6 +51,12 @@ public class AiConfig {
     @Bean
     Masker outboundMasker() {
         return Maskers.taiwanNationalId();
+    }
+
+    /** 對外 AI 呼叫共用的重試政策。 */
+    @Bean
+    RetryPolicy aiRetryPolicy(AiProperties ai) {
+        return RetryPolicy.of(ai.maxRetries(), ai.retryBackoff());
     }
 
     @Bean
@@ -77,28 +82,37 @@ public class AiConfig {
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
-    LlmGateway llmGateway(AuditingChatModel chatModel, AiProperties ai) {
+    LlmGateway llmGateway(AuditingChatModel chatModel, AiProperties ai, RetryPolicy retry) {
         AiProperties.Llm l = ai.llm();
         return new LlmGateway(chatModel, new LlmSettings(l.model(), Map.of(
                 ModelRole.EXTRACTION, l.extractionEffort(),
                 ModelRole.SUMMARY, l.summaryEffort(),
-                ModelRole.SYNTHESIS, l.synthesisEffort()), l.timeout()));
+                ModelRole.SYNTHESIS, l.synthesisEffort()), l.timeout()), retry);
     }
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.jev.api-key:}'.isBlank()")
-    JevClient jevClient(AiProperties ai, AiCallRecorder recorder, Masker masker, AuditSettings audit) {
+    JevClient jevClient(AiProperties ai, AiCallRecorder recorder, Masker masker, AuditSettings audit,
+            RetryPolicy retry) {
         AiProperties.Jev j = ai.jev();
         return new JevClient(restClient(j.timeout()), new JevSettings(j.baseUrl(), j.apiKey(), j.model(),
-                j.maxConcurrency()), recorder, masker, audit);
+                j.maxConcurrency()), recorder, masker, audit, retry);
     }
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
-    TextEmbedder textEmbedder(AiProperties ai, AiCallRecorder recorder, Masker masker, AuditSettings audit) {
+    TextEmbedder textEmbedder(AiProperties ai, AiCallRecorder recorder, Masker masker, AuditSettings audit,
+            RetryPolicy retry) {
         AiProperties.Voyage v = ai.voyage();
         return new VoyageEmbedder(restClient(v.timeout()), new VoyageSettings(v.baseUrl(), v.apiKey(), v.model(),
-                v.dimensions(), v.batchSize()), recorder, masker, audit);
+                v.dimensions(), v.batchSize()), recorder, masker, audit, retry);
+    }
+
+    /** AI 建議議題（只在有 LLM 時建立；沒有時建議 API 回 503）。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
+    TopicSuggester topicSuggester(LlmGateway gateway) {
+        return new TopicSuggester(gateway);
     }
 
     /** 切塊參數；表格附註前綴之後改由 Industry Profile 提供。 */
@@ -111,9 +125,10 @@ public class AiConfig {
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     IndexWorker indexWorker(DocumentChunkStore store, ParsedDocumentRepository documents, TextEmbedder embedder,
-            ChunkerOptions chunkerOptions, Clock clock) {
+            ChunkerOptions chunkerOptions, Clock clock, DocrefineryProperties props) {
         return new IndexWorker(store, documents,
-                new ChunkIndexer(new StructuralChunker(chunkerOptions), embedder, store), clock, INDEX_LEASE);
+                new ChunkIndexer(new StructuralChunker(chunkerOptions), embedder, store), clock,
+                props.worker().indexLease());
     }
 
     @Bean

@@ -4,7 +4,9 @@ import io.docrefinery.api.config.DocrefineryProperties;
 import io.docrefinery.core.doc.UnifiedDoc;
 import io.docrefinery.core.doc.UnifiedDocJson;
 import io.docrefinery.core.task.TaskStatus;
+import io.docrefinery.storage.document.DocumentEntity;
 import io.docrefinery.storage.document.DocumentHeader;
+import io.docrefinery.storage.document.DocumentRepository;
 import io.docrefinery.storage.document.ParsedDocumentEntity;
 import io.docrefinery.storage.document.ParsedDocumentRepository;
 import io.docrefinery.storage.task.ParseTaskBatchEntity;
@@ -31,11 +33,15 @@ public class TaskTransactions {
     private final ParseTaskRepository tasks;
     private final ParseTaskBatchRepository batches;
     private final ParsedDocumentRepository documents;
+    /** 上傳的文件。 */
+    private final DocumentRepository uploads;
     private final Clock clock;
     private final DocrefineryProperties props;
 
     public TaskTransactions(ParseTaskRepository tasks, ParseTaskBatchRepository batches,
-                            ParsedDocumentRepository documents, Clock clock, DocrefineryProperties props) {
+                            ParsedDocumentRepository documents, DocumentRepository uploads, Clock clock,
+                            DocrefineryProperties props) {
+        this.uploads = uploads;
         this.tasks = tasks;
         this.batches = batches;
         this.documents = documents;
@@ -46,30 +52,44 @@ public class TaskTransactions {
     /**
      * 登記一次上傳（原始檔已存入物件儲存）。依序判斷：解析快取命中 → 同檔進行中任務 → 建立新任務。
      *
-     * @param engine 解析引擎名稱（快取鍵的一部分）
+     * @param engine    解析引擎名稱（快取鍵的一部分）
+     * @param projectId 文件所屬專案
      */
     @Transactional
     public UploadOutcome registerUpload(String sourceName, String contentType, long sizeBytes, String sha256,
-                                        String objectKey, String engine) {
+                                        String objectKey, String engine, UUID projectId) {
         Instant now = clock.instant();
         String tenant = props.tenant();
+        TaskOutcome t = resolveTask(sourceName, contentType, sizeBytes, sha256, objectKey, engine, tenant, now);
+        // 每次上傳都是一份新文件（即使任務或解析結果與先前的上傳共用）
+        DocumentEntity doc = uploads.save(DocumentEntity.of(tenant, projectId, sourceName, contentType, sizeBytes,
+                sha256, t.task().id(), now));
+        return new UploadOutcome(doc.getId(), projectId, t.task(), t.kind());
+    }
+
+    /** 上傳對應的任務與處理方式。 */
+    private record TaskOutcome(TaskView task, UploadOutcome.Kind kind) {
+    }
+
+    private TaskOutcome resolveTask(String sourceName, String contentType, long sizeBytes, String sha256,
+                                    String objectKey, String engine, String tenant, Instant now) {
         Optional<DocumentHeader> cached = documents.findHeaderByCacheKey(
                 tenant, sha256, engine, UnifiedDoc.CURRENT_SCHEMA_VERSION);
         if (cached.isPresent()) {
             DocumentHeader doc = cached.get();
             ParseTaskEntity hit = tasks.save(ParseTaskEntity.parsedFromCache(tenant, sourceName, sha256,
                     contentType, sizeBytes, objectKey, engine, doc.id(), doc.pageCount(), now));
-            return new UploadOutcome(TaskView.of(hit), UploadOutcome.Kind.CACHE_HIT);
+            return new TaskOutcome(TaskView.of(hit), UploadOutcome.Kind.CACHE_HIT);
         }
         Optional<ParseTaskEntity> active = tasks.findFirstByTenantIdAndSourceSha256AndStatusInOrderByCreatedAtAsc(
                 tenant, sha256, List.of(TaskStatus.QUEUED, TaskStatus.PARSING));
         if (active.isPresent()) {
-            return new UploadOutcome(TaskView.of(active.get()), UploadOutcome.Kind.ALREADY_QUEUED);
+            return new TaskOutcome(TaskView.of(active.get()), UploadOutcome.Kind.ALREADY_QUEUED);
         }
         DocrefineryProperties.Worker w = props.worker();
         ParseTaskEntity created = tasks.save(ParseTaskEntity.queued(tenant, sourceName, sha256, contentType,
                 sizeBytes, objectKey, engine, w.batchSize(), w.maxAttempts(), now));
-        return new UploadOutcome(TaskView.of(created), UploadOutcome.Kind.QUEUED);
+        return new TaskOutcome(TaskView.of(created), UploadOutcome.Kind.QUEUED);
     }
 
     /**

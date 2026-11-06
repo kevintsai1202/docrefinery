@@ -5,6 +5,7 @@ import io.docrefinery.llm.audit.AiCallRecorder;
 import io.docrefinery.llm.audit.AuditSettings;
 import io.docrefinery.llm.audit.CallAuditor;
 import io.docrefinery.llm.audit.Masker;
+import io.docrefinery.llm.audit.RetryPolicy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Jev 用戶端：送 state + questions，回傳型別化的答案。用於分類、篩選與重排。
- * state 內的字串一律先遮罩；每次 HTTP 呼叫寫一筆稽核紀錄；429／5xx／連線錯誤重試一次。
+ * state 內的字串一律先遮罩；每次 HTTP 呼叫寫一筆稽核紀錄；429／5xx／連線錯誤依 {@link RetryPolicy} 重試。
  */
 public class JevClient {
 
@@ -38,9 +39,12 @@ public class JevClient {
     private final JsonMapper json = JsonMapper.builder().build();
     /** 限制同時送出的請求數，避免重排大量候選時撞到限速。 */
     private final Semaphore permits;
+    /** 重試政策（429、5xx、連線錯誤）。 */
+    private final RetryPolicy retry;
 
     public JevClient(RestClient restClient, JevSettings settings, AiCallRecorder recorder, Masker masker,
-            AuditSettings audit) {
+            AuditSettings audit, RetryPolicy retry) {
+        this.retry = retry;
         this.restClient = restClient;
         this.settings = settings;
         this.masker = masker;
@@ -69,7 +73,7 @@ public class JevClient {
 
         permits.acquireUninterruptibly();
         try {
-            return send(purpose, correlationId, requestJson);
+            return retry.execute(() -> send(purpose, correlationId, requestJson));
         } finally {
             permits.release();
         }
@@ -105,9 +109,9 @@ public class JevClient {
         }
     }
 
-    /** 送出請求；可重試的錯誤重試一次。每次嘗試都寫稽核紀錄。 */
+    /** 送出一次請求並寫稽核紀錄；暫時性錯誤標為可重試。 */
     private Map<String, JevAnswer> send(String purpose, String correlationId, String requestJson) {
-        for (int attempt = 1; ; attempt++) {
+        {
             Instant start = Instant.now();
             try {
                 String response = restClient.post().uri(settings.baseUrl() + PATH)
@@ -125,9 +129,7 @@ public class JevClient {
             } catch (HttpClientErrorException.TooManyRequests | HttpServerErrorException | ResourceAccessException e) {
                 auditor.record(settings.model(), purpose, correlationId, requestJson, null, null, null, null,
                         e.getMessage(), start);
-                if (attempt >= 2) {
-                    throw new AiCallException("Jev 呼叫失敗：" + e.getMessage(), e);
-                }
+                throw new AiCallException("Jev 呼叫失敗：" + e.getMessage(), e, true);
             } catch (RuntimeException e) {
                 auditor.record(settings.model(), purpose, correlationId, requestJson, null, null, null, null,
                         e.getMessage(), start);

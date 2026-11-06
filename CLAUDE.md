@@ -33,7 +33,7 @@
 | `graph` | 規劃中（M3.5） | 輕量圖譜：縣市／議題／實體／摘要節點，PostgreSQL 持久化、JGraphT 記憶體查詢（GraphRAG，見 docs/plans/2026-11-06-GraphRAG-整合規劃.md） | core、storage |
 | `mcp` | 規劃中（M4） | Spring AI MCP Server（`@McpTool`）、查詢 agent（含跨文件全局分析） | core、storage、llm、graph |
 | `api` | ✅ M2a（點數 M2b） | Spring Boot 應用：REST 上傳、任務查詢、背景解析 worker；之後加點數 Gateway | 全部 |
-| `profiles/` | 規劃中（M3） | 行業 YAML（非 Maven 模組） | — |
+| `profiles/` | 🟡 領域與預設議題 | 行業 YAML（非 Maven 模組）；目前含 id、name、description、seedTopics，表格規則等 M3 再加 | — |
 | `deploy/` | ✅ M1 | docker-compose 與環境設定（非 Maven 模組） | — |
 
 `ParserAdapter` 介面刻意放在 core（不在 adapters），讓 pipeline 只相依 core，換引擎不必動下游。

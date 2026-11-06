@@ -1,12 +1,16 @@
 package io.docrefinery.api.task;
 
+import java.util.UUID;
+
 /**
  * 上傳登記結果。
  *
- * @param task 對應的任務
- * @param kind 處理方式
+ * @param documentId 這次上傳建立的文件 id
+ * @param projectId  所屬專案
+ * @param task       對應的任務（可能與其他上傳共用）
+ * @param kind       處理方式
  */
-public record UploadOutcome(TaskView task, Kind kind) {
+public record UploadOutcome(UUID documentId, UUID projectId, TaskView task, Kind kind) {
 
     /** 上傳的處理方式。 */
     public enum Kind {

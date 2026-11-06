@@ -27,8 +27,11 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # 1. 上傳
-$task = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/documents" -Form @{ file = Get-Item $PdfPath }
-Write-Host "任務 $($task.id) 狀態 $($task.status)"
+$uploaded = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/v1/documents" -Form @{ file = Get-Item $PdfPath }
+# 上傳當下就有文件 id；解析進度看任務
+$documentId = $uploaded.documentId
+$task = $uploaded.task
+Write-Host "文件 $documentId 任務 $($task.id) 狀態 $($task.status)"
 
 # 2. 輪詢直到 PARSED 或 FAILED
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -42,6 +45,6 @@ if ($task.status -eq 'FAILED') { throw "解析失敗：$($task.lastError)" }
 
 # 3. 取回 UnifiedDoc
 New-Item -ItemType Directory -Force (Split-Path $OutFile) | Out-Null
-Invoke-WebRequest -Uri "$BaseUrl/api/v1/documents/$($task.documentId)/unified" -OutFile $OutFile
+Invoke-WebRequest -Uri "$BaseUrl/api/v1/documents/$documentId/unified" -OutFile $OutFile
 $doc = Get-Content $OutFile -Raw | ConvertFrom-Json
 Write-Host "完成：$($doc.pages.Count) 頁，引擎 $($doc.engine.name) $($doc.engine.version)，輸出 $OutFile"

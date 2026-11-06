@@ -53,7 +53,7 @@ mvn -pl api spring-boot:run
 
 支援上傳 PDF（分批解析）、DOCX、PPTX、XLSX 與圖片（PNG、JPEG、TIFF、BMP、WEBP）；依內容判斷格式，副檔名須與內容一致，大小上限 PDF 200MB、Office 50MB、圖片 20MB（設定在 `api/src/main/resources/application.yml`）。
 
-上傳後用瀏覽器開檢視工具：`http://localhost:8090/viewer/index.html?doc=<documentId>`（`documentId` 見 `GET /api/v1/tasks/{id}` 的回應）。不帶 `doc` 時也能開本機 `.md`／`.html` 或貼上內容檢視。檢視工具作法參照 task-mgr（`frontend/src/components/drive/driveMarkdown.ts`）。
+上傳後用瀏覽器開檢視工具：`http://localhost:8090/viewer/index.html?doc=<documentId>`（`documentId` 是上傳回應的 `documentId`，上傳當下就有）。不帶 `doc` 時也能開本機 `.md`／`.html` 或貼上內容檢視。檢視工具作法參照 task-mgr（`frontend/src/components/drive/driveMarkdown.ts`）。
 
 API 一覽見 [api/CLAUDE.md](api/CLAUDE.md)。
 

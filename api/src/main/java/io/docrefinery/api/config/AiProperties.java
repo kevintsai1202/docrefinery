@@ -9,6 +9,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * 對應見 application.yml。金鑰空白時該服務的 Bean 不建立，應用仍可啟動（只做解析）。
  *
  * @param storeContent 稽核紀錄是否保存遮罩後原文；預設只存雜湊與長度
+ * @param maxRetries   暫時性錯誤（429、5xx、連線逾時、空回應、壞 JSON）最多重試次數；預設 3（含首次共 4 次）。
+ *                     400、401 等請求錯誤不重試
+ * @param retryBackoff 第一次重試前的等待，之後每次加倍
  * @param llm          LLM（OpenAI 相容 API）
  * @param jev          Jev（TypeSafe System One）
  * @param voyage       Voyage 向量化
@@ -16,6 +19,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("docrefinery.ai")
 public record AiProperties(
         @DefaultValue("false") boolean storeContent,
+        @DefaultValue("3") int maxRetries,
+        @DefaultValue("1s") Duration retryBackoff,
         @DefaultValue Llm llm,
         @DefaultValue Jev jev,
         @DefaultValue Voyage voyage) {

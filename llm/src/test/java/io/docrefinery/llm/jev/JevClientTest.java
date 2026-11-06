@@ -42,7 +42,7 @@ class JevClientTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://jev");
         server = MockRestServiceServer.bindTo(builder).build();
         jev = new JevClient(builder.build(), new JevSettings("https://jev", "k", "jev-1.14.0", 4),
-                records::add, Maskers.taiwanNationalId(), new AuditSettings("default", false));
+                records::add, Maskers.taiwanNationalId(), new AuditSettings("default", false), new io.docrefinery.llm.audit.RetryPolicy(3, java.time.Duration.ZERO, d -> { }));
     }
 
     @Test
@@ -76,7 +76,7 @@ class JevClientTest {
         assertThat(r.status()).isEqualTo(AiCallRecord.Status.SUCCESS);
     }
 
-    /** 429／5xx 重試一次。 */
+    /** 429／5xx 可重試。 */
     @Test
     void retriesOnceOnRateLimit() throws IOException {
         server.expect(requestTo("https://jev/v1/systemone")).andRespond(withTooManyRequests());
@@ -86,14 +86,28 @@ class JevClientTest {
                 .containsKey("has_numbers");
     }
 
+    /** 最多重試 3 次（共 4 次請求），每次都寫稽核紀錄。 */
     @Test
-    void failsAfterSecondServerError() {
-        server.expect(times(2), requestTo("https://jev/v1/systemone")).andRespond(withServerError());
+    void failsAfterRetriesExhausted() {
+        server.expect(times(4), requestTo("https://jev/v1/systemone")).andRespond(withServerError());
 
         assertThatThrownBy(() -> jev.ask("p", Map.of("chunk", "x"),
                 Map.of("q", new JevQuestion.Noul("?", null, null)), null))
                 .isInstanceOf(AiCallException.class);
-        assertThat(records).last().extracting(AiCallRecord::status).isEqualTo(AiCallRecord.Status.FAILED);
+        assertThat(records).hasSize(4).allSatisfy(r -> assertThat(r.status()).isEqualTo(AiCallRecord.Status.FAILED));
+    }
+
+    /** 401 不重試。 */
+    @Test
+    void doesNotRetryUnauthorized() {
+        server.expect(times(1), requestTo("https://jev/v1/systemone"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
+                        .withStatus(org.springframework.http.HttpStatus.UNAUTHORIZED));
+
+        assertThatThrownBy(() -> jev.ask("p", Map.of("chunk", "x"),
+                Map.of("q", new JevQuestion.Noul("?", null, null)), null))
+                .isInstanceOfSatisfying(AiCallException.class, e -> assertThat(e.retryable()).isFalse());
+        server.verify();
     }
 
     /** 重排：每組（查詢, 候選）一個 Noul 請求，平行送，依候選順序回傳機率。 */

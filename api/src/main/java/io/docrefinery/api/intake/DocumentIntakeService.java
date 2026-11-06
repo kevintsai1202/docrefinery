@@ -1,5 +1,6 @@
 package io.docrefinery.api.intake;
 
+import java.util.UUID;
 import io.docrefinery.api.config.DocrefineryProperties;
 import io.docrefinery.api.task.TaskTransactions;
 import io.docrefinery.api.task.UploadOutcome;
@@ -36,11 +37,12 @@ public class DocumentIntakeService {
      * @param fileName    原始檔名
      * @param contentType MIME 類型
      * @param content     檔案內容
+     * @param projectId   文件所屬專案
      * @throws IllegalArgumentException                    檔案為空
      * @throws UploadPolicy.UnsupportedUploadException 格式不支援或副檔名不符
      * @throws UploadPolicy.UploadTooLargeException    超過該格式上限
      */
-    public UploadOutcome submit(String fileName, String contentType, byte[] content) {
+    public UploadOutcome submit(String fileName, String contentType, byte[] content, UUID projectId) {
         if (content == null || content.length == 0) {
             throw new IllegalArgumentException("檔案內容為空");
         }
@@ -52,6 +54,7 @@ public class DocumentIntakeService {
         if (!store.exists(key)) {
             store.put(key, content, accepted.contentType());
         }
-        return tx.registerUpload(name, accepted.contentType(), content.length, sha256, key, parser.engineName());
+        return tx.registerUpload(name, accepted.contentType(), content.length, sha256, key, parser.engineName(),
+                projectId);
     }
 }

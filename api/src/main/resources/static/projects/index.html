@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    專案（知識庫）設定：選領域建立專案 → 取 AI 建議議題 → 勾選並補充 → 儲存。
+    CSP 與檢視工具一致：只允許同源腳本；文字一律以 textContent 寫入，不插入 HTML。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>專案設定 — Docrefinery</title>
+  <link rel="stylesheet" href="projects.css">
+  <script src="projects.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">文煉 <span>專案設定</span></div>
+</header>
+<main class="layout">
+  <aside class="panel side">
+    <h2>專案</h2>
+    <ul id="projectList" class="project-list" aria-label="專案清單"></ul>
+    <h3>新增專案</h3>
+    <label>名稱 <input id="newName" type="text" maxlength="200" placeholder="例如：北北基桃比較"></label>
+    <label>領域 <select id="newDomain" aria-label="領域"></select></label>
+    <p id="domainDesc" class="muted"></p>
+    <button id="createBtn" class="btn primary" type="button">建立專案</button>
+  </aside>
+  <section class="panel main" id="detail" hidden>
+    <h2 id="projectTitle"></h2>
+    <p id="projectDomain" class="muted"></p>
+    <div class="toolbar">
+      <button id="suggestBtn" class="btn" type="button">取得 AI 建議議題</button>
+      <button id="saveBtn" class="btn primary" type="button">儲存議題</button>
+      <span id="topicCount" class="muted"></span>
+    </div>
+    <p class="muted">勾選要使用的議題；文件內容會歸類到勾選的議題（另有「其他」）。可直接修改說明，作為分類依據。</p>
+    <ul id="topicList" class="topic-list" aria-label="議題清單"></ul>
+    <div class="add-row">
+      <input id="addName" type="text" maxlength="100" placeholder="補充議題名稱" aria-label="補充議題名稱">
+      <input id="addDesc" type="text" placeholder="說明（包含哪些內容）" aria-label="補充議題說明">
+      <button id="addBtn" class="btn" type="button">加入</button>
+    </div>
+  </section>
+  <section class="panel main" id="empty">
+    <p class="muted">選擇左側專案，或建立新專案。</p>
+  </section>
+</main>
+<footer class="status" id="status" role="status" aria-live="polite"></footer>
+</body>
+</html>

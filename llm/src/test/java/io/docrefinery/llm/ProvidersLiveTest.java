@@ -49,7 +49,7 @@ class ProvidersLiveTest {
                 .baseUrl(System.getenv().getOrDefault("LLM_BASE_URL", "https://api.meta.ai/v1"))
                 .model(model).maxRetries(0).build()).build();
         LlmGateway gateway = new LlmGateway(new AuditingChatModel(raw, records::add, Maskers.taiwanNationalId(), audit,
-                "meta", model), new LlmSettings(model, Map.of(ModelRole.SUMMARY, "minimal"), Duration.ofMinutes(2)));
+                "meta", model), new LlmSettings(model, Map.of(ModelRole.SUMMARY, "minimal"), Duration.ofMinutes(2)), io.docrefinery.llm.audit.RetryPolicy.noRetry());
 
         Summary s = gateway.structured(ModelRole.SUMMARY, "live-summary",
                 "用一句繁體中文摘要，並列出原文中的數字：新北市 113 年長照據點 412 處，較前一年增加 37 處。",
@@ -61,11 +61,35 @@ class ProvidersLiveTest {
         assertThat(records.getFirst().completionTokens()).isPositive();
     }
 
+    /** 巢狀結構（清單內含物件）在 strict json_schema 下可用（AI 建議議題用這個形狀）。 */
+    record Topics(List<io.docrefinery.core.profile.TopicDefinition> topics) {
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "API_KEY", matches = ".+")
+    void museSparkNestedStructuredOutput() {
+        String model = System.getenv().getOrDefault("LLM_MODEL", "muse-spark-1.3-contributor");
+        OpenAiChatModel raw = OpenAiChatModel.builder().options(OpenAiChatOptions.builder()
+                .apiKey(System.getenv("API_KEY"))
+                .baseUrl(System.getenv().getOrDefault("LLM_BASE_URL", "https://api.meta.ai/v1"))
+                .model(model).maxRetries(0).build()).build();
+        LlmGateway gateway = new LlmGateway(new AuditingChatModel(raw, records::add, Maskers.taiwanNationalId(), audit,
+                "meta", model), new LlmSettings(model, Map.of(ModelRole.SYNTHESIS, "medium"), Duration.ofMinutes(2)),
+                io.docrefinery.llm.audit.RetryPolicy.noRetry());
+
+        Topics t = gateway.structured(ModelRole.SYNTHESIS, "live-suggest",
+                "為「政府統計報告」領域提出 5 個議題分類，每個含 name（10 字內）與 description（一句判斷依據），繁體中文。",
+                Topics.class, null);
+
+        assertThat(t.topics()).hasSizeGreaterThanOrEqualTo(3)
+                .allSatisfy(x -> assertThat(x.name()).isNotBlank());
+    }
+
     @Test
     @EnabledIfEnvironmentVariable(named = "TYPESAFE_API_KEY", matches = ".+")
     void jevClassifyAndRerank() {
         JevClient jev = new JevClient(RestClient.create(), new JevSettings("https://api.typesafe.ai",
-                System.getenv("TYPESAFE_API_KEY"), "jev-1.14.0", 4), records::add, Maskers.taiwanNationalId(), audit);
+                System.getenv("TYPESAFE_API_KEY"), "jev-1.14.0", 4), records::add, Maskers.taiwanNationalId(), audit, io.docrefinery.llm.audit.RetryPolicy.noRetry());
         Map<String, String> topics = new LinkedHashMap<>();
         topics.put("長期照顧", "長照服務、據點、照顧人力");
         topics.put("交通", "道路、捷運、公車");
@@ -83,7 +107,7 @@ class ProvidersLiveTest {
     @EnabledIfEnvironmentVariable(named = "VOYAGE_API_KEY", matches = ".+")
     void voyageEmbeds() {
         VoyageEmbedder voyage = new VoyageEmbedder(RestClient.create(), new VoyageSettings("https://api.voyageai.com",
-                System.getenv("VOYAGE_API_KEY"), System.getenv().getOrDefault("EMBEDDING_MODEL", "voyage-4"), 1024, 64), records::add, Maskers.taiwanNationalId(), audit);
+                System.getenv("VOYAGE_API_KEY"), System.getenv().getOrDefault("EMBEDDING_MODEL", "voyage-4"), 1024, 64), records::add, Maskers.taiwanNationalId(), audit, io.docrefinery.llm.audit.RetryPolicy.noRetry());
 
         List<float[]> docs = voyage.embedDocuments(List.of("新北市長照據點 412 處", "捷運環狀線通車"));
         float[] q = voyage.embedQuery("長照據點數量");

@@ -9,6 +9,7 @@ import io.docrefinery.llm.chat.LlmGateway;
 import io.docrefinery.llm.jev.JevClient;
 import io.docrefinery.api.index.IndexWorker;
 import io.docrefinery.api.index.IndexWorkerScheduler;
+import io.docrefinery.api.project.TopicSuggester;
 import io.docrefinery.pipeline.search.HybridSearch;
 import io.docrefinery.storage.ai.AiCallLogRepository;
 import io.docrefinery.storage.chunk.DocumentChunkStore;
@@ -50,6 +51,8 @@ class AiConfigTest {
                     assertThat(ctx).doesNotHaveBean(IndexWorker.class);
                     assertThat(ctx).doesNotHaveBean(IndexWorkerScheduler.class);
                     assertThat(ctx).doesNotHaveBean(HybridSearch.class);
+                    // 沒有 LLM 就沒有 AI 建議議題（API 回 503）
+                    assertThat(ctx).doesNotHaveBean(TopicSuggester.class);
                 });
     }
 
@@ -64,6 +67,7 @@ class AiConfigTest {
                     assertThat(ctx).hasSingleBean(IndexWorker.class);
                     assertThat(ctx).hasSingleBean(IndexWorkerScheduler.class);
                     assertThat(ctx).hasSingleBean(HybridSearch.class);
+                    assertThat(ctx).hasSingleBean(TopicSuggester.class);
                 });
     }
 }

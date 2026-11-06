@@ -54,7 +54,7 @@ public class AuditingChatModel implements ChatModel {
             response = delegate.call(masked);
         } catch (RuntimeException e) {
             auditor.record(model, ctx.purpose(), ctx.correlationId(), input, null, null, null, null, e.toString(), start);
-            throw new AiCallException("LLM 呼叫失敗：" + e.getMessage(), e);
+            throw new AiCallException("LLM 呼叫失敗：" + e.getMessage(), e, isTransient(e));
         }
 
         String text = response == null || response.getResult() == null ? null
@@ -73,7 +73,7 @@ public class AuditingChatModel implements ChatModel {
             String error = "模型回應為空（finish_reason=" + finish + "）";
             auditor.record(usedModel, ctx.purpose(), ctx.correlationId(), input, null, promptTokens, completionTokens,
                     finish, error, start);
-            throw new AiCallException(error);
+            throw new AiCallException(error, true);
         }
         auditor.record(usedModel, ctx.purpose(), ctx.correlationId(), input, text, promptTokens, completionTokens,
                 finish, null, start);
@@ -83,6 +83,23 @@ public class AuditingChatModel implements ChatModel {
     @Override
     public ChatOptions getDefaultOptions() {
         return delegate.getDefaultOptions();
+    }
+
+    /**
+     * 暫時性錯誤：429、5xx、連線／逾時（openai-java 的例外，Spring AI 2.0.1 不重新包裝，2026-11-07 實測 401 為
+     * UnauthorizedException）。其他（400、401、403、404、程式錯誤）重試也不會成功。
+     */
+    static boolean isTransient(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof com.openai.errors.OpenAIServiceException s) {
+                return s.statusCode() == 429 || s.statusCode() >= 500;
+            }
+            if (t instanceof com.openai.errors.OpenAIIoException || t instanceof com.openai.errors.OpenAIRetryableException
+                    || t instanceof java.io.IOException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 遮罩系統與使用者訊息的文字；其他訊息（助理、工具）原樣保留。 */

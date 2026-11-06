@@ -24,7 +24,7 @@
 mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-verify.log
 ```
 
-## 資料表（V1～V4）
+## 資料表（V1～V6）
 
 | 表 | 用途 |
 | --- | --- |
@@ -34,6 +34,10 @@ mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-ve
 
 | `ai_call_log`（V3） | 對外 AI 呼叫稽核（LLM、Jev、Voyage）：供應商、模型、用途、token、狀態；預設只存遮罩後輸入的 SHA-256 與長度 |
 | `document_chunk`（V4） | 切塊與向量：`embedding vector(1024)`（HNSW cosine）、`content` 的 trigram GIN 索引、`block_ids`／`heading_path`（jsonb）溯源。以 `DocumentChunkStore`（JdbcClient）存取，不是 JPA 實體 |
+
+| `project`（V5） | 專案（知識庫）：名稱、領域代號。預設專案固定 id `00000000-0000-0000-0000-000000000001` |
+| `document`（V5） | 每次上傳一筆，id 對外使用；`task_id` → `parse_task.document_id` 對到共用的解析結果。V5 為既有任務各回填一筆（放預設專案） |
+| `project_topic`（V6） | 專案議題清單（名稱唯一、來源 AI／USER、順序）；整批取代 |
 
 V4 也在 `parsed_document` 加了索引狀態：`index_status`（PENDING → INDEXING → INDEXED／FAILED，預設 PENDING）、`index_error`、`index_started_at`（租約）、`indexed_at`。V4 需要 `vector`、`pg_trgm` 擴充套件（pgvector 映像內建，建立需 superuser）。
 

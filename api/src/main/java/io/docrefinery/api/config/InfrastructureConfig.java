@@ -2,10 +2,15 @@ package io.docrefinery.api.config;
 
 import io.docrefinery.adapters.docling.DoclingAdapter;
 import io.docrefinery.adapters.docling.DoclingSettings;
+import io.docrefinery.api.project.ProfileCatalog;
 import io.docrefinery.core.parse.ParserAdapter;
 import io.docrefinery.storage.s3.S3ObjectStore;
 import io.docrefinery.storage.s3.S3Settings;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -31,6 +36,19 @@ public class InfrastructureConfig {
                 s.secretKey(), s.bucket(), s.pathStyle(), s.createBucketIfMissing()));
         store.ensureBucket();
         return store;
+    }
+
+    /**
+     * 領域設定（profiles/*.yaml）。目錄依序找 docrefinery.profiles.dir、./profiles、../profiles
+     * （從專案根目錄或 api/ 啟動都找得到）；設定有誤則啟動失敗。
+     */
+    @Bean
+    ProfileCatalog profileCatalog(@Value("${docrefinery.profiles.dir:}") String dir) {
+        List<Path> candidates = dir.isBlank() ? List.of(Path.of("profiles"), Path.of("..", "profiles"))
+                : List.of(Path.of(dir));
+        Path found = candidates.stream().filter(Files::isDirectory).findFirst()
+                .orElseThrow(() -> new IllegalStateException("找不到領域設定目錄，已找過：" + candidates));
+        return ProfileCatalog.load(found);
     }
 
     /** 統一時間來源，測試可替換。 */

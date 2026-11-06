@@ -7,6 +7,8 @@ import io.docrefinery.core.markdown.MarkdownRenderer;
 import io.docrefinery.core.storage.ObjectStore;
 import io.docrefinery.core.doc.ParseIssue;
 import io.docrefinery.storage.document.DocumentHeader;
+import io.docrefinery.storage.document.DocumentRef;
+import io.docrefinery.storage.document.DocumentRepository;
 import io.docrefinery.storage.document.ParsedDocumentEntity;
 import io.docrefinery.storage.document.ParsedDocumentRepository;
 import java.util.List;
@@ -19,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 解析結果的檢視：摘要、Markdown、圖片。只讀，不改資料。
+ * 解析結果的檢視：摘要、Markdown、圖片。只讀，不改資料。對外以文件 id 存取，經 {@link #ref} 對到解析結果。
  * 人工檢視介面是靜態的線上檢視工具（{@code /viewer/index.html}），透過這些 API 取資料。
  */
 @Service
@@ -31,11 +33,15 @@ public class DocumentViewService {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private final ParsedDocumentRepository documents;
+    /** 文件（上傳）→ 解析結果的對應。 */
+    private final DocumentRepository uploads;
     private final ObjectStore store;
     private final DocrefineryProperties props;
 
-    public DocumentViewService(ParsedDocumentRepository documents, ObjectStore store, DocrefineryProperties props) {
+    public DocumentViewService(ParsedDocumentRepository documents, DocumentRepository uploads, ObjectStore store,
+            DocrefineryProperties props) {
         this.documents = documents;
+        this.uploads = uploads;
         this.store = store;
         this.props = props;
     }
@@ -51,16 +57,32 @@ public class DocumentViewService {
         }
     }
 
-    /** Markdown（圖片連結指向取圖 API）。 */
+    /** 文件 id → 解析結果的對應（同租戶）；文件不存在回 empty，尚未解析完成時 parsedDocumentId 為 null。 */
     @Transactional(readOnly = true)
-    public Optional<String> markdown(UUID documentId) {
-        return load(documentId).map(doc -> MarkdownRenderer.render(doc, apiLinker(documentId)));
+    public Optional<DocumentRef> ref(UUID documentId) {
+        return uploads.findRef(documentId, props.tenant());
     }
 
-    /** 摘要（標頭資訊與解析問題）。 */
+    /**
+     * Markdown（圖片連結指向取圖 API）。
+     *
+     * @param parsedId   解析結果 id
+     * @param documentId 文件 id（連結用）
+     */
     @Transactional(readOnly = true)
-    public Optional<DocumentSummary> summary(UUID documentId) {
-        return header(documentId).map(h -> new DocumentSummary(h.id(), h.sourceName(), h.sourceSha256(),
+    public Optional<String> markdown(UUID parsedId, UUID documentId) {
+        return load(parsedId).map(doc -> MarkdownRenderer.render(doc, apiLinker(documentId)));
+    }
+
+    /**
+     * 摘要（標頭資訊與解析問題）。
+     *
+     * @param parsedId   解析結果 id
+     * @param documentId 文件 id
+     */
+    @Transactional(readOnly = true)
+    public Optional<DocumentSummary> summary(UUID parsedId, UUID documentId) {
+        return header(parsedId).map(h -> new DocumentSummary(documentId, h.id(), h.sourceName(), h.sourceSha256(),
                 h.engine(), h.engineVersion(), h.schemaVersion(), h.pageCount(), parseIssues(h.issuesJson()),
                 h.createdAt()));
     }

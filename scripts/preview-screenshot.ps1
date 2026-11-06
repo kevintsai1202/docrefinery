@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   前置條件：應用執行中（mvn -pl api spring-boot:run，預設 http://localhost:8090），且文件已解析完成。
-  documentId 可從 scripts/m2a-smoke.ps1 的輸出或 GET /api/v1/tasks/{id} 的 documentId 取得。
+  documentId 是上傳回應（POST /api/v1/documents）的 documentId，也印在 scripts/m2a-smoke.ps1 的輸出。
   需要 Playwright 的 Chromium（首次執行：npx playwright install chromium）。
 
 .EXAMPLE

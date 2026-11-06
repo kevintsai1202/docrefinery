@@ -34,7 +34,7 @@ class VoyageEmbedderTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://voyage");
         server = MockRestServiceServer.bindTo(builder).build();
         voyage = new VoyageEmbedder(builder.build(), new VoyageSettings("https://voyage", "k", "voyage-4", 3, 2),
-                records::add, Maskers.taiwanNationalId(), new AuditSettings("default", false));
+                records::add, Maskers.taiwanNationalId(), new AuditSettings("default", false), new io.docrefinery.llm.audit.RetryPolicy(3, java.time.Duration.ZERO, d -> { }));
     }
 
     @Test
@@ -70,6 +70,28 @@ class VoyageEmbedderTest {
                 .andRespond(withSuccess(response(1), MediaType.APPLICATION_JSON));
 
         assertThat(voyage.embedQuery("北北基桃交通")).hasSize(3);
+    }
+
+    /** 呼叫情境的關聯 ID（例如建索引時的解析結果 id）寫進稽核紀錄。 */
+    @Test
+    void recordsCorrelationIdFromContext() {
+        server.expect(requestTo("https://voyage/v1/embeddings")).andRespond(withSuccess(response(1), MediaType.APPLICATION_JSON));
+
+        io.docrefinery.llm.chat.AiCallContext.call("index", "parsed-9", () -> voyage.embedQuery("x"));
+
+        assertThat(records.getFirst().correlationId()).isEqualTo("parsed-9");
+    }
+
+    /** 5xx 重試；重試中成功就回傳。 */
+    @Test
+    void retriesServerError() {
+        server.expect(requestTo("https://voyage/v1/embeddings"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withServerError());
+        server.expect(requestTo("https://voyage/v1/embeddings")).andRespond(withSuccess(response(1), MediaType.APPLICATION_JSON));
+
+        assertThat(voyage.embedQuery("x")).hasSize(3);
+        assertThat(records).extracting(AiCallRecord::status)
+                .containsExactly(AiCallRecord.Status.FAILED, AiCallRecord.Status.SUCCESS);
     }
 
     /** 回傳維度與設定不符要失敗（避免寫進索引才發現）。 */

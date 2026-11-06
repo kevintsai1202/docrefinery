@@ -6,6 +6,11 @@ import io.docrefinery.llm.audit.AiCallRecorder;
 import io.docrefinery.llm.audit.AuditSettings;
 import io.docrefinery.llm.audit.CallAuditor;
 import io.docrefinery.llm.audit.Masker;
+import io.docrefinery.llm.audit.RetryPolicy;
+import io.docrefinery.llm.chat.AiCallContext;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,9 +35,12 @@ public class VoyageEmbedder implements TextEmbedder {
     private final Masker masker;
     private final CallAuditor auditor;
     private final JsonMapper json = JsonMapper.builder().build();
+    /** 重試政策（429、5xx、連線錯誤）。 */
+    private final RetryPolicy retry;
 
     public VoyageEmbedder(RestClient restClient, VoyageSettings settings, AiCallRecorder recorder, Masker masker,
-            AuditSettings audit) {
+            AuditSettings audit, RetryPolicy retry) {
+        this.retry = retry;
         this.restClient = restClient;
         this.settings = settings;
         this.masker = masker;
@@ -65,8 +73,13 @@ public class VoyageEmbedder implements TextEmbedder {
         return embed(List.of(query), "query").getFirst();
     }
 
-    /** 送一批；回應依 index 排回輸入順序。 */
+    /** 送一批（依重試政策）；回應依 index 排回輸入順序。 */
     private List<float[]> embed(List<String> batch, String inputType) {
+        return retry.execute(() -> embedOnce(batch, inputType));
+    }
+
+    /** 送一次請求並寫稽核紀錄；暫時性錯誤標為可重試。 */
+    private List<float[]> embedOnce(List<String> batch, String inputType) {
         List<String> masked = batch.stream().map(masker::mask).toList();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", settings.model());
@@ -75,6 +88,8 @@ public class VoyageEmbedder implements TextEmbedder {
         body.put("output_dimension", settings.dimensions());
         String requestJson = json.writeValueAsString(body);
         String purpose = "embed-" + inputType;
+        // TextEmbedder 介面不帶關聯 ID，由呼叫情境提供（例如建索引時的解析結果 id）
+        String correlationId = AiCallContext.current().correlationId();
         Instant start = Instant.now();
         try {
             String response = restClient.post().uri(settings.baseUrl() + PATH)
@@ -104,14 +119,17 @@ public class VoyageEmbedder implements TextEmbedder {
             }
             JsonNode tokens = root.path("usage").path("total_tokens");
             // 輸出是向量，稽核只記筆數（outputChars 以批次筆數表示意義不大，傳 null）
-            auditor.record(settings.model(), purpose, null, requestJson, null,
+            auditor.record(settings.model(), purpose, correlationId, requestJson, null,
                     tokens.isNumber() ? tokens.asInt() : null, null, null, null, start);
             return List.of(vectors);
+        } catch (HttpClientErrorException.TooManyRequests | HttpServerErrorException | ResourceAccessException e) {
+            auditor.record(settings.model(), purpose, correlationId, requestJson, null, null, null, null, e.getMessage(), start);
+            throw new AiCallException("Voyage 呼叫失敗：" + e.getMessage(), e, true);
         } catch (AiCallException e) {
-            auditor.record(settings.model(), purpose, null, requestJson, null, null, null, null, e.getMessage(), start);
+            auditor.record(settings.model(), purpose, correlationId, requestJson, null, null, null, null, e.getMessage(), start);
             throw e;
         } catch (RuntimeException e) {
-            auditor.record(settings.model(), purpose, null, requestJson, null, null, null, null, e.getMessage(), start);
+            auditor.record(settings.model(), purpose, correlationId, requestJson, null, null, null, null, e.getMessage(), start);
             throw new AiCallException("Voyage 呼叫失敗：" + e.getMessage(), e);
         }
     }

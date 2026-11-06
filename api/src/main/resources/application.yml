@@ -55,6 +55,9 @@ docrefinery:
   ai:
     # 稽核紀錄是否保存遮罩後原文；預設只存 SHA-256 與長度
     store-content: false
+    # 暫時性錯誤（429、5xx、連線逾時、空回應、壞 JSON）最多重試 3 次（含首次共 4 次），等待 1、2、4 秒；400／401 不重試
+    max-retries: 3
+    retry-backoff: 1s
     llm:
       # 對應 .env 的既有變數名；金鑰空白時不建立 LLM Bean
       api-key: ${API_KEY:}
@@ -84,3 +87,5 @@ docrefinery:
     max-attempts: 3
     # 須大於單批最壞耗時（docling read-timeout 15 分鐘）
     lease: 20m
+    # 建索引（切塊＋向量化一份文件）的租約
+    index-lease: 15m

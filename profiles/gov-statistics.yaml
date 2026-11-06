@@ -1,0 +1,30 @@
+# 政府統計報告領域設定（Industry Profile）。
+# 建立專案時選擇領域；seedTopics 是 AI 建議議題的參考，使用者勾選、補充後存成該專案的議題清單。
+id: gov-statistics
+name: 政府統計報告
+description: 中央部會與縣市政府發布的統計報告、統計通報與施政指標，內容以表格與數據說明為主，常需跨縣市、跨年度比較。
+seedTopics:
+  - name: 就業與勞動
+    description: 勞動力參與、失業率、非典型就業、薪資與工時
+  - name: 人口與家庭
+    description: 人口結構、出生與死亡、婚姻、戶數、高齡化
+  - name: 長期照顧
+    description: 長照服務、據點、照顧人力、失能人口
+  - name: 社會福利
+    description: 社會救助、身心障礙、兒少與婦女福利、津貼
+  - name: 醫療衛生
+    description: 醫療資源、疾病、健保、公共衛生
+  - name: 教育
+    description: 學生數、學校、師資、教育經費
+  - name: 交通
+    description: 道路、捷運、公車、交通事故、運輸量
+  - name: 經濟與產業
+    description: 產值、物價、所得、產業結構、工商登記
+  - name: 財政
+    description: 歲入歲出、稅收、預算、債務
+  - name: 住宅與土地
+    description: 房價、住宅存量、社會住宅、土地使用
+  - name: 環境
+    description: 空氣品質、廢棄物、用水、能源
+  - name: 治安與公共安全
+    description: 犯罪、火災、災害、消防

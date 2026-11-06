@@ -56,6 +56,8 @@ class ChunkIndexerTest {
         assertThat(r.blockIds()).containsExactly("h", "p");
         assertThat(r.pageFrom()).isEqualTo(1);
         assertThat(r.embedding()).hasSize(DocumentChunkStore.DIMENSIONS);
+        // 向量化在「index／解析結果 id」情境下呼叫，稽核紀錄才查得到是哪份文件
+        assertThat(embedder.correlationIds).containsExactly(docId.toString());
     }
 
     /** 只有頁首頁尾的文件：不呼叫向量 API，仍標記完成（0 個切塊）。 */
@@ -89,6 +91,7 @@ class ChunkIndexerTest {
     /** 記錄輸入、回傳固定維度向量的假向量模型。 */
     static final class RecordingEmbedder implements TextEmbedder {
         final List<String> documents = new ArrayList<>();
+        final List<String> correlationIds = new ArrayList<>();
         final int dims;
 
         RecordingEmbedder(int dims) {
@@ -108,6 +111,7 @@ class ChunkIndexerTest {
         @Override
         public List<float[]> embedDocuments(List<String> texts) {
             documents.addAll(texts);
+            correlationIds.add(io.docrefinery.llm.chat.AiCallContext.current().correlationId());
             return texts.stream().map(t -> new float[dims]).toList();
         }
 

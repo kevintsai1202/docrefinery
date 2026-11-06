@@ -17,7 +17,7 @@ import java.util.UUID;
  * @param attempts     已嘗試次數
  * @param maxAttempts  最多嘗試次數
  * @param lastError    最近一次錯誤
- * @param documentId   解析結果 id（完成後才有）
+ * @param parsedDocumentId 解析結果 id（完成後才有；同內容的多次上傳共用）
  * @param createdAt    建立時間
  * @param updatedAt    最後更新時間
  */
@@ -31,7 +31,7 @@ public record TaskView(
         int attempts,
         int maxAttempts,
         String lastError,
-        UUID documentId,
+        UUID parsedDocumentId,
         Instant createdAt,
         Instant updatedAt) {
 

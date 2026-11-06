@@ -120,8 +120,14 @@ class ParseFlowIT {
 
     @Test
     void uploadParseInBatchesAndFetchResult() throws Exception {
-        JsonNode task = upload(pdf(12, "flow"));
+        JsonNode uploaded = upload(pdf(12, "flow"));
+        JsonNode task = uploaded.path("task");
         assertThat(task.path("status").asString()).isEqualTo("QUEUED");
+        // 上傳當下就有文件 id（之後所有 API、稽核、查詢都用它）；尚未解析完成時查文件回 409
+        String docId = uploaded.path("documentId").asString();
+        assertThat(docId).isNotBlank();
+        assertThat(uploaded.path("projectId").asString()).isEqualTo("00000000-0000-0000-0000-000000000001");
+        mvc.perform(get("/api/v1/documents/{id}", docId)).andExpect(status().isConflict());
 
         assertThat(worker.runOnce()).isTrue();
 
@@ -131,7 +137,7 @@ class ParseFlowIT {
         assertThat(done.path("totalPages").asInt()).isEqualTo(12);
         assertThat(done.path("pagesDone").asInt()).isEqualTo(12);
 
-        String docId = done.path("documentId").asString();
+        assertThat(done.path("parsedDocumentId").asString()).isNotBlank();
         String unified = mvc.perform(get("/api/v1/documents/{id}/unified", docId))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -164,6 +170,8 @@ class ParseFlowIT {
         JsonNode summary = JSON.readTree(mvc.perform(get("/api/v1/documents/{id}", docId))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(summary.path("id").asString()).isEqualTo(docId);
+        assertThat(summary.path("parsedDocumentId").asString()).isEqualTo(done.path("parsedDocumentId").asString());
         assertThat(summary.path("sourceName").asString()).isEqualTo("report.pdf");
         assertThat(summary.path("engine").asString()).isEqualTo("docling-serve");
         assertThat(summary.path("pageCount").asInt()).isEqualTo(12);
@@ -188,14 +196,17 @@ class ParseFlowIT {
     @Test
     void reuploadHitsCache() throws Exception {
         byte[] file = pdf(3, "cache");
-        upload(file);
+        JsonNode first = upload(file);
         worker.runOnce();
         parser.calls.clear();
 
         JsonNode second = upload(file);
 
-        assertThat(second.path("status").asString()).isEqualTo("PARSED");
-        assertThat(second.path("documentId").asString()).isNotBlank();
+        assertThat(second.path("task").path("status").asString()).isEqualTo("PARSED");
+        assertThat(second.path("task").path("parsedDocumentId").asString()).isNotBlank();
+        // 每次上傳是不同的文件，解析結果共用
+        assertThat(second.path("documentId").asString()).isNotEqualTo(first.path("documentId").asString());
+        mvc.perform(get("/api/v1/documents/{id}", second.path("documentId").asString())).andExpect(status().isOk());
         assertThat(worker.runOnce()).isFalse();
         assertThat(parser.calls).isEmpty();
     }
@@ -205,17 +216,18 @@ class ParseFlowIT {
     void duplicateUploadWhileQueuedReturnsSameTask() throws Exception {
         byte[] file = pdf(2, "dup");
 
-        String first = upload(file).path("id").asString();
-        String second = upload(file).path("id").asString();
+        JsonNode first = upload(file);
+        JsonNode second = upload(file);
 
-        assertThat(second).isEqualTo(first);
+        assertThat(second.path("task").path("id").asString()).isEqualTo(first.path("task").path("id").asString());
+        assertThat(second.path("documentId").asString()).isNotEqualTo(first.path("documentId").asString());
     }
 
     /** 第二批失敗：退回排隊、進度停在第 5 頁；重跑時只從第 6 頁續解析。 */
     @Test
     void failedBatchResumesOnRetry() throws Exception {
         parser.failOnceOn = "6-10";
-        JsonNode task = upload(pdf(12, "retry"));
+        JsonNode task = upload(pdf(12, "retry")).path("task");
         String id = task.path("id").asString();
 
         worker.runOnce();
@@ -295,7 +307,8 @@ class ParseFlowIT {
         String body = mvc.perform(multipart("/api/v1/documents")
                         .file(new MockMultipartFile("file", "report.pdf", "application/pdf", content)))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.id").exists())
+                .andExpect(jsonPath("$.documentId").exists())
+                .andExpect(jsonPath("$.task.id").exists())
                 .andReturn().getResponse().getContentAsString();
         return JSON.readTree(body);
     }

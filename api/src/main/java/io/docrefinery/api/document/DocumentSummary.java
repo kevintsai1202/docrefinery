@@ -8,7 +8,8 @@ import java.util.UUID;
 /**
  * 解析結果摘要（不含正文），供檢視工具顯示標頭與各頁解析問題。
  *
- * @param id            解析結果 id
+ * @param id               文件 id（上傳時取得，對外使用）
+ * @param parsedDocumentId 解析結果 id（同內容的多次上傳共用）
  * @param sourceName    原始檔名
  * @param sourceSha256  原始檔雜湊
  * @param engine        解析引擎
@@ -20,6 +21,7 @@ import java.util.UUID;
  */
 public record DocumentSummary(
         UUID id,
+        UUID parsedDocumentId,
         String sourceName,
         String sourceSha256,
         String engine,

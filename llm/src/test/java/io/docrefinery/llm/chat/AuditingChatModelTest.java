@@ -78,6 +78,32 @@ class AuditingChatModelTest {
         assertThat(records.getFirst().error()).contains("HTTP 500");
     }
 
+    /** 例外分類：429／5xx／連線錯誤與空回應可重試；401 等請求錯誤不可重試。 */
+    @Test
+    void classifiesRetryableErrors() {
+        com.openai.core.http.Headers h = com.openai.core.http.Headers.builder().build();
+        delegate.error = com.openai.errors.RateLimitException.builder().headers(h).build();
+        assertThatThrownBy(() -> model.call(new Prompt("問題")))
+                .isInstanceOfSatisfying(AiCallException.class, e -> assertThat(e.retryable()).isTrue());
+
+        delegate.error = com.openai.errors.InternalServerException.builder().statusCode(503).headers(h).build();
+        assertThatThrownBy(() -> model.call(new Prompt("問題")))
+                .isInstanceOfSatisfying(AiCallException.class, e -> assertThat(e.retryable()).isTrue());
+
+        delegate.error = new com.openai.errors.OpenAIIoException("連線逾時");
+        assertThatThrownBy(() -> model.call(new Prompt("問題")))
+                .isInstanceOfSatisfying(AiCallException.class, e -> assertThat(e.retryable()).isTrue());
+
+        delegate.error = com.openai.errors.UnauthorizedException.builder().headers(h).build();
+        assertThatThrownBy(() -> model.call(new Prompt("問題")))
+                .isInstanceOfSatisfying(AiCallException.class, e -> assertThat(e.retryable()).isFalse());
+
+        delegate.error = null;
+        delegate.reply = "";
+        assertThatThrownBy(() -> model.call(new Prompt("問題")))
+                .isInstanceOfSatisfying(AiCallException.class, e -> assertThat(e.retryable()).isTrue());
+    }
+
     /** 設定允許時才存原文（存的是遮罩後的內容）。 */
     @Test
     void storesMaskedContentWhenEnabled() {

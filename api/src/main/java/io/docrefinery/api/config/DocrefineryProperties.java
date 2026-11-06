@@ -96,12 +96,14 @@ public record DocrefineryProperties(
      * @param batchSize    每批送給引擎的頁數
      * @param maxAttempts  每個任務最多嘗試次數
      * @param lease        解析租約；每完成一批續租
+     * @param indexLease   建索引租約（切塊＋向量化一份文件）；須大於大型文件的最壞耗時
      */
     public record Worker(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("5s") Duration pollInterval,
             @DefaultValue("5") int batchSize,
             @DefaultValue("3") int maxAttempts,
-            @DefaultValue("20m") Duration lease) {
+            @DefaultValue("20m") Duration lease,
+            @DefaultValue("15m") Duration indexLease) {
     }
 }
