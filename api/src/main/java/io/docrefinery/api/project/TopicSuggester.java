@@ -65,13 +65,14 @@ public class TopicSuggester {
         return clean(s == null ? List.of() : s.topics());
     }
 
-    /** 去除空白名稱、重複名稱，限制數量。 */
+    /** 去除空白名稱、保留名稱「其他」、重複名稱，限制數量。 */
     private static List<TopicDefinition> clean(List<TopicDefinition> topics) {
         Set<String> seen = new LinkedHashSet<>();
         List<TopicDefinition> out = new ArrayList<>();
         for (TopicDefinition t : topics == null ? List.<TopicDefinition>of() : topics) {
             String name = t == null || t.name() == null ? "" : t.name().strip();
-            if (name.isEmpty() || !seen.add(name)) {
+            // 「其他」保留給歸類時的無對應選項，儲存會被拒絕，建議時就先濾掉
+            if (name.isEmpty() || ProjectService.OTHER_TOPIC.equals(name) || !seen.add(name)) {
                 continue;
             }
             String desc = t.description() == null || t.description().isBlank() ? null : t.description().strip();

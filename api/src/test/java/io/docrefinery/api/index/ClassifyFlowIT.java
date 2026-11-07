@@ -135,7 +135,25 @@ class ClassifyFlowIT {
         assertThat(review.findValuesAsString("topic")).containsExactly("其他", "長期照顧");
         assertThat(review.get(0).path("documentId").asString()).isEqualTo(docId);
 
-        // 議題改變 → 舊結果清除、重新排入歸類
+        // 人工改判：把歸「其他」的切塊改成「交通」→ 不再待審，保留 AI 原判與覆核者
+        String otherChunk = review.get(0).path("chunkId").asString();
+        JsonNode reviewed = json(mvc.perform(put("/api/v1/documents/{id}/topics/{chunk}", docId, otherChunk)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"topic\":\"交通\",\"reviewer\":\"王小明\"}"))
+                .andExpect(status().isOk()));
+        assertThat(reviewed.path("topic").asString()).isEqualTo("交通");
+        assertThat(reviewed.path("aiTopic").asString()).isEqualTo("其他");
+        assertThat(reviewed.path("reviewedBy").asString()).isEqualTo("王小明");
+        assertThat(json(mvc.perform(get("/api/v1/projects/{id}/review", projectId))).findValuesAsString("topic"))
+                .containsExactly("長期照顧");
+        // 不在專案議題內 → 400；切塊不屬於該文件 → 404
+        mvc.perform(put("/api/v1/documents/{id}/topics/{chunk}", docId, otherChunk)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"topic\":\"教育\",\"reviewer\":\"王小明\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/documents/{id}/topics/{chunk}", docId, java.util.UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"topic\":\"交通\",\"reviewer\":\"王小明\"}"))
+                .andExpect(status().isNotFound());
+
+        // 議題改變 → 舊結果（含人工改判）清除、重新排入歸類
         mvc.perform(put("/api/v1/projects/{id}/topics", projectId).contentType(MediaType.APPLICATION_JSON)
                 .content("[{\"name\":\"交通\",\"source\":\"AI\"}]")).andExpect(status().isOk());
         JsonNode reset = json(mvc.perform(get("/api/v1/documents/{id}/topics", docId)).andExpect(status().isOk()));

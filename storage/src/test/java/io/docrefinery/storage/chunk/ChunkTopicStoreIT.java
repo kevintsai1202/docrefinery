@@ -176,6 +176,28 @@ class ChunkTopicStoreIT {
         assertThat(topics.forDocument(docId)).isEmpty();
     }
 
+    /** 人工改判：議題改成人工指定、不再待審、保留 AI 原判與覆核者；其他文件的切塊不受影響。 */
+    @Test
+    void reviewOverridesTopicAndClearsReviewFlag() {
+        UUID projectId = project("p", true);
+        UUID parsedId = indexedParsed("a");
+        UUID docId = document(projectId, parsedId);
+        topics.claimPending(NOW, LEASE);
+        StoredChunk c = chunks.listChunks(parsedId).getFirst();
+        topics.replace(docId, List.of(new ChunkTopicRow(c.id(), "其他", 0.7, Map.of(), true)), NOW);
+
+        assertThat(topics.review(docId, c.id(), "交通", "王小明", NOW)).isTrue();
+        assertThat(topics.review(docId, UUID.randomUUID(), "交通", "王小明", NOW)).isFalse();
+
+        ChunkTopicView v = topics.forDocument(docId).getFirst();
+        assertThat(v.topic()).isEqualTo("交通");
+        assertThat(v.aiTopic()).isEqualTo("其他");
+        assertThat(v.needsReview()).isFalse();
+        assertThat(v.reviewedBy()).isEqualTo("王小明");
+        assertThat(v.reviewedAt()).isEqualTo(NOW);
+        assertThat(topics.reviewForProject(projectId)).isEmpty();
+    }
+
     @Test
     void markFailedKeepsError() {
         UUID docId = document(project("p", true), indexedParsed("a"));

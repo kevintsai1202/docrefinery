@@ -1,5 +1,6 @@
 package io.docrefinery.storage.chunk;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,10 +15,14 @@ import java.util.UUID;
  * @param pageFrom    起始頁
  * @param headingPath 標題路徑
  * @param content     切塊內容
- * @param topic       議題或「其他」
+ * @param topic       目前的議題或「其他」（人工改判後為人工指定）
+ * @param aiTopic     Jev 原判
  * @param confidence  信心
  * @param needsReview 是否待覆核
+ * @param reviewedBy  覆核者，未覆核為 null
+ * @param reviewedAt  覆核時間，未覆核為 null
  */
 public record ChunkTopicView(UUID documentId, String sourceName, UUID chunkId, int ordinal, String kind, int pageFrom,
-        List<String> headingPath, String content, String topic, double confidence, boolean needsReview) {
+        List<String> headingPath, String content, String topic, String aiTopic, double confidence,
+        boolean needsReview, String reviewedBy, Instant reviewedAt) {
 }

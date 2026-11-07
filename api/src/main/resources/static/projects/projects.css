@@ -54,4 +54,10 @@ input[type=text], select { width: 100%; padding: 6px 8px; border: 1px solid var(
   padding: 6px 0; border-bottom: 1px solid var(--border); }
 .topic-list .tag { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); }
 .add-row { display: grid; grid-template-columns: 200px 1fr auto; gap: 8px; margin-top: 12px; }
+.reviewer { max-width: 320px; }
+.review-list { list-style: none; margin: 0; padding: 0; }
+.review-list li { display: grid; grid-template-columns: 1fr 180px auto; gap: 8px; align-items: center;
+  padding: 8px 0; border-bottom: 1px solid var(--border); }
+.review-list .meta { font-size: 12px; color: var(--muted); }
+.review-list .excerpt { margin: 2px 0; white-space: pre-wrap; }
 .status { padding: 8px 18px; color: var(--muted); min-height: 2em; }

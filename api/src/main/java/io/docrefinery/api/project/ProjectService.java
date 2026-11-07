@@ -111,6 +111,14 @@ public class ProjectService {
         return find(id).isPresent();
     }
 
+    /** 專案的議題名稱。 */
+    @Transactional(readOnly = true)
+    public Set<String> topicNames(UUID projectId) {
+        Set<String> names = new HashSet<>();
+        topics.findByProjectIdOrderByOrdinalAsc(projectId).forEach(t -> names.add(t.getName()));
+        return names;
+    }
+
     /** 專案實體（同租戶）。 */
     @Transactional(readOnly = true)
     public Optional<ProjectEntity> find(UUID id) {
@@ -134,6 +142,10 @@ public class ProjectService {
         }
         Set<String> seen = new HashSet<>();
         Instant now = clock.instant();
+        // 議題內容（名稱＋說明）沒變就不重新歸類：只改順序或原樣儲存不該重送 Jev
+        Set<String> before = signature(topics.findByProjectIdOrderByOrdinalAsc(projectId).stream()
+                .map(t -> new TopicView(t.getName(), t.getDescription(), t.getSource())).toList());
+        boolean changed = !before.equals(signature(list));
         topics.deleteByProjectId(projectId);
         for (int i = 0; i < list.size(); i++) {
             TopicView t = list.get(i);
@@ -154,8 +166,21 @@ public class ProjectService {
             topics.save(ProjectTopicEntity.of(projectId, name, desc, t.source(), i, now));
         }
         // 議題改變：專案內文件的舊歸類清除、重新排入歸類
-        chunkTopics.resetProject(projectId);
+        if (changed) {
+            chunkTopics.resetProject(projectId);
+        }
         return Optional.of(view(project.get()));
+    }
+
+    /** 議題清單的比對鍵：名稱＋說明（去前後空白，空白說明視同沒有），不含順序與來源。 */
+    private static Set<String> signature(List<TopicView> list) {
+        Set<String> s = new HashSet<>();
+        for (TopicView t : list) {
+            String name = t == null || t.name() == null ? "" : t.name().strip();
+            String desc = t == null || t.description() == null ? "" : t.description().strip();
+            s.add(name + "\u0000" + desc);
+        }
+        return s;
     }
 
     private ProjectView view(ProjectEntity p) {

@@ -36,6 +36,7 @@ class TopicSuggesterTest {
                         new TopicDefinition(" 長期照顧 ", "長照服務與據點"),
                         new TopicDefinition("長期照顧", "重複"),
                         new TopicDefinition("", "空名稱"),
+                        new TopicDefinition("其他", "保留名稱，應濾掉"),
                         new TopicDefinition("交通", "道路、捷運"))));
 
         List<TopicDefinition> topics = suggester.suggest(gov, projectId, "北北基桃比較");

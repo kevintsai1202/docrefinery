@@ -78,9 +78,9 @@ public class ChunkTopicStore {
         jdbc.sql("DELETE FROM chunk_topic WHERE document_id = ?").param(documentId).update();
         for (ChunkTopicRow r : rows) {
             jdbc.sql("""
-                    INSERT INTO chunk_topic (id, document_id, chunk_id, topic, confidence, probabilities, needs_review,
-                        created_at)
-                    VALUES (:id, :doc, :chunk, :topic, :confidence, CAST(:probs AS jsonb), :review, :now)
+                    INSERT INTO chunk_topic (id, document_id, chunk_id, topic, ai_topic, confidence, probabilities,
+                        needs_review, created_at)
+                    VALUES (:id, :doc, :chunk, :topic, :topic, :confidence, CAST(:probs AS jsonb), :review, :now)
                     """)
                     .param("id", UUID.randomUUID())
                     .param("doc", documentId)
@@ -95,6 +95,22 @@ public class ChunkTopicStore {
         jdbc.sql("UPDATE document SET classify_status = 'CLASSIFIED', classify_error = NULL WHERE id = ?")
                 .param(documentId).update();
         return true;
+    }
+
+    /**
+     * 人工改判（或確認）一個切塊的議題：議題改為人工指定、不再待審、記錄覆核者與時間；AI 原判保留在 ai_topic。
+     *
+     * @param topic    議題名稱或「其他」（呼叫端須先確認是專案議題）
+     * @param reviewer 覆核者（目前無登入，由前端填寫）
+     * @return 該文件有這個切塊的歸類結果才為 true
+     */
+    public boolean review(UUID documentId, UUID chunkId, String topic, String reviewer, Instant now) {
+        return jdbc.sql("""
+                UPDATE chunk_topic SET topic = :topic, needs_review = FALSE, reviewed_by = :reviewer, reviewed_at = :now
+                WHERE document_id = :doc AND chunk_id = :chunk
+                """)
+                .param("topic", topic).param("reviewer", reviewer).param("now", Timestamp.from(now))
+                .param("doc", documentId).param("chunk", chunkId).update() == 1;
     }
 
     /** 標記歸類失敗（不自動重試；改回 PENDING 即重跑）。 */
@@ -131,7 +147,8 @@ public class ChunkTopicStore {
 
     private static final String SELECT_VIEW = """
             SELECT d.id AS document_id, d.source_name, c.id AS chunk_id, c.ordinal, c.kind, c.page_from,
-                   c.heading_path, c.content, ct.topic, ct.confidence, ct.needs_review
+                   c.heading_path, c.content, ct.topic, ct.ai_topic, ct.confidence, ct.needs_review,
+                   ct.reviewed_by, ct.reviewed_at
             FROM chunk_topic ct
             JOIN document d ON d.id = ct.document_id
             JOIN document_chunk c ON c.id = ct.chunk_id
@@ -141,7 +158,8 @@ public class ChunkTopicStore {
         return new ChunkTopicView(rs.getObject("document_id", UUID.class), rs.getString("source_name"),
                 rs.getObject("chunk_id", UUID.class), rs.getInt("ordinal"), rs.getString("kind"),
                 rs.getInt("page_from"), json.readValue(rs.getString("heading_path"), STRING_LIST),
-                rs.getString("content"), rs.getString("topic"), rs.getDouble("confidence"),
-                rs.getBoolean("needs_review"));
+                rs.getString("content"), rs.getString("topic"), rs.getString("ai_topic"), rs.getDouble("confidence"),
+                rs.getBoolean("needs_review"), rs.getString("reviewed_by"),
+                rs.getTimestamp("reviewed_at") == null ? null : rs.getTimestamp("reviewed_at").toInstant());
     }
 }

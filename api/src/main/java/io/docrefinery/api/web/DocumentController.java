@@ -14,6 +14,7 @@ import io.docrefinery.storage.document.DocumentEntity;
 import io.docrefinery.storage.document.DocumentRef;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,10 +56,12 @@ public class DocumentController {
     private final ProjectService projects;
     /** 切塊議題歸類結果。 */
     private final ChunkTopicStore chunkTopics;
+    private final Clock clock;
 
     public DocumentController(DocumentIntakeService intake, TaskTransactions tx, DocumentViewService views,
-            ProjectService projects, ChunkTopicStore chunkTopics) {
+            ProjectService projects, ChunkTopicStore chunkTopics, Clock clock) {
         this.chunkTopics = chunkTopics;
+        this.clock = clock;
         this.projects = projects;
         this.intake = intake;
         this.tx = tx;
@@ -150,6 +155,36 @@ public class DocumentController {
         Map<String, Long> counts = new LinkedHashMap<>();
         list.forEach(v -> counts.merge(v.topic(), 1L, Long::sum));
         return new DocumentTopics(chunkTopics.classifyStatus(id).orElse("PENDING"), counts, list);
+    }
+
+    /**
+     * 人工改判的輸入。
+     *
+     * @param topic    專案議題名稱或「其他」
+     * @param reviewer 覆核者（目前沒有登入，由前端填寫；空白記為「未具名」）
+     */
+    public record TopicReview(String topic, String reviewer) {
+    }
+
+    /**
+     * 人工改判（或確認）一個切塊的議題。議題須是文件所屬專案的議題或「其他」，否則 400；切塊不屬於該文件 404。
+     * 改判後不再待審；專案議題改變或重建索引時，人工結果會與 AI 結果一起清除重來。
+     */
+    @PutMapping("/{id}/topics/{chunkId}")
+    public ChunkTopicView reviewTopic(@PathVariable UUID id, @PathVariable UUID chunkId,
+            @RequestBody TopicReview body) {
+        DocumentRef ref = views.ref(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到文件：" + id));
+        String topic = body.topic() == null ? "" : body.topic().strip();
+        if (!projects.topicNames(ref.projectId()).contains(topic) && !ProjectService.OTHER_TOPIC.equals(topic)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不是此專案的議題：" + topic);
+        }
+        String reviewer = body.reviewer() == null || body.reviewer().isBlank() ? "未具名" : body.reviewer().strip();
+        if (!chunkTopics.review(id, chunkId, topic, reviewer, clock.instant())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此文件的切塊歸類：" + chunkId);
+        }
+        return chunkTopics.forDocument(id).stream().filter(v -> v.chunkId().equals(chunkId)).findFirst()
+                .orElseThrow();
     }
 
     /**

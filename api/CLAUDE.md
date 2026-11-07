@@ -55,6 +55,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 | GET | `/api/v1/projects/{id}` | 專案與議題清單 |
 | POST | `/api/v1/projects/{id}/topic-suggestions` | 依領域取 AI 建議議題（不存檔；沒有 LLM 金鑰 503） |
 | GET | `/api/v1/projects/{id}/review` | 待覆核的切塊（歸到「其他」或信心低） |
+| PUT | `/api/v1/documents/{id}/topics/{chunkId}` | 人工改判或確認 `{topic, reviewer}`：議題須為專案議題或「其他」（否則 400），改判後不再待審 |
 | GET | `/api/v1/documents/{id}/topics` | 文件的議題歸類：狀態、各議題切塊數、切塊清單 |
 | PUT | `/api/v1/projects/{id}/topics` | 整批取代議題 `[{name, description, source: AI|USER}]`，最多 254 個 |
 | GET | `/api/v1/documents/{id}/unified` | 合併後的 UnifiedDoc JSON |
@@ -95,6 +96,6 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
   - 頁碼標記 `<!-- page N -->` 在 marked 之前換成 `<div class="page-break" data-page="N">`（HTML 註解會被淨化掉）。
   - Spring 不會把 `/viewer/` 對應到 `index.html`，網址一律寫完整 `/viewer/index.html`。
   - 點過 iframe 內容後焦點在 iframe 裡，鍵盤事件要在 iframe 文件上也註冊（Esc 關閉放大圖）。
-- e2e（`e2e/`，Playwright 1.58.2）：`viewer-local.spec.ts` 測貼上／本機檔案、合併儲存格 HTML 表格、惡意內容不執行；`viewer-document.spec.ts` 上傳 `samples/raw/p16-17.pdf` 走完解析後檢查檢視工具並截圖到 `logs/`；`projects.spec.ts` 測專案設定頁（AI 建議以 `page.route` 攔截，不呼叫 LLM）。跑 e2e 時若不想觸發 Voyage 補建索引，啟動前設 `$env:DOCREFINERY_AI_VOYAGE_API_KEY = ' '`（環境變數優先於 .env）。設定不負責啟動應用，位址可用 `DOCREFINERY_URL` 覆寫。
+- e2e（`e2e/`，Playwright 1.58.2）：`viewer-local.spec.ts` 測貼上／本機檔案、合併儲存格 HTML 表格、惡意內容不執行；`viewer-document.spec.ts` 上傳 `samples/raw/p16-17.pdf` 走完解析後檢查檢視工具並截圖到 `logs/`；`projects.spec.ts` 測專案設定頁（AI 建議以 `page.route` 攔截，不呼叫 LLM）；`projects-review.spec.ts` 測待審區的改判與確認（待審與改判 API 以 `page.route` 攔截，後端由 `ClassifyFlowIT` 驗證）。跑 e2e 時若不想觸發 Voyage 補建索引，啟動前設 `$env:DOCREFINERY_AI_VOYAGE_API_KEY = ' '`（環境變數優先於 .env）。設定不負責啟動應用，位址可用 `DOCREFINERY_URL` 覆寫。
 - 取圖 API 的物件鍵由文件自己的 sha256 組成，不採用用戶端路徑；檔名白名單擋路徑穿越。
 - **抽出的圖片一律另存物件儲存，不進資料庫**（使用者決定，2026-11-06）：`ImageOffloader` 在每批寫入資料庫前把 `ImageBlock.dataBase64` 寫到 `images/{sha256}/p{頁碼}-{該頁序號}.{副檔名}`，區塊改存物件鍵（`sourceRef`）、base64 清為 null。批次暫存與最終結果都不含圖片內容。

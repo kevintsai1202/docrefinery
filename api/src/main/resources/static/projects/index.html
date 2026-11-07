@@ -42,6 +42,11 @@
       <input id="addDesc" type="text" placeholder="說明（包含哪些內容）" aria-label="補充議題說明">
       <button id="addBtn" class="btn" type="button">加入</button>
     </div>
+    <h3>待審</h3>
+    <p class="muted">AI 歸到「其他」或信心較低的段落。選擇正確的議題後按「確認」；AI 判斷正確就直接確認。</p>
+    <label class="reviewer">覆核者 <input id="reviewer" type="text" maxlength="100" placeholder="您的名字" aria-label="覆核者"></label>
+    <ul id="reviewList" class="review-list" aria-label="待審清單"></ul>
+    <p id="reviewEmpty" class="muted" hidden>沒有待審的段落。</p>
   </section>
   <section class="panel main" id="empty">
     <p class="muted">選擇左側專案，或建立新專案。</p>

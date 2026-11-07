@@ -85,7 +85,59 @@
       if (b.dataset.id === p.id) b.setAttribute('aria-current', 'true');
     }
     renderTopics();
+    await loadReview();
     status('');
+  }
+
+  /** 待審清單：歸到「其他」或信心低的切塊。 */
+  async function loadReview() {
+    const items = await api('GET', `/api/v1/projects/${encodeURIComponent(state.project.id)}/review`);
+    // 選項只用已儲存的議題（尚未儲存的勾選不算），加上「其他」
+    const options = [...state.project.topics.map((t) => t.name), '其他'];
+    $('reviewList').replaceChildren(...items.map((it) => reviewRow(it, options)));
+    $('reviewEmpty').hidden = items.length > 0;
+  }
+
+  function reviewRow(it, options) {
+    const li = document.createElement('li');
+    const info = document.createElement('div');
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const path = (it.headingPath || []).join(' > ');
+    meta.textContent = `${it.sourceName}・第 ${it.pageFrom} 頁${path ? '・' + path : ''}・AI：${it.aiTopic}（${it.confidence.toFixed(2)}）`;
+    const excerpt = document.createElement('div');
+    excerpt.className = 'excerpt';
+    excerpt.textContent = it.content.length > 160 ? it.content.slice(0, 160) + '…' : it.content;
+    info.append(meta, excerpt);
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', `切塊 ${it.chunkId} 的議題`);
+    for (const name of options) {
+      const o = document.createElement('option');
+      o.value = name;
+      o.textContent = name;
+      o.selected = name === it.topic;
+      sel.append(o);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn';
+    btn.textContent = '確認';
+    btn.setAttribute('aria-label', `確認 ${it.chunkId}`);
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await api('PUT', `/api/v1/documents/${encodeURIComponent(it.documentId)}/topics/${encodeURIComponent(it.chunkId)}`,
+          { topic: sel.value, reviewer: $('reviewer').value.trim() });
+        li.remove();
+        $('reviewEmpty').hidden = $('reviewList').children.length > 0;
+        status(`已確認：${sel.value}`);
+      } catch (e) {
+        btn.disabled = false;
+        status(`確認失敗：${e.message}`);
+      }
+    });
+    li.append(info, sel, btn);
+    return li;
   }
 
   function renderTopics() {
@@ -182,12 +234,16 @@
       state.project = p;
       state.topics = p.topics.map((t) => ({ ...t, checked: true }));
       renderTopics();
+      await loadReview();
       status(`已儲存 ${p.topics.length} 個議題`);
     } catch (e) {
       status(`儲存失敗：${e.message}`);
     }
   }
 
+  // 覆核者名稱記在瀏覽器，下次不必重填（沒有登入機制前的權宜作法）
+  $('reviewer').value = localStorage.getItem('docrefinery.reviewer') || '';
+  $('reviewer').addEventListener('change', () => localStorage.setItem('docrefinery.reviewer', $('reviewer').value.trim()));
   $('newDomain').addEventListener('change', showDomainDesc);
   $('createBtn').addEventListener('click', createProject);
   $('suggestBtn').addEventListener('click', suggest);
