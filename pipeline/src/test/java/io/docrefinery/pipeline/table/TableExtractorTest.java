@@ -92,13 +92,33 @@ class TableExtractorTest {
         });
     }
 
-    /** 跨頁表格的右半頁沒有列標籤：待審。 */
+    /** 跨頁對開表的右半頁（第 7 頁）：從第 6 頁補上年度列標籤，合併列也能拆開。 */
     @Test
-    void rightHalfWithoutRowLabelsNeedsReview() {
-        assertThat(tables).anySatisfy(t -> {
-            assertThat(t.table().labelCols()).isZero();
-            assertThat(t.needsReview()).isTrue();
+    void rightHalfInheritsRowLabelsFromLeftPage() {
+        TableExtractor.ExtractedTable right = tables.stream().filter(t -> t.pageNo() == 7).findFirst().orElseThrow();
+        assertThat(right.table().labelCols()).isEqualTo(2);
+        assertThat(right.title()).startsWith("表４").endsWith("（右半頁）");
+        assertThat(right.table().issues()).anySatisfy(i -> assertThat(i).contains("列標籤取自第 6 頁"));
+        // 右頁第一列 679（想換工作小計）是 1980 年，最後一列 239 是 2025 年（左頁合計 948 = 679 + 269 驗證對齊）
+        assertThat(right.table().facts()).anySatisfy(f -> {
+            assertThat(f.raw()).isEqualTo("679");
+            assertThat(f.period()).isEqualTo("1980");
         });
+        assertThat(right.table().facts()).anySatisfy(f -> {
+            assertThat(f.raw()).isEqualTo("239");
+            assertThat(f.period()).isEqualTo("2025");
+        });
+        assertThat(right.table().facts()).anySatisfy(f -> {
+            assertThat(f.period()).isEqualTo("2024");
+            assertThat(f.issue()).isEqualTo("由合併列拆出");
+        });
+    }
+
+    @Test
+    void distinctYearsHandlesMixedCalendars() {
+        assertThat(TableNumbers.yearCount("2023 １１３年")).isEqualTo(2);
+        assertThat(TableNumbers.yearCount("６９年 1980")).isEqualTo(1);
+        assertThat(TableNumbers.yearCount("８９年 ９０年 2000 2001")).isEqualTo(2);
     }
 
     /** 整體：每個表格都有事實；大多數格通過驗證。 */

@@ -65,8 +65,14 @@ public class TableExtractor {
         List<Pattern> titles = rules.titlePatterns().stream()
                 .map(p -> Pattern.compile(p, Pattern.CASE_INSENSITIVE)).toList();
         List<ExtractedTable> out = new ArrayList<>();
+        /** 前一頁最後一個表格（跨頁對開表的左半頁候選）。 */
+        TableBlock prevTable = null;
+        int prevPage = -1;
+        String prevTitle = null;
         for (Page page : doc.pages()) {
             List<Block> blocks = page.blocks();
+            TableBlock lastOnPage = null;
+            String lastTitle = null;
             for (int i = 0; i < blocks.size(); i++) {
                 if (!(blocks.get(i) instanceof TableBlock t) || t.furniture()) {
                     continue;
@@ -74,10 +80,36 @@ public class TableExtractor {
                 List<String> context = context(t, blocks, i);
                 String title = title(t, context, titles);
                 NormalizedTable normalized = normalizer.normalize(t, context);
+                if (normalized.labelCols() == 0 && prevTable != null && page.pageNo() == prevPage + 1) {
+                    // 跨頁對開表的右半頁：沒有列標籤，從前一頁的表格補上後重新正規化
+                    String[][] leftGrid = prevTable.grid();
+                    int leftHeader = TableNormalizer.headerRows(prevTable, leftGrid);
+                    int leftLabels = TableNormalizer.labelCols(leftGrid, leftHeader);
+                    CrossPageLabels.Repaired fixed = CrossPageLabels.repair(prevTable, leftHeader, leftLabels, t,
+                            normalized.headerRows());
+                    if (fixed != null) {
+                        NormalizedTable again = normalizer.normalize(fixed.table(), context);
+                        List<String> issues = new ArrayList<>(again.issues());
+                        issues.add("列標籤取自第 " + prevPage + " 頁（跨頁表格右半頁，補 " + fixed.mapped() + " 列"
+                                + (fixed.unresolved() == 0 ? "" : "，" + fixed.unresolved() + " 列對應不確定未補") + "）");
+                        normalized = new NormalizedTable(again.unit(), again.headerRows(), again.labelCols(),
+                                again.facts(), issues);
+                        if (prevTitle != null) {
+                            title = prevTitle + "（右半頁）";
+                        }
+                    }
+                }
+                lastOnPage = t;
+                lastTitle = title;
                 TableClassifier.Result result = classifier.classify(rules,
                         input(title, t, normalized), ruleMinRatio, reviewThreshold, correlationId);
                 boolean review = result.needsReview() || !normalized.issues().isEmpty();
                 out.add(new ExtractedTable(page.pageNo(), t.id(), t.bbox(), title, normalized, result, review));
+            }
+            if (lastOnPage != null) {
+                prevTable = lastOnPage;
+                prevPage = page.pageNo();
+                prevTitle = lastTitle;
             }
         }
         return out;

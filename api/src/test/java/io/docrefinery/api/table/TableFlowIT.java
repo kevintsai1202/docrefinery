@@ -190,6 +190,29 @@ class TableFlowIT {
         assertThat(exact.path("facts")).hasSize(2);
         assertThat(exact.path("facts").findValuesAsString("indicator")).containsOnly("年增率");
 
+        // 抽樣核對：抽 3 筆 → 核對一筆 OK、一筆 WRONG（填正確值）→ 依文件統計正確率；再抽不會重複
+        JsonNode sampled = json(mvc.perform(post("/api/v1/projects/{id}/checks/sample", projectId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"size\":3}")).andExpect(status().isOk()));
+        assertThat(sampled.path("created").asInt()).isEqualTo(3);
+        JsonNode pending = sampled.path("pending");
+        assertThat(pending.get(0).path("viewerUrl").asString()).contains(docId);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put("/api/v1/projects/{id}/checks/{c}", projectId, pending.get(0).path("id").asString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"OK\",\"checker\":\"王小明\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put("/api/v1/projects/{id}/checks/{c}", projectId, pending.get(1).path("id").asString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"WRONG\",\"corrected\":\"450\",\"checker\":\"王小明\"}"))
+                .andExpect(status().isOk());
+        JsonNode summary = json(mvc.perform(get("/api/v1/projects/{id}/checks/summary", projectId))
+                .andExpect(status().isOk()));
+        assertThat(summary.get(0).path("checked").asInt()).isEqualTo(2);
+        assertThat(summary.get(0).path("accuracy").decimalValue()).isEqualByComparingTo("50.0");
+        JsonNode again = json(mvc.perform(post("/api/v1/projects/{id}/checks/sample", projectId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"size\":100}")).andExpect(status().isOk()));
+        assertThat(again.path("pending").size() + 2).isEqualTo(3 + again.path("created").asInt());
+
         // 不合法的維度代碼：400（條件不會拼進 SQL）
         mvc.perform(post("/api/v1/projects/{id}/data/query", projectId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"dimensions\":{\"sex'; DROP TABLE x; --\":[\"男\"]}}"))

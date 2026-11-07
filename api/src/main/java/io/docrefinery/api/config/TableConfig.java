@@ -28,10 +28,11 @@ public class TableConfig {
 
     @Bean
     TableWorker tableWorker(TableFactStore store, ParsedDocumentRepository parsed,
+                            io.docrefinery.storage.schema.ProjectSchemaStore schema,
                             ObjectProvider<JevClient> jev, RuntimeSettings settings, DocrefineryProperties props,
                             Clock clock) {
         return new TableWorker(store, parsed, new TableExtractor(new TableClassifier(jev.getIfAvailable())),
-                settings, clock, props.worker().classifyLease());
+                settings, clock, props.worker().classifyLease(), schema);
     }
 
     @Bean

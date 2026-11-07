@@ -20,6 +20,6 @@ public record AlignResult(List<Table> tables, List<Fact> facts) {
 
     /** 事實的對齊。 */
     public record Fact(long id, Map<String, String> dimensions, boolean total, BigDecimal stdValue, String stdUnit,
-                       String indicator) {
+                       String indicator, String inheritedPeriod) {
     }
 }

@@ -151,20 +151,27 @@ public final class TableNumbers {
         return String.valueOf(year);
     }
 
-    /** 標籤中年份的個數，取民國年與西元年較多者（判斷併列：「113年 114年」「96年 2007 2008」皆為 2）。 */
+    /**
+     * 標籤中相異年份的個數（民國年換算成西元後去重），判斷引擎把多列併成一格：
+     * 「113年 114年」「96年 2007 2008」「2023 １１３年」（2023 與 2024）皆為 2；「６９年 1980」為 1。
+     */
     public static int yearCount(String label) {
+        return distinctYears(label).size();
+    }
+
+    /** 標籤中的相異年份（西元），由小到大。 */
+    public static java.util.List<Integer> distinctYears(String label) {
         String s = halfWidth(label);
-        int roc = 0;
+        java.util.TreeSet<Integer> years = new java.util.TreeSet<>();
         Matcher r = ROC_YEAR.matcher(s);
         while (r.find()) {
-            roc++;
+            years.add(Integer.parseInt(r.group(1)) + 1911);
         }
-        int western = 0;
         Matcher w = WESTERN_YEAR.matcher(s);
         while (w.find()) {
-            western++;
+            years.add(Integer.parseInt(w.group(1)));
         }
-        return Math.max(roc, western);
+        return java.util.List.copyOf(years);
     }
 
     /** 是否只是西元年份（年度標籤欄，例如時間序列表的「1980」）。 */

@@ -152,7 +152,7 @@ public final class TableNormalizer {
     }
 
     /** 標題列：引擎標記的表頭列（從第 0 列連續）；沒有標記時取開頭數值比例低的列。 */
-    private static int headerRows(TableBlock table, String[][] grid) {
+    static int headerRows(TableBlock table, String[][] grid) {
         Set<Integer> flagged = new HashSet<>();
         for (TableCell cell : table.cells()) {
             if (cell.columnHeader()) {
@@ -189,7 +189,7 @@ public final class TableNormalizer {
     }
 
     /** 標籤欄：開頭數值比例低、或全是年份的欄；至少留一欄給數值。 */
-    private static int labelCols(String[][] grid, int headerRows) {
+    static int labelCols(String[][] grid, int headerRows) {
         int cols = grid[0].length;
         int n = 0;
         while (n < Math.min(MAX_LABEL_COLS, cols - 1)) {
@@ -277,6 +277,11 @@ public final class TableNormalizer {
             if (out.size() == merged) {
                 return out;
             }
+        }
+        // 民國與西元混寫（「2023 １１３年」）：用相異年份（西元）
+        List<Integer> years = TableNumbers.distinctYears(label);
+        if (years.size() == merged) {
+            return years.stream().map(String::valueOf).toList();
         }
         List<String> out = new ArrayList<>();
         for (int i = 0; i < merged; i++) {

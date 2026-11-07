@@ -37,8 +37,18 @@ public class TableWorker {
     /** 單份文件入庫的租約。 */
     private final Duration lease;
 
+    /** 專案維度（縣市字典供文件地區比對）；null 時不比對地區。 */
+    private final io.docrefinery.storage.schema.ProjectSchemaStore schema;
+
     public TableWorker(TableFactStore store, ParsedDocumentRepository parsed,
                        TableExtractor extractor, RuntimeSettings settings, Clock clock, Duration lease) {
+        this(store, parsed, extractor, settings, clock, lease, null);
+    }
+
+    public TableWorker(TableFactStore store, ParsedDocumentRepository parsed, TableExtractor extractor,
+                       RuntimeSettings settings, Clock clock, Duration lease,
+                       io.docrefinery.storage.schema.ProjectSchemaStore schema) {
+        this.schema = schema;
         this.store = store;
         this.parsed = parsed;
         this.extractor = extractor;
@@ -71,6 +81,7 @@ public class TableWorker {
                     settings.getDouble("table.review-threshold", c.projectId()),
                     io.docrefinery.llm.audit.CorrelationIds.document(c.documentId()));
             List<TableRow> rows = tables.stream().map(TableWorker::row).toList();
+            saveMetadata(c, doc, rules);
             if (!store.replace(c.documentId(), c.parsedId(), rows, clock.instant())) {
                 log.info("表格入庫結果過期捨棄 document={}", c.documentId());
                 return true;
@@ -85,6 +96,28 @@ public class TableWorker {
                     error.length() <= MAX_ERROR_CHARS ? error : error.substring(0, MAX_ERROR_CHARS));
         }
         return true;
+    }
+
+    /** 文件層 metadata：依表格規則的樣式抽前幾頁，地區比對專案縣市字典（標準值與同義詞）。 */
+    private void saveMetadata(TableClaim c, UnifiedDoc doc, TableRules rules) {
+        if (rules.documentMetadata().isEmpty()) {
+            return;
+        }
+        java.util.Map<String, String> regions = new java.util.HashMap<>();
+        if (schema != null) {
+            schema.dimensions(c.projectId()).stream().filter(d -> d.code().equals("region")).findFirst()
+                    .ifPresent(d -> d.values().forEach(v -> {
+                        String current = v.replacedBy() == null ? v.value() : v.replacedBy();
+                        regions.put(v.value(), current);
+                        v.synonyms().forEach(s -> regions.put(s, current));
+                    }));
+        }
+        io.docrefinery.pipeline.table.meta.DocumentMetadataExtractor.Metadata m =
+                io.docrefinery.pipeline.table.meta.DocumentMetadataExtractor.extract(doc, rules.documentMetadata(), regions);
+        java.util.Map<String, Object> fields = new java.util.LinkedHashMap<>();
+        m.evidence().forEach((k, v) -> fields.put(k, java.util.Map.of("source", "RULE", "evidence", v)));
+        store.upsertMetadata(c.documentId(), m.title(), m.publisher(), m.publishDate(), m.period(), m.region(),
+                tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(fields), clock.instant());
     }
 
     /** 抽取結果 → 寫入列。 */

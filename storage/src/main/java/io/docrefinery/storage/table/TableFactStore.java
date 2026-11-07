@@ -89,10 +89,13 @@ public class TableFactStore {
             jdbc.sql("""
                     INSERT INTO doc_table (id, document_id, parsed_id, ordinal, page_no, block_id, bbox, title, unit,
                         table_type, type_source, type_confidence, header_rows, label_cols, fact_count, invalid_count,
-                        issues, needs_review, created_at)
+                        issues, needs_review, created_at, series_title)
                     VALUES (:id, :doc, :parsed, :ordinal, :page, :block, CAST(:bbox AS jsonb), :title, :unit, :type,
                         :source, :confidence, :headerRows, :labelCols, :facts, :invalid, CAST(:issues AS jsonb),
-                        :review, :now)
+                        :review, :now,
+                        -- 續表系列：去掉「（續）」「(續2)」「(續完)」「continued」
+                        nullif(btrim(regexp_replace(coalesce(:title, ''),
+                            '[(（]\\s*續[^)）]*[)）]|[(（]?\\s*continued\\s*[)）]?', '', 'gi')), ''))
                     """)
                     .param("id", tableId).param("doc", documentId).param("parsed", parsedId)
                     .param("ordinal", ordinal++).param("page", t.pageNo()).param("block", t.blockId())
@@ -167,13 +170,13 @@ public class TableFactStore {
                 .query((rs, n) -> titles.put(rs.getObject("id", UUID.class), rs.getString("title"))).list();
         Map<UUID, List<AlignTable.Fact>> facts = new java.util.HashMap<>();
         jdbc.sql("""
-                SELECT id, table_id, row_labels, col_labels, unit, value FROM table_fact
+                SELECT id, table_id, row_no, row_labels, col_labels, unit, value, period FROM table_fact
                 WHERE document_id = ? ORDER BY table_id, row_no, col_no
                 """).param(documentId).query((rs, n) -> facts.computeIfAbsent(rs.getObject("table_id", UUID.class),
-                        k -> new java.util.ArrayList<>()).add(new AlignTable.Fact(rs.getLong("id"),
+                        k -> new java.util.ArrayList<>()).add(new AlignTable.Fact(rs.getLong("id"), rs.getInt("row_no"),
                         json.readValue(rs.getString("row_labels"), STRING_LIST),
                         json.readValue(rs.getString("col_labels"), STRING_LIST), rs.getString("unit"),
-                        rs.getBigDecimal("value")))).list();
+                        rs.getBigDecimal("value"), rs.getString("period")))).list();
         List<AlignTable> out = new java.util.ArrayList<>();
         titles.forEach((id, title) -> out.add(new AlignTable(id, title, facts.getOrDefault(id, List.of()))));
         return out;
@@ -203,17 +206,55 @@ public class TableFactStore {
         MapSqlParameterSource[] batch = result.facts().stream().map(f -> new MapSqlParameterSource()
                 .addValue("id", f.id()).addValue("dims", json.writeValueAsString(f.dimensions()))
                 .addValue("total", f.total()).addValue("std", f.stdValue()).addValue("unit", truncate(f.stdUnit(), 64))
-                .addValue("indicator", f.indicator()))
+                .addValue("indicator", f.indicator()).addValue("period", f.inheritedPeriod()))
                 .toArray(MapSqlParameterSource[]::new);
         if (batch.length > 0) {
             named.batchUpdate("""
                     UPDATE table_fact SET dimensions = CAST(:dims AS jsonb), is_total = :total, std_value = :std,
-                        std_unit = :unit, indicator = :indicator WHERE id = :id
+                        std_unit = :unit, indicator = :indicator,
+                        -- 表格本身沒有期間時，繼承文件層期間（只補空值）
+                        period = coalesce(period, CAST(:period AS varchar)) WHERE id = :id
                     """, batch);
         }
         jdbc.sql("UPDATE document SET align_status = 'ALIGNED', align_error = NULL WHERE id = ?")
                 .param(documentId).update();
         return true;
+    }
+
+    /**
+     * 寫入（取代）文件層 metadata。
+     *
+     * @param fieldsJson {欄位: {"source": "RULE", "evidence": "原文"}}
+     */
+    public void upsertMetadata(UUID documentId, String title, String publisher, String publishDate, String period,
+                               String region, String fieldsJson, Instant now) {
+        jdbc.sql("""
+                INSERT INTO document_metadata (document_id, title, publisher, publish_date, period, region, fields,
+                    updated_at)
+                VALUES (:doc, :title, :publisher, :publishDate, :period, :region, CAST(:fields AS jsonb), :now)
+                ON CONFLICT (document_id) DO UPDATE SET title = EXCLUDED.title, publisher = EXCLUDED.publisher,
+                    publish_date = EXCLUDED.publish_date, period = EXCLUDED.period, region = EXCLUDED.region,
+                    fields = EXCLUDED.fields, updated_at = EXCLUDED.updated_at
+                """).param("doc", documentId).param("title", title).param("publisher", truncate(publisher, 200))
+                .param("publishDate", publishDate).param("period", period).param("region", region)
+                .param("fields", fieldsJson).param("now", Timestamp.from(now)).update();
+    }
+
+    /** 文件層 metadata（沒有為空）：title、publisher、publishDate、period、region、fields。 */
+    public Optional<Map<String, Object>> metadata(UUID documentId) {
+        return jdbc.sql("""
+                SELECT title, publisher, publish_date, period, region, fields FROM document_metadata
+                WHERE document_id = ?
+                """).param(documentId).query((rs, n) -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("title", rs.getString("title"));
+            m.put("publisher", rs.getString("publisher"));
+            m.put("publishDate", rs.getString("publish_date"));
+            m.put("period", rs.getString("period"));
+            m.put("region", rs.getString("region"));
+            m.put("fields", json.readTree(rs.getString("fields")));
+            return m;
+        }).optional();
     }
 
     /** 標記對齊失敗。 */

@@ -70,6 +70,27 @@ class TableAlignerTest {
         assertThat(r.indicator()).isEqualTo("勞動力");
     }
 
+    /** 「男性(千人)」下的「年增率」「占比」沿用性別＝男；換到「女性」改為女；換分組就停止。 */
+    @Test
+    void rowsCarryDimensionWithinGroup() {
+        TableAligner a = new TableAligner(DIMS, RULES);
+        RowDimensionCarry carry = new RowDimensionCarry();
+        List<List<String>> rows = List.of(
+                List.of("總就業人數(千人)"),
+                List.of("性別", "男性 (千人)"), List.of("性別", "年增率(%)"), List.of("性別", "占其就業人數比率(%)"),
+                List.of("性別", "女性 (千人)"), List.of("性別", "年增率(%)"),
+                List.of("年齡別", "年增率(%)"));
+        List<Map<String, String>> out = new java.util.ArrayList<>();
+        for (List<String> r : rows) {
+            out.add(carry.next(r, a.rowDimensions(r), false));
+        }
+        assertThat(out.get(0)).isEmpty();
+        assertThat(out.get(2)).containsEntry("sex", "男");
+        assertThat(out.get(3)).containsEntry("sex", "男");
+        assertThat(out.get(5)).containsEntry("sex", "女");
+        assertThat(out.get(6)).isEmpty();
+    }
+
     @Test
     void unmatchedLabelsAreCollected() {
         TableAligner a = new TableAligner(DIMS, RULES);

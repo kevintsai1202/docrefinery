@@ -64,8 +64,12 @@ public final class TableRulesJson {
             }
             conversions.put(e.getKey(), new TableRules.UnitConversion(v.get(0).asString(), v.get(1).decimalValue()));
         }
+        java.util.Map<String, List<String>> metadata = new java.util.LinkedHashMap<>();
+        for (var e : root.path("documentMetadata").properties()) {
+            metadata.put(e.getKey(), regexList(root.path("documentMetadata"), e.getKey()));
+        }
         return new TableRules(units, labelUnits, titles, types, strings(root.path("missingMarkers")),
-                strings(root.path("totalMarkers")), conversions);
+                strings(root.path("totalMarkers")), conversions, metadata);
     }
 
     /** 驗證後以縮排格式輸出（設定頁顯示用）。 */

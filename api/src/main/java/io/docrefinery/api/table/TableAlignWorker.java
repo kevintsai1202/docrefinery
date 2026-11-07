@@ -71,6 +71,10 @@ public class TableAlignWorker {
             List<DimensionRow> dimensions = schema.dimensions(c.projectId());
             TableRules rules = settings.tableRules(c.domain(), c.projectId());
             TableAligner aligner = new TableAligner(dimensions, rules);
+            // 文件層 metadata：表格沒有期間或地區時繼承（表格層級判斷，不逐格補，避免把文件日期蓋到缺年份的列）
+            java.util.Map<String, Object> meta = store.metadata(c.documentId()).orElse(java.util.Map.of());
+            String docPeriod = (String) meta.get("period");
+            String docRegion = (String) meta.get("region");
 
             List<TableCategorizer.Result> cats = categorizer.categorize(
                     tables.stream().map(TableAlignWorker::input).toList(), categories,
@@ -83,12 +87,56 @@ public class TableAlignWorker {
                 AlignTable t = tables.get(i);
                 TableCategorizer.Result cat = cats.get(i);
                 Set<String> found = new HashSet<>();
+                List<TableAligner.FactResult> results = new ArrayList<>();
+                // 合併維度的列：同一分組內沒有維度值的列沿用上一個有維度值的列（依列順序）
+                io.docrefinery.pipeline.table.align.RowDimensionCarry carry =
+                        new io.docrefinery.pipeline.table.align.RowDimensionCarry();
+                int currentRow = Integer.MIN_VALUE;
+                java.util.Map<String, String> carried = java.util.Map.of();
                 for (AlignTable.Fact f : t.facts()) {
                     TableAligner.FactResult r = aligner.align(new TableAligner.FactInput(f.id(), f.rowLabels(),
                             f.colLabels(), f.unit(), f.value()));
+                    if (f.rowNo() != currentRow) {
+                        currentRow = f.rowNo();
+                        carried = carry.next(f.rowLabels(), aligner.rowDimensions(f.rowLabels()), r.total());
+                    }
+                    if (!carried.isEmpty()) {
+                        java.util.Map<String, String> dims = new java.util.LinkedHashMap<>(r.dimensions());
+                        List<String> codes = new ArrayList<>();
+                        carried.forEach((k, v) -> {
+                            if (dims.putIfAbsent(k, v) == null) {
+                                codes.add(k);
+                            }
+                        });
+                        if (!codes.isEmpty()) {
+                            dims.put("carried", String.join(",", codes));
+                        }
+                        r = new TableAligner.FactResult(r.id(), dims, r.total(), r.stdValue(), r.stdUnit(),
+                                r.indicator());
+                    }
                     found.addAll(r.dimensions().keySet());
-                    factResults.add(new AlignResult.Fact(r.id(), r.dimensions(), r.total(), r.stdValue(),
-                            r.stdUnit(), r.indicator()));
+                    results.add(r);
+                }
+                boolean inheritRegion = docRegion != null && !found.contains("region");
+                boolean inheritPeriod = docPeriod != null && t.facts().stream().allMatch(f -> f.period() == null);
+                for (TableAligner.FactResult r : results) {
+                    java.util.Map<String, String> dims = new java.util.LinkedHashMap<>(r.dimensions());
+                    List<String> inherited = new ArrayList<>();
+                    if (inheritRegion) {
+                        dims.put("region", docRegion);
+                        inherited.add("region");
+                    }
+                    if (inheritPeriod) {
+                        inherited.add("period");
+                    }
+                    if (!inherited.isEmpty()) {
+                        dims.put("inherited", String.join(",", inherited));
+                    }
+                    factResults.add(new AlignResult.Fact(r.id(), dims, r.total(), r.stdValue(), r.stdUnit(),
+                            r.indicator(), inheritPeriod ? docPeriod : null));
+                }
+                if (inheritRegion) {
+                    found.add("region");
                 }
                 tableResults.add(new AlignResult.Table(t.tableId(), cat.code(), cat.source(), cat.confidence(),
                         issues(cat, categories, dimensions, found)));

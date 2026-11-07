@@ -116,6 +116,17 @@ public final class TableAligner {
 
     /** 對齊一格。 */
     public FactResult align(FactInput f) {
+        return align(f, true);
+    }
+
+    /**
+     * 只看列標籤的維度（不記錄對不到的標籤），供「沿用上一列維度」判斷這一列本身有沒有維度值。
+     */
+    public Map<String, String> rowDimensions(List<String> rowLabels) {
+        return align(new FactInput(0, rowLabels, List.of(), null, null), false).dimensions();
+    }
+
+    private FactResult align(FactInput f, boolean record) {
         Map<String, String> dims = new LinkedHashMap<>();
         /** 指標的組成標籤（原文去頭尾空白）。 */
         List<String> indicator = new ArrayList<>();
@@ -139,7 +150,9 @@ public final class TableAligner {
                 }
                 Entry e = pick(key, hint);
                 if (e == null) {
-                    unmatched(key, label, group);
+                    if (record) {
+                        unmatched(key, label, group);
+                    }
                     // 指標名稱清掉英文對照、單位說明、期間、彙總字樣與拆字空白
                     String name = IndicatorName.clean(label, totals, units);
                     if (!name.isEmpty() && !indicator.contains(name)) {
