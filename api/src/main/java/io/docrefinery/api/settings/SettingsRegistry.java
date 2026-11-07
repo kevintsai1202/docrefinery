@@ -48,6 +48,13 @@ public class SettingsRegistry {
                 + "未達的交給 Jev", "下次入庫生效", SettingType.DOUBLE, true, 0.1, 1.0, 0.5);
         add("table.review-threshold", "表格入庫", "Jev 分類待審門檻", "Jev 判定表格類型的信心低於此值列入待審", "下次入庫生效",
                 SettingType.DOUBLE, true, 0.0, 1.0, 0.6);
+        // 表格資料查詢：指標選擇
+        add("query.indicator-candidates", "表格資料查詢", "指標候選數", "依字面相近度先撈幾個候選指標交給 Jev 評分",
+                now, SettingType.INT, true, 1.0, 100.0, 20);
+        add("query.indicator-auto-threshold", "表格資料查詢", "指標自動採用門檻", "Jev 分數達此值且明顯領先才自動採用，否則列出候選讓使用者選",
+                now, SettingType.DOUBLE, true, 0.0, 1.0, 0.8);
+        add("query.indicator-margin", "表格資料查詢", "指標領先差距", "自動採用時最高分須領先第二名的差距", now, SettingType.DOUBLE, true,
+                0.0, 1.0, 0.2);
         // 檢索
         add("search.candidates", "檢索", "每層候選數", "每層向量與關鍵字各撈幾筆候選", now, SettingType.INT, false, 5.0, 500.0,
                 p.search().candidates());

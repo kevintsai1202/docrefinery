@@ -138,3 +138,4 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - 彙總一律依「指標＋標準單位」分組（`table_fact.indicator` 由對齊產生），不會把不同指標或單位加在一起。
 - 不要用 jsonb 的 `?` 運算子：會被 JDBC 當參數佔位，改用 `dimensions -> :k IS NOT NULL`。
 - 煙霧測試：`python scripts/data-query-smoke.py <專案 id>`，摘要輸出 `logs/data-query-smoke.txt`。
+- 指標選擇：`POST .../data/indicators/resolve {question, category}` → 字面相近度撈候選（`query.indicator-candidates`）→ Jev 是非題打分 → 最高分達 `query.indicator-auto-threshold` 且領先 `query.indicator-margin` 才自動採用，否則回傳候選讓使用者／AI 選；之後以 `indicators` 精確值查詢。煙霧測試 `scripts/indicator-resolve-smoke.py`。

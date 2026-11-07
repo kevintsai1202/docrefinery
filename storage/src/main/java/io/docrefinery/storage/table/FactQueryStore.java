@@ -46,15 +46,47 @@ public class FactQueryStore {
      * @param includeTotals 是否包含彙總格（總計、平均）
      * @param includeReview 是否包含待審表格的資料
      * @param documentIds   限定文件（可為空）
+     * @param indicators    指標精確值（先用指標解析選定；可為空）
      */
     public record Criteria(UUID projectId, String category, Map<String, List<String>> dimensions, String periodFrom,
                            String periodTo, String labelContains, boolean includeTotals, boolean includeReview,
-                           List<UUID> documentIds) {
+                           List<UUID> documentIds, List<String> indicators) {
 
         public Criteria {
             dimensions = dimensions == null ? Map.of() : Map.copyOf(dimensions);
             documentIds = documentIds == null ? List.of() : List.copyOf(documentIds);
+            indicators = indicators == null ? List.of() : List.copyOf(indicators);
         }
+    }
+
+    /**
+     * 一個指標（指標清單與指標解析的候選）。
+     *
+     * @param indicator 指標名稱
+     * @param category  表格種類代碼（可為 null）
+     * @param title     代表性表名
+     * @param facts     事實數
+     */
+    public record IndicatorRow(String indicator, String category, String title, long facts) {
+    }
+
+    /** 專案的指標清單（可限定種類），依事實數多到少。 */
+    public List<IndicatorRow> indicators(UUID projectId, String category, int limit) {
+        MapSqlParameterSource p = new MapSqlParameterSource("p", projectId).addValue("limit", limit);
+        String filter = "";
+        if (category != null && !category.isBlank()) {
+            filter = " AND category_code = :category";
+            p.addValue("category", category);
+        }
+        return named.query("""
+                SELECT indicator, category_code, min(title) AS title, count(*) AS n
+                FROM v_table_fact
+                WHERE project_id = :p AND valid AND NOT is_total AND indicator IS NOT NULL%s
+                GROUP BY indicator, category_code
+                ORDER BY n DESC, indicator
+                LIMIT :limit
+                """.formatted(filter), p, (rs, n) -> new IndicatorRow(rs.getString("indicator"),
+                rs.getString("category_code"), rs.getString("title"), rs.getLong("n")));
     }
 
     /** 一格事實與其來源。 */
@@ -225,6 +257,10 @@ public class FactQueryStore {
             w.add("(replace(coalesce(indicator, ''), ' ', '') LIKE :label OR replace(row_label, ' ', '') LIKE :label"
                     + " OR replace(col_label, ' ', '') LIKE :label OR replace(coalesce(title, ''), ' ', '') LIKE :label)");
             p.addValue("label", "%" + c.labelContains().replace(" ", "").replace("%", "\\%") + "%");
+        }
+        if (!c.indicators().isEmpty()) {
+            w.add("indicator IN (:indicators)");
+            p.addValue("indicators", c.indicators());
         }
         if (!c.documentIds().isEmpty()) {
             w.add("document_id IN (:docs)");

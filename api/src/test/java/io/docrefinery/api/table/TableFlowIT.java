@@ -177,6 +177,19 @@ class TableFlowIT {
                 male.path("factId").asLong())).andExpect(status().isOk()));
         assertThat(source.path("raw").asString()).isEqualTo("443");
         assertThat(source.path("viewerUrl").asString()).contains(docId);
+        // 指標解析（IT 沒有 Jev：依字面相近度排序；只有一個候選才自動採用）→ 用指標精確值查詢
+        JsonNode resolved = json(mvc.perform(post("/api/v1/projects/{id}/data/indicators/resolve", projectId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"question\":\"年增率是多少\"}"))
+                .andExpect(status().isOk()));
+        assertThat(resolved.path("ranked").get(0).path("candidate").path("indicator").asString()).isEqualTo("年增率(%)");
+        // 「總就業人數」已改為維度值，只剩一個指標 → 自動採用
+        assertThat(resolved.path("autoSelected").asBoolean()).isTrue();
+        JsonNode exact = json(mvc.perform(post("/api/v1/projects/{id}/data/query", projectId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"indicators\":[\"年增率(%)\"]}"))
+                .andExpect(status().isOk()));
+        assertThat(exact.path("facts")).hasSize(2);
+        assertThat(exact.path("facts").findValuesAsString("indicator")).containsOnly("年增率(%)");
+
         // 不合法的維度代碼：400（條件不會拼進 SQL）
         mvc.perform(post("/api/v1/projects/{id}/data/query", projectId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"dimensions\":{\"sex'; DROP TABLE x; --\":[\"男\"]}}"))
