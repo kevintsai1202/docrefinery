@@ -200,12 +200,13 @@ public class TableFactStore {
         }
         MapSqlParameterSource[] batch = result.facts().stream().map(f -> new MapSqlParameterSource()
                 .addValue("id", f.id()).addValue("dims", json.writeValueAsString(f.dimensions()))
-                .addValue("total", f.total()).addValue("std", f.stdValue()).addValue("unit", truncate(f.stdUnit(), 64)))
+                .addValue("total", f.total()).addValue("std", f.stdValue()).addValue("unit", truncate(f.stdUnit(), 64))
+                .addValue("indicator", f.indicator()))
                 .toArray(MapSqlParameterSource[]::new);
         if (batch.length > 0) {
             named.batchUpdate("""
                     UPDATE table_fact SET dimensions = CAST(:dims AS jsonb), is_total = :total, std_value = :std,
-                        std_unit = :unit WHERE id = :id
+                        std_unit = :unit, indicator = :indicator WHERE id = :id
                     """, batch);
         }
         jdbc.sql("UPDATE document SET align_status = 'ALIGNED', align_error = NULL WHERE id = ?")

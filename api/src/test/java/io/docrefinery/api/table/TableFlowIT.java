@@ -155,6 +155,33 @@ class TableFlowIT {
                   AND dimensions ->> 'sex' = '不分性別'
                 """).param(docId).query(Long.class).single()).isEqualTo(2L);
 
+        // 查詢 API：能查什麼 → 依維度查事實（附來源與指標）→ 彙總（依指標分開）→ 取來源
+        JsonNode catalog = json(mvc.perform(get("/api/v1/projects/{id}/data/catalog", projectId))
+                .andExpect(status().isOk()));
+        assertThat(catalog.path("categories").findValuesAsString("category")).contains("manpower");
+        assertThat(catalog.path("dimensions").findValues("values").toString()).contains("不分性別");
+        JsonNode queried = json(mvc.perform(post("/api/v1/projects/{id}/data/query", projectId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"dimensions\":{\"sex\":[\"男\"]},\"periodFrom\":\"2025\"}"))
+                .andExpect(status().isOk()));
+        assertThat(queried.path("facts")).hasSize(1);
+        JsonNode male = queried.path("facts").get(0);
+        assertThat(male.path("value").decimalValue()).isEqualByComparingTo("443");
+        assertThat(male.path("sourceName").asString()).isEqualTo("r.pdf");
+        assertThat(male.path("pageNo").asInt()).isEqualTo(1);
+        JsonNode groups = json(mvc.perform(post("/api/v1/projects/{id}/data/query", projectId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"groupBy\":[\"period\"],\"labelContains\":\"年增率\"}")).andExpect(status().isOk()));
+        assertThat(groups.path("groups").findValuesAsString("indicator")).containsOnly("年增率(%)");
+        JsonNode source = json(mvc.perform(get("/api/v1/projects/{id}/data/facts/{f}/source", projectId,
+                male.path("factId").asLong())).andExpect(status().isOk()));
+        assertThat(source.path("raw").asString()).isEqualTo("443");
+        assertThat(source.path("viewerUrl").asString()).contains(docId);
+        // 不合法的維度代碼：400（條件不會拼進 SQL）
+        mvc.perform(post("/api/v1/projects/{id}/data/query", projectId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"dimensions\":{\"sex'; DROP TABLE x; --\":[\"男\"]}}"))
+                .andExpect(status().isBadRequest());
+
         // 表格規則在設定頁調整：正規表示式有誤會被拒絕（400），不會存進資料庫
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                 .put("/api/v1/settings/{key}", "table.rules.gov-statistics").contentType(MediaType.APPLICATION_JSON)

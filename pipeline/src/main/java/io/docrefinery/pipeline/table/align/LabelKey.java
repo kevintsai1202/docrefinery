@@ -31,6 +31,8 @@ public final class LabelKey {
         s = RANGE.matcher(s).replaceAll("$1~$2");
         s = s.replace("歲及以上", "歲以上").replace("歲及以下", "歲以下");
         s = NOISE.matcher(s).replaceAll("");
+        // 「Unit：％」去掉英文後只剩全形冒號與單位
+        s = s.replace("：", "");
         return s.replaceAll("\\s+", "");
     }
 }

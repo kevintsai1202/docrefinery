@@ -47,9 +47,10 @@ public final class TableAligner {
      * @param total      是否為彙總格
      * @param stdValue   標準值（單位換算後）
      * @param stdUnit    標準單位
+     * @param indicator  指標名稱：不是維度值、彙總、期間或單位的標籤，依路徑順序以「 / 」串接；沒有為 null
      */
     public record FactResult(long id, Map<String, String> dimensions, boolean total, BigDecimal stdValue,
-                             String stdUnit) {
+                             String stdUnit, String indicator) {
     }
 
     /**
@@ -116,6 +117,8 @@ public final class TableAligner {
     /** 對齊一格。 */
     public FactResult align(FactInput f) {
         Map<String, String> dims = new LinkedHashMap<>();
+        /** 指標的組成標籤（原文去頭尾空白）。 */
+        List<String> indicator = new ArrayList<>();
         boolean total = false;
         String group = f.rowLabels().isEmpty() ? null : f.rowLabels().getFirst();
         for (List<String> path : List.of(f.rowLabels(), f.colLabels())) {
@@ -137,6 +140,7 @@ public final class TableAligner {
                 Entry e = pick(key, hint);
                 if (e == null) {
                     unmatched(key, label, group);
+                    indicator.add(label.strip().replaceAll("\\s+", " "));
                     continue;
                 }
                 if (!dims.containsKey(e.code())) {
@@ -156,7 +160,8 @@ public final class TableAligner {
             stdUnit = c.unit();
             std = f.value() == null ? null : f.value().multiply(c.factor());
         }
-        return new FactResult(f.id(), dims, total, std, stdUnit);
+        return new FactResult(f.id(), dims, total, std, stdUnit,
+                indicator.isEmpty() ? null : String.join(" / ", indicator));
     }
 
     /** 鍵可能屬於多個維度：有提示用提示，否則取第一個。 */
@@ -184,7 +189,7 @@ public final class TableAligner {
      * 期間已另外正規化，單位已另外記錄。
      */
     private boolean isIgnorable(String label, String key) {
-        String k = key.replaceAll("單位[:：].*", "");
+        String k = key.replaceAll("單位[:：].*", "").replaceAll("^[:：]", "");
         if (k.isEmpty() || units.contains(k) || k.matches("[\\d.%~$]+")) {
             return true;
         }

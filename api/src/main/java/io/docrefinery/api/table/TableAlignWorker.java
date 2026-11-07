@@ -88,7 +88,7 @@ public class TableAlignWorker {
                             f.colLabels(), f.unit(), f.value()));
                     found.addAll(r.dimensions().keySet());
                     factResults.add(new AlignResult.Fact(r.id(), r.dimensions(), r.total(), r.stdValue(),
-                            r.stdUnit()));
+                            r.stdUnit(), r.indicator()));
                 }
                 tableResults.add(new AlignResult.Table(t.tableId(), cat.code(), cat.source(), cat.confidence(),
                         issues(cat, categories, dimensions, found)));

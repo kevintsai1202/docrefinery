@@ -130,3 +130,11 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - 建專案時 `ProjectController.create` 呼叫 `ProjectSchemaService.initialize` 複製範本（`src/main/resources/domain-templates/<領域>.json`）；既有專案用 `POST /api/v1/projects/{id}/schema/apply-template` 補上（不覆蓋已修改項目）。
 - API：`GET /schema`、`PUT /schema/categories`、`PUT /schema/dimensions`、`GET /schema/history`；畫面 `/projects/schema.html?project=<id>`（截圖腳本 `e2e/scripts/schema-page.mjs`）。
 - 範本的縣市不放有歧義的簡稱（新竹、嘉義）；改制前縣市以 `validTo`＋`replacedBy` 表示。
+
+## 表格資料查詢 API（給 AI 與程式，之後包成 MCP）
+
+- `DataQueryController`：`GET /api/v1/projects/{id}/data/catalog`（種類、維度與實際出現的值、期間範圍、單位）、`POST .../data/query`（種類、維度值、期間、`labelContains`；有 `groupBy` 回傳彙總，否則回傳事實與來源）、`GET .../data/facts/{factId}/source`（報告、頁碼、表名、原始儲存格、bbox、檢視網址）。
+- SQL 在 `storage/table/FactQueryStore` 組成且全部參數化；維度代碼以樣式白名單檢查，不合法回 400。筆數上限 1,000。
+- 彙總一律依「指標＋標準單位」分組（`table_fact.indicator` 由對齊產生），不會把不同指標或單位加在一起。
+- 不要用 jsonb 的 `?` 運算子：會被 JDBC 當參數佔位，改用 `dimensions -> :k IS NOT NULL`。
+- 煙霧測試：`python scripts/data-query-smoke.py <專案 id>`，摘要輸出 `logs/data-query-smoke.txt`。
