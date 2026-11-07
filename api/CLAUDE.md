@@ -123,3 +123,10 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - 已知：所有 `@Scheduled` 共用一條排程執行緒，解析大檔時表格入庫會等解析完才跑。
 - API：`GET /api/v1/documents/{id}/tables`、`GET /api/v1/tables/{id}/facts`；跨檔彙總直接 SQL 查 `v_fact_gov_statistics`。
 - 整合測試 `TableFlowIT`。
+
+## 專案的表格種類與維度（M3 階段 A）
+
+- 規格：`docs/plans/2026-11-07-M3-表格種類與維度.md`。資料表 V12（`project_table_category`、`project_dimension`、`project_dimension_value`、`project_schema_audit`），存取 `storage/schema/ProjectSchemaStore`（依代碼 upsert 保留 id，刪除明確處理，每項變動留紀錄）。
+- 建專案時 `ProjectController.create` 呼叫 `ProjectSchemaService.initialize` 複製範本（`src/main/resources/domain-templates/<領域>.json`）；既有專案用 `POST /api/v1/projects/{id}/schema/apply-template` 補上（不覆蓋已修改項目）。
+- API：`GET /schema`、`PUT /schema/categories`、`PUT /schema/dimensions`、`GET /schema/history`；畫面 `/projects/schema.html?project=<id>`（截圖腳本 `e2e/scripts/schema-page.mjs`）。
+- 範本的縣市不放有歧義的簡稱（新竹、嘉義）；改制前縣市以 `validTo`＋`replacedBy` 表示。

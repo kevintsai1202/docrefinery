@@ -1,0 +1,19 @@
+/* 表格種類與維度編輯頁（沿用 projects.css 的配色與元件） */
+.schema-page { display: grid; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.row h3 { margin: 0 8px 0 0; }
+.actor { display: flex; gap: 6px; align-items: center; margin: 0; }
+.actor input { width: 160px; }
+table.grid { width: 100%; border-collapse: collapse; margin-top: 8px; }
+table.grid th, table.grid td { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: left; vertical-align: top; }
+table.grid th { font-size: 12px; color: var(--muted); font-weight: 600; }
+table.grid input[type=text], table.grid input[type=date] { width: 100%; padding: 4px 6px; }
+table.grid td.narrow { width: 120px; }
+table.grid td.date { width: 140px; }
+.dimension { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+.dimension summary { cursor: pointer; font-weight: 600; }
+.dimension .head { display: grid; grid-template-columns: 1fr 160px 2fr auto auto; gap: 8px; align-items: center; margin: 8px 0; }
+.history { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+.history li { border-bottom: 1px solid var(--border); padding: 6px 0; }
+.history code { font-size: 12px; }
+.btn.danger { color: #b91c1c; }

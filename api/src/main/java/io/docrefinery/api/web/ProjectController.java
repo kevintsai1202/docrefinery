@@ -55,6 +55,14 @@ public class ProjectController {
         this.suggester = suggester;
     }
 
+    /** 專案的表格種類與維度；單元測試未注入時為 null（不套用範本）。 */
+    private io.docrefinery.api.project.ProjectSchemaService schema;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSchema(io.docrefinery.api.project.ProjectSchemaService schema) {
+        this.schema = schema;
+    }
+
     /** 建立專案的輸入。 */
     public record CreateProject(String name, String domain) {
     }
@@ -76,7 +84,12 @@ public class ProjectController {
 
     @PostMapping("/projects")
     public ResponseEntity<ProjectView> create(@RequestBody CreateProject body) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(projects.create(body.name(), body.domain()));
+        ProjectView created = projects.create(body.name(), body.domain());
+        // 新專案：複製領域範本的表格種類與維度，之後在專案頁調整
+        if (schema != null) {
+            schema.initialize(created.id(), created.domain());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @GetMapping("/projects/{id}")

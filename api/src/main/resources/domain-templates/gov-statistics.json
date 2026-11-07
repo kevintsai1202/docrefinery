@@ -1,0 +1,584 @@
+{
+  "categories": [
+    {
+      "code": "manpower",
+      "name": "人力運用",
+      "description": "就業、失業、非典型工作、工時、勞動力參與等人力運用統計",
+      "keywords": [
+        "人力運用",
+        "非典型",
+        "勞動力",
+        "就業者",
+        "失業",
+        "工時"
+      ],
+      "expectedDimensions": [
+        "sex",
+        "age_group",
+        "education"
+      ]
+    },
+    {
+      "code": "wage",
+      "name": "薪資與職類",
+      "description": "各職類、行業的受僱員工人數與薪資分布",
+      "keywords": [
+        "薪資",
+        "職類",
+        "經常性",
+        "受僱員工"
+      ],
+      "expectedDimensions": [
+        "sex",
+        "industry"
+      ]
+    },
+    {
+      "code": "family-income",
+      "name": "家庭收支",
+      "description": "家庭所得、消費支出、可支配所得與所得分配",
+      "keywords": [
+        "家庭收支",
+        "所得",
+        "消費支出",
+        "可支配",
+        "吉尼"
+      ],
+      "expectedDimensions": [
+        "region"
+      ]
+    },
+    {
+      "code": "worker-life",
+      "name": "勞工生活及就業",
+      "description": "勞工對工作的滿意度、加班、休假、工作與生活平衡",
+      "keywords": [
+        "滿意",
+        "加班",
+        "延長工時",
+        "休假",
+        "工作與生活"
+      ],
+      "expectedDimensions": [
+        "sex",
+        "age_group"
+      ]
+    },
+    {
+      "code": "youth",
+      "name": "青年就業",
+      "description": "15-29 歲青年的就業、求職與職涯",
+      "keywords": [
+        "青年",
+        "15-29",
+        "15～29",
+        "初次"
+      ],
+      "expectedDimensions": [
+        "sex",
+        "education"
+      ]
+    },
+    {
+      "code": "gender-labor",
+      "name": "性別勞動",
+      "description": "依性別比較的勞動參與、薪資、職業與工時",
+      "keywords": [
+        "性別",
+        "女性",
+        "男性"
+      ],
+      "expectedDimensions": [
+        "sex"
+      ]
+    },
+    {
+      "code": "disabled-labor",
+      "name": "身心障礙者勞動",
+      "description": "身心障礙者的就業、失業與職業重建",
+      "keywords": [
+        "身心障礙"
+      ],
+      "expectedDimensions": [
+        "sex",
+        "age_group"
+      ]
+    },
+    {
+      "code": "migrant-worker",
+      "name": "移工",
+      "description": "移工（外籍勞工）的管理、運用、薪資與工時",
+      "keywords": [
+        "移工",
+        "外籍",
+        "看護工"
+      ],
+      "expectedDimensions": [
+        "region"
+      ]
+    },
+    {
+      "code": "elderly",
+      "name": "老人生活與長照",
+      "description": "老人生活狀況、福利需求、長期照顧服務",
+      "keywords": [
+        "老人",
+        "長照",
+        "失能",
+        "照顧"
+      ],
+      "expectedDimensions": [
+        "region",
+        "age_group"
+      ]
+    }
+  ],
+  "dimensions": [
+    {
+      "code": "region",
+      "name": "縣市",
+      "description": "直轄市與縣市；改制前的縣市依資料期間對到改制後的縣市",
+      "required": false,
+      "values": [
+        {
+          "value": "臺北市",
+          "synonyms": [
+            "台北市",
+            "北市"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "新北市",
+          "synonyms": [
+            "新北"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "桃園市",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "臺中市",
+          "synonyms": [
+            "台中市",
+            "中市"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "臺南市",
+          "synonyms": [
+            "台南市",
+            "南市"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "高雄市",
+          "synonyms": [
+            "高市"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "基隆市",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "新竹市",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "嘉義市",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "新竹縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "苗栗縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "彰化縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "南投縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "雲林縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "嘉義縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "屏東縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "宜蘭縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "花蓮縣",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "臺東縣",
+          "synonyms": [
+            "台東縣"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "澎湖縣",
+          "synonyms": [
+            "澎湖"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "金門縣",
+          "synonyms": [
+            "金門"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "連江縣",
+          "synonyms": [
+            "馬祖"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "臺北縣",
+          "synonyms": [
+            "台北縣"
+          ],
+          "validTo": "2010-12-24",
+          "replacedBy": "新北市",
+          "source": "BUILTIN"
+        },
+        {
+          "value": "臺中縣",
+          "synonyms": [
+            "台中縣"
+          ],
+          "validTo": "2010-12-24",
+          "replacedBy": "臺中市",
+          "source": "BUILTIN"
+        },
+        {
+          "value": "臺南縣",
+          "synonyms": [
+            "台南縣"
+          ],
+          "validTo": "2010-12-24",
+          "replacedBy": "臺南市",
+          "source": "BUILTIN"
+        },
+        {
+          "value": "高雄縣",
+          "synonyms": [],
+          "validTo": "2010-12-24",
+          "replacedBy": "高雄市",
+          "source": "BUILTIN"
+        },
+        {
+          "value": "桃園縣",
+          "synonyms": [],
+          "validTo": "2014-12-24",
+          "replacedBy": "桃園市",
+          "source": "BUILTIN"
+        }
+      ]
+    },
+    {
+      "code": "sex",
+      "name": "性別",
+      "description": "男、女",
+      "required": false,
+      "values": [
+        {
+          "value": "男",
+          "synonyms": [
+            "男性",
+            "Male",
+            "男生"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "女",
+          "synonyms": [
+            "女性",
+            "Female",
+            "女生"
+          ],
+          "source": "BUILTIN"
+        }
+      ]
+    },
+    {
+      "code": "age_group",
+      "name": "年齡組",
+      "description": "年齡區間；不同報告的切法不同，各區間各自為值（「15～24歲」「15-24歲」視為同值）",
+      "required": false,
+      "values": [
+        {
+          "value": "15~24歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "25~44歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "45~64歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "45歲以上",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "65歲以上",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "15~19歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "20~24歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "25~29歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "30~34歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "35~39歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "40~44歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "45~49歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "50~54歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "55~59歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "60~64歲",
+          "synonyms": [],
+          "source": "BUILTIN"
+        }
+      ]
+    },
+    {
+      "code": "education",
+      "name": "教育程度",
+      "description": "最高學歷",
+      "required": false,
+      "values": [
+        {
+          "value": "國小及以下",
+          "synonyms": [
+            "國小以下"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "國中及以下",
+          "synonyms": [
+            "國中以下"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "國中",
+          "synonyms": [
+            "國(初)中"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "高級中等",
+          "synonyms": [
+            "高中職",
+            "高中、高職",
+            "高級中等(高中、高職)",
+            "高中(職)"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "大專及以上",
+          "synonyms": [
+            "大專以上"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "專科",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "大學",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "研究所",
+          "synonyms": [
+            "研究所及以上"
+          ],
+          "source": "BUILTIN"
+        }
+      ]
+    },
+    {
+      "code": "marital",
+      "name": "婚姻狀況",
+      "description": "婚姻狀況",
+      "required": false,
+      "values": [
+        {
+          "value": "未婚",
+          "synonyms": [
+            "Never married"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "有配偶或同居",
+          "synonyms": [
+            "有配偶",
+            "已婚"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "離婚、分居或喪偶",
+          "synonyms": [
+            "離婚分居或喪偶",
+            "離婚、分居",
+            "喪偶"
+          ],
+          "source": "BUILTIN"
+        }
+      ]
+    },
+    {
+      "code": "industry",
+      "name": "行業",
+      "description": "行業大類（行業標準分類）",
+      "required": false,
+      "values": [
+        {
+          "value": "農、林、漁、牧業",
+          "synonyms": [
+            "農林漁牧業"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "工業",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "製造業",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "營建工程業",
+          "synonyms": [
+            "營造業"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "服務業",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "批發及零售業",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "住宿及餐飲業",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "金融及保險業",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "教育業",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "醫療保健及社會工作服務業",
+          "synonyms": [],
+          "source": "BUILTIN"
+        }
+      ]
+    }
+  ]
+}

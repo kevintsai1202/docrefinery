@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    專案的表格種類與維度（M3 階段 A）：新專案已從領域範本複製一份，這裡勾選、修改、補充後儲存，每次修改留紀錄。
+    網址：/projects/schema.html?project=<專案 id>。文字一律以 textContent／value 寫入，不插入 HTML。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>表格種類與維度 — Docrefinery</title>
+  <link rel="stylesheet" href="projects.css">
+  <link rel="stylesheet" href="schema.css">
+  <script src="schema.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">文煉 <span>表格種類與維度</span></div>
+</header>
+<main class="schema-page">
+  <section class="panel">
+    <p><a href="index.html">← 回專案設定</a></p>
+    <h2 id="projectTitle">載入中…</h2>
+    <p class="muted">匯入的表格會依「表格種類」分類，列與欄的標籤依「維度」的標準值與同義詞對齊；修改後儲存即生效，並留下修改紀錄。</p>
+    <div class="row">
+      <label class="actor">修改者 <input id="actor" type="text" maxlength="100" placeholder="您的名字" aria-label="修改者"></label>
+      <button id="templateBtn" class="btn" type="button">補上領域範本的項目</button>
+      <button id="historyBtn" class="btn" type="button">修改紀錄</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <h3>表格種類</h3>
+      <button id="addCategory" class="btn" type="button">新增種類</button>
+      <button id="saveCategories" class="btn primary" type="button">儲存表格種類</button>
+    </div>
+    <p class="muted">關鍵字：表名或標籤含任一關鍵字就歸到此種類；判斷不了的由 AI 依說明判斷。多個值以頓號或逗號分隔。</p>
+    <table class="grid">
+      <thead><tr><th>名稱</th><th>代碼</th><th>說明</th><th>關鍵字</th><th>預期維度</th><th></th></tr></thead>
+      <tbody id="categoryRows"></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <h3>維度</h3>
+      <button id="addDimension" class="btn" type="button">新增維度</button>
+      <button id="saveDimensions" class="btn primary" type="button">儲存維度</button>
+    </div>
+    <p class="muted">每個維度有標準值與同義詞（例如「台北市、北市」→「臺北市」）；改制前的值填失效日與改制後的值，依資料期間對到正確的標準值。</p>
+    <div id="dimensions"></div>
+  </section>
+
+  <section class="panel" id="historyPanel" hidden>
+    <h3>修改紀錄</h3>
+    <ul id="historyList" class="history"></ul>
+  </section>
+</main>
+<footer class="status" id="status" role="status" aria-live="polite"></footer>
+</body>
+</html>
