@@ -48,7 +48,15 @@ public record AiCallRecord(
 
     /** 呼叫結果。 */
     public enum Status {
-        SUCCESS, FAILED
+        /** 呼叫成功且輸出被採用（或尚待閘道檢查）。 */
+        SUCCESS,
+        /** 呼叫失敗（HTTP 錯誤、逾時、空回應）。 */
+        FAILED,
+        /**
+         * 輸出不合格：HTTP 成功（該次呼叫另有一筆 SUCCESS 記錄 token 用量），但閘道檢查後拒收（壞 JSON 等）。
+         * 這筆不重複計 token，error 為拒收原因。
+         */
+        REJECTED
     }
 
     /** 計算字串的 SHA-256 十六進位。 */

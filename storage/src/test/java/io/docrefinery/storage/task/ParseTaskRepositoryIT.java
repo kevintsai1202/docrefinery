@@ -232,7 +232,7 @@ class ParseTaskRepositoryIT {
 
         assertThat(tasks.findById(task.getId()).orElseThrow()).satisfies(t -> {
             assertThat(t.getStatus()).isEqualTo(TaskStatus.PARSED);
-            assertThat(t.getDocumentId()).isEqualTo(doc.getId());
+            assertThat(t.getParsedDocumentId()).isEqualTo(doc.getId());
             assertThat(t.getPagesDone()).isEqualTo(12);
             assertThat(t.getTotalPages()).isEqualTo(12);
         });

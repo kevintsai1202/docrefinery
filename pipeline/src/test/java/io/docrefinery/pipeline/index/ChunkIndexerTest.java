@@ -57,7 +57,7 @@ class ChunkIndexerTest {
         assertThat(r.pageFrom()).isEqualTo(1);
         assertThat(r.embedding()).hasSize(DocumentChunkStore.DIMENSIONS);
         // 向量化在「index／解析結果 id」情境下呼叫，稽核紀錄才查得到是哪份文件
-        assertThat(embedder.correlationIds).containsExactly(docId.toString());
+        assertThat(embedder.correlationIds).containsExactly("parsed:" + docId);
     }
 
     /** 只有頁首頁尾的文件：不呼叫向量 API，仍標記完成（0 個切塊）。 */

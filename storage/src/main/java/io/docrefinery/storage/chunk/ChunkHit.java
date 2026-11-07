@@ -7,7 +7,7 @@ import java.util.UUID;
  * 檢索命中的切塊（含溯源資訊）。
  *
  * @param id          切塊 id
- * @param documentId  所屬解析結果
+ * @param parsedDocumentId 所屬解析結果
  * @param sourceName  原始檔名
  * @param ordinal     文件內序號
  * @param kind        類型
@@ -18,6 +18,6 @@ import java.util.UUID;
  * @param blockIds    Block id
  * @param score       向量軌道為餘弦相似度（1 − 距離）；關鍵字軌道為 trigram 相似度
  */
-public record ChunkHit(UUID id, UUID documentId, String sourceName, int ordinal, String kind, String content,
+public record ChunkHit(UUID id, UUID parsedDocumentId, String sourceName, int ordinal, String kind, String content,
         List<String> headingPath, int pageFrom, int pageTo, List<String> blockIds, double score) {
 }

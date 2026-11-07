@@ -1,6 +1,7 @@
 package io.docrefinery.llm.chat;
 
 import io.docrefinery.llm.audit.AiCallException;
+import io.docrefinery.llm.audit.CallAuditor;
 import io.docrefinery.llm.audit.RetryPolicy;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -19,11 +20,14 @@ public class LlmGateway {
     private final LlmSettings settings;
     /** 重試政策（空回應、壞 JSON、429／5xx）。 */
     private final RetryPolicy retry;
+    /** 記錄「輸出不合格」；null 表示不記（測試用）。 */
+    private final CallAuditor rejections;
 
-    public LlmGateway(ChatModel chatModel, LlmSettings settings, RetryPolicy retry) {
+    public LlmGateway(ChatModel chatModel, LlmSettings settings, RetryPolicy retry, CallAuditor rejections) {
         this.chatModel = chatModel;
         this.settings = settings;
         this.retry = retry;
+        this.rejections = rejections;
     }
 
     /**
@@ -47,11 +51,15 @@ public class LlmGateway {
             try {
                 value = converter.convert(text);
             } catch (RuntimeException e) {
-                // 約一成機率回壞 JSON，重問通常就好：標為可重試
-                throw new AiCallException("模型輸出不是有效 JSON：" + e.getMessage(), e, true);
+                // 約一成機率回壞 JSON，重問通常就好：標為可重試，並補記拒收
+                String reason = "模型輸出不是有效 JSON：" + e.getMessage();
+                reject(purpose, correlationId, text, reason);
+                throw new AiCallException(reason, e, true);
             }
             if (value == null) {
-                throw new AiCallException("模型輸出不是有效 JSON：結果為 null", true);
+                String reason = "模型輸出不是有效 JSON：結果為 null";
+                reject(purpose, correlationId, text, reason);
+                throw new AiCallException(reason, true);
             }
             return value;
         }));
@@ -64,6 +72,12 @@ public class LlmGateway {
         Prompt request = new Prompt(prompt, options(role).build());
         return AiCallContext.call(purpose, correlationId,
                 () -> retry.execute(() -> chatModel.call(request).getResult().getOutput().getText()));
+    }
+
+    private void reject(String purpose, String correlationId, String output, String reason) {
+        if (rejections != null) {
+            rejections.recordRejected(settings.model(), purpose, correlationId, output, reason);
+        }
     }
 
     /** 依用途建立選項：模型、推理強度、逾時。 */

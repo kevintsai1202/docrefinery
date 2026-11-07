@@ -49,7 +49,7 @@ class ProvidersLiveTest {
                 .baseUrl(System.getenv().getOrDefault("LLM_BASE_URL", "https://api.meta.ai/v1"))
                 .model(model).maxRetries(0).build()).build();
         LlmGateway gateway = new LlmGateway(new AuditingChatModel(raw, records::add, Maskers.taiwanNationalId(), audit,
-                "meta", model), new LlmSettings(model, Map.of(ModelRole.SUMMARY, "minimal"), Duration.ofMinutes(2)), io.docrefinery.llm.audit.RetryPolicy.noRetry());
+                "meta", model), new LlmSettings(model, Map.of(ModelRole.SUMMARY, "minimal"), Duration.ofMinutes(2)), io.docrefinery.llm.audit.RetryPolicy.noRetry(), null);
 
         Summary s = gateway.structured(ModelRole.SUMMARY, "live-summary",
                 "用一句繁體中文摘要，並列出原文中的數字：新北市 113 年長照據點 412 處，較前一年增加 37 處。",
@@ -75,7 +75,7 @@ class ProvidersLiveTest {
                 .model(model).maxRetries(0).build()).build();
         LlmGateway gateway = new LlmGateway(new AuditingChatModel(raw, records::add, Maskers.taiwanNationalId(), audit,
                 "meta", model), new LlmSettings(model, Map.of(ModelRole.SYNTHESIS, "medium"), Duration.ofMinutes(2)),
-                io.docrefinery.llm.audit.RetryPolicy.noRetry());
+                io.docrefinery.llm.audit.RetryPolicy.noRetry(), null);
 
         Topics t = gateway.structured(ModelRole.SYNTHESIS, "live-suggest",
                 "為「政府統計報告」領域提出 5 個議題分類，每個含 name（10 字內）與 description（一句判斷依據），繁體中文。",

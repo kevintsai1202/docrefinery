@@ -2,6 +2,7 @@ package io.docrefinery.api.project;
 
 import io.docrefinery.core.profile.DomainProfile;
 import io.docrefinery.core.profile.TopicDefinition;
+import io.docrefinery.llm.audit.CorrelationIds;
 import io.docrefinery.llm.chat.LlmGateway;
 import io.docrefinery.llm.chat.ModelRole;
 import java.util.ArrayList;
@@ -60,7 +61,7 @@ public class TopicSuggester {
         prompt.append("請依專案名稱推測用途，提出 8 到 15 個議題。要求：彼此不重疊、名稱精簡（10 字內）、")
                 .append("用繁體中文（台灣用語）；description 寫出歸入此議題的判斷依據（包含哪些內容），一句話。");
         Suggestions s = gateway.structured(ModelRole.SYNTHESIS, "suggest-topics", prompt.toString(),
-                Suggestions.class, projectId.toString());
+                Suggestions.class, CorrelationIds.project(projectId));
         return clean(s == null ? List.of() : s.topics());
     }
 

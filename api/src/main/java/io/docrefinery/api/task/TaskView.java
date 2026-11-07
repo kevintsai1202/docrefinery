@@ -38,7 +38,7 @@ public record TaskView(
     /** 由實體建立。 */
     public static TaskView of(ParseTaskEntity t) {
         return new TaskView(t.getId(), t.getStatus(), t.getSourceName(), t.getSourceSha256(), t.getTotalPages(),
-                t.getPagesDone(), t.getAttempts(), t.getMaxAttempts(), t.getLastError(), t.getDocumentId(),
+                t.getPagesDone(), t.getAttempts(), t.getMaxAttempts(), t.getLastError(), t.getParsedDocumentId(),
                 t.getCreatedAt(), t.getUpdatedAt());
     }
 }

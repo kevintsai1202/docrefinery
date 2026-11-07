@@ -31,7 +31,7 @@ class TopicSuggesterTest {
     void promptsWithDomainAndSeedsAndCleansResult() {
         UUID projectId = UUID.randomUUID();
         when(gateway.structured(eq(ModelRole.SYNTHESIS), eq("suggest-topics"), anyString(),
-                eq(TopicSuggester.Suggestions.class), eq(projectId.toString())))
+                eq(TopicSuggester.Suggestions.class), eq("project:" + projectId)))
                 .thenReturn(new TopicSuggester.Suggestions(List.of(
                         new TopicDefinition(" 長期照顧 ", "長照服務與據點"),
                         new TopicDefinition("長期照顧", "重複"),

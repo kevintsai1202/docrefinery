@@ -54,11 +54,11 @@ public class IndexWorker {
             ParsedDocumentEntity doc = documents.findById(id)
                     .orElseThrow(() -> new IllegalStateException("找不到解析結果 " + id));
             int count = indexer.index(id, doc.getTenantId(), UnifiedDocJson.read(doc.getContent()), clock.instant());
-            log.info("建索引完成 document={} chunks={}", id, count);
+            log.info("建索引完成 parsedDocument={} chunks={}", id, count);
         } catch (RuntimeException e) {
             // 失敗不往外丟，排程繼續處理下一份；原因留在 index_error（不含原文）
             String error = e.getClass().getSimpleName() + ": " + e.getMessage();
-            log.warn("建索引失敗 document={}: {}", id, error);
+            log.warn("建索引失敗 parsedDocument={}: {}", id, error);
             store.markFailed(id, error.length() <= MAX_ERROR_CHARS ? error : error.substring(0, MAX_ERROR_CHARS));
         }
         return true;

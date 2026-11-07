@@ -2,6 +2,7 @@ package io.docrefinery.pipeline.index;
 
 import io.docrefinery.core.doc.UnifiedDoc;
 import io.docrefinery.core.embedding.TextEmbedder;
+import io.docrefinery.llm.audit.CorrelationIds;
 import io.docrefinery.llm.chat.AiCallContext;
 import io.docrefinery.pipeline.chunk.Chunk;
 import io.docrefinery.pipeline.chunk.ChunkResult;
@@ -35,7 +36,7 @@ public class ChunkIndexer {
      * @return 切塊數
      * @throws IllegalStateException 向量模型維度與資料表不符（在呼叫向量 API 之前檢查）
      */
-    public int index(UUID documentId, String tenantId, UnifiedDoc doc, Instant now) {
+    public int index(UUID parsedDocumentId, String tenantId, UnifiedDoc doc, Instant now) {
         if (embedder.dimensions() != DocumentChunkStore.DIMENSIONS) {
             throw new IllegalStateException("向量模型 " + embedder.modelId() + " 維度 " + embedder.dimensions()
                     + " 與資料表 vector(" + DocumentChunkStore.DIMENSIONS + ") 不符");
@@ -44,7 +45,7 @@ public class ChunkIndexer {
         List<Chunk> chunks = result.chunks();
         // 在「index／解析結果 id」情境下呼叫向量 API，稽核紀錄才查得到是哪份文件
         List<float[]> vectors = chunks.isEmpty() ? List.of()
-                : AiCallContext.call("index", documentId.toString(),
+                : AiCallContext.call("index", CorrelationIds.parsed(parsedDocumentId),
                         () -> embedder.embedDocuments(chunks.stream().map(Chunk::embeddingText).toList()));
         List<ChunkRow> rows = new ArrayList<>(chunks.size());
         for (int i = 0; i < chunks.size(); i++) {
@@ -52,7 +53,7 @@ public class ChunkIndexer {
             rows.add(new ChunkRow(c.ordinal(), c.kind().name(), c.content(), c.headingPath(), c.pageFrom(),
                     c.pageTo(), c.blockIds(), vectors.get(i)));
         }
-        store.replaceChunks(documentId, tenantId, rows, embedder.modelId(), now);
+        store.replaceChunks(parsedDocumentId, tenantId, rows, embedder.modelId(), now);
         return rows.size();
     }
 }

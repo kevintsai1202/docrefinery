@@ -49,6 +49,9 @@ docrefinery:
     max-pdf-size: 200MB
     max-office-size: 50MB
     max-image-size: 20MB
+  profiles:
+    # 領域設定（*.yaml）目錄；空白時依序找 ./profiles、../profiles
+    dir: ""
   ocr:
     # 掃描頁與圖片的 OCR 簡體字轉繁體（RapidOCR 以簡中為主）；有文字層的頁面不轉
     to-traditional: true

@@ -29,9 +29,13 @@ class LlmGatewayTest {
     }
 
     private final ScriptedChatModel chat = new ScriptedChatModel();
+    /** 閘道寫的稽核紀錄（輸出不合格）。 */
+    private final List<io.docrefinery.llm.audit.AiCallRecord> records = new ArrayList<>();
     private final LlmGateway gateway = new LlmGateway(chat, new LlmSettings("muse-spark-1.3-contributor",
             Map.of(ModelRole.EXTRACTION, "minimal", ModelRole.SUMMARY, "minimal", ModelRole.SYNTHESIS, "medium"),
-            Duration.ofMinutes(3)), new RetryPolicy(3, Duration.ZERO, d -> { }));
+            Duration.ofMinutes(3)), new RetryPolicy(3, Duration.ZERO, d -> { }),
+            new io.docrefinery.llm.audit.CallAuditor(records::add,
+                    new io.docrefinery.llm.audit.AuditSettings("default", false), "meta"));
 
     @Test
     void structuredOutputUsesRoleEffortAndJsonSchema() {
@@ -68,6 +72,13 @@ class LlmGatewayTest {
         assertThat(gateway.structured(ModelRole.EXTRACTION, "extract", "抽取", Summary.class, null).summary())
                 .isEqualTo("ok");
         assertThat(chat.prompts).hasSize(3);
+        // HTTP 成功但被閘道拒收的兩次，各補一筆 REJECTED（含原因、用途、關聯 ID）
+        assertThat(records).hasSize(2).allSatisfy(r -> {
+            assertThat(r.status()).isEqualTo(io.docrefinery.llm.audit.AiCallRecord.Status.REJECTED);
+            assertThat(r.purpose()).isEqualTo("extract");
+            assertThat(r.error()).contains("JSON");
+            assertThat(r.model()).isEqualTo("muse-spark-1.3-contributor");
+        });
     }
 
     /** 最多重試 3 次（共 4 次呼叫）仍是壞 JSON 就失敗。 */

@@ -82,7 +82,7 @@ public class ParseTaskEntity {
 
     /** 解析完成後指向 parsed_document。 */
     @Column(name = "document_id")
-    private UUID documentId;
+    private UUID parsedDocumentId;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -134,16 +134,16 @@ public class ParseTaskEntity {
     /**
      * 解析快取命中：直接以 PARSED 建立並指向既有結果，不呼叫引擎。
      *
-     * @param documentId 既有的 parsed_document id
+     * @param parsedDocumentId 既有的 parsed_document id
      * @param pageCount  既有結果的頁數
      */
     public static ParseTaskEntity parsedFromCache(String tenantId, String sourceName, String sha256,
                                                   String contentType, long sizeBytes, String objectKey,
-                                                  String engine, UUID documentId, int pageCount, Instant now) {
+                                                  String engine, UUID parsedDocumentId, int pageCount, Instant now) {
         ParseTaskEntity t = queued(tenantId, sourceName, sha256, contentType, sizeBytes, objectKey, engine,
                 0, 0, now);
         t.status = TaskStatus.PARSED;
-        t.documentId = documentId;
+        t.parsedDocumentId = parsedDocumentId;
         t.totalPages = pageCount;
         t.pagesDone = pageCount;
         return t;
@@ -173,10 +173,10 @@ public class ParseTaskEntity {
     }
 
     /** 全部完成，指向合併後的解析結果。 */
-    public void completed(UUID documentId, Instant now) {
+    public void completed(UUID parsedDocumentId, Instant now) {
         status.requireTransitionTo(TaskStatus.PARSED);
         status = TaskStatus.PARSED;
-        this.documentId = documentId;
+        this.parsedDocumentId = parsedDocumentId;
         if (totalPages != null) {
             pagesDone = totalPages;
         }
@@ -277,8 +277,8 @@ public class ParseTaskEntity {
         return leaseExpiresAt;
     }
 
-    public UUID getDocumentId() {
-        return documentId;
+    public UUID getParsedDocumentId() {
+        return parsedDocumentId;
     }
 
     public Instant getCreatedAt() {

@@ -63,7 +63,7 @@ public class DocumentChunkStore {
      * @throws IllegalArgumentException 向量維度不是 {@link #DIMENSIONS}
      */
     @Transactional
-    public void replaceChunks(UUID documentId, String tenantId, List<ChunkRow> rows, String embeddingModel,
+    public void replaceChunks(UUID parsedDocumentId, String tenantId, List<ChunkRow> rows, String embeddingModel,
             Instant now) {
         for (ChunkRow r : rows) {
             if (r.embedding() == null || r.embedding().length != DIMENSIONS) {
@@ -71,7 +71,7 @@ public class DocumentChunkStore {
                         + (r.embedding() == null ? "null" : r.embedding().length));
             }
         }
-        jdbc.sql("DELETE FROM document_chunk WHERE document_id = ?").param(documentId).update();
+        jdbc.sql("DELETE FROM document_chunk WHERE document_id = ?").param(parsedDocumentId).update();
         for (ChunkRow r : rows) {
             jdbc.sql("""
                     INSERT INTO document_chunk (id, tenant_id, document_id, ordinal, kind, content, heading_path,
@@ -81,7 +81,7 @@ public class DocumentChunkStore {
                     """)
                     .param("id", UUID.randomUUID())
                     .param("tenant", tenantId)
-                    .param("doc", documentId)
+                    .param("doc", parsedDocumentId)
                     .param("ordinal", r.ordinal())
                     .param("kind", r.kind())
                     .param("content", r.content())
@@ -97,18 +97,18 @@ public class DocumentChunkStore {
         jdbc.sql("""
                 UPDATE parsed_document SET index_status = 'INDEXED', index_error = NULL, indexed_at = :now
                 WHERE id = :doc
-                """).param("now", Timestamp.from(now)).param("doc", documentId).update();
+                """).param("now", Timestamp.from(now)).param("doc", parsedDocumentId).update();
     }
 
     /** 標記建索引失敗（不自動重試；修正後可把狀態改回 PENDING 重跑）。 */
-    public void markFailed(UUID documentId, String error) {
+    public void markFailed(UUID parsedDocumentId, String error) {
         jdbc.sql("UPDATE parsed_document SET index_status = 'FAILED', index_error = :error WHERE id = :doc")
-                .param("error", error).param("doc", documentId).update();
+                .param("error", error).param("doc", parsedDocumentId).update();
     }
 
     /** 文件的索引狀態。 */
-    public Optional<String> indexStatus(UUID documentId) {
-        return jdbc.sql("SELECT index_status FROM parsed_document WHERE id = ?").param(documentId)
+    public Optional<String> indexStatus(UUID parsedDocumentId) {
+        return jdbc.sql("SELECT index_status FROM parsed_document WHERE id = ?").param(parsedDocumentId)
                 .query(String.class).optional();
     }
 

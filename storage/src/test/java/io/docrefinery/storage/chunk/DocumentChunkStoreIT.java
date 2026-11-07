@@ -87,7 +87,7 @@ class DocumentChunkStoreIT {
 
         assertThat(byVector).extracting(ChunkHit::ordinal).containsExactly(0, 1);
         assertThat(byVector.getFirst().score()).isGreaterThan(byVector.get(1).score());
-        assertThat(byVector.getFirst().documentId()).isEqualTo(docId);
+        assertThat(byVector.getFirst().parsedDocumentId()).isEqualTo(docId);
         assertThat(byVector.getFirst().blockIds()).containsExactly("#/texts/0");
         assertThat(byVector.getFirst().headingPath()).containsExactly("壹、就業");
         assertThat(byKeyword).singleElement().extracting(ChunkHit::ordinal).isEqualTo(1);

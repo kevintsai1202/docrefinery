@@ -13,7 +13,8 @@ import org.springframework.util.unit.DataSize;
  * @param s3      物件儲存連線
  * @param worker  背景解析 worker
  * @param upload  上傳檢查
- * @param ocr     OCR 後處理
+ * @param ocr      OCR 後處理
+ * @param profiles 領域設定（Industry Profile YAML）
  */
 @ConfigurationProperties("docrefinery")
 public record DocrefineryProperties(
@@ -22,7 +23,16 @@ public record DocrefineryProperties(
         @DefaultValue S3 s3,
         @DefaultValue Worker worker,
         @DefaultValue Upload upload,
-        @DefaultValue Ocr ocr) {
+        @DefaultValue Ocr ocr,
+        @DefaultValue Profiles profiles) {
+
+    /**
+     * 領域設定目錄。
+     *
+     * @param dir 存放 *.yaml 的目錄；空白時依序找 ./profiles、../profiles（從專案根目錄或 api/ 啟動都找得到）
+     */
+    public record Profiles(@DefaultValue("") String dir) {
+    }
 
     /**
      * OCR 後處理。

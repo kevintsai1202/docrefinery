@@ -24,6 +24,26 @@ public final class CallAuditor {
     }
 
     /**
+     * 補一筆「輸出不合格」（REJECTED）：HTTP 已成功並記過 SUCCESS，但閘道拒收輸出。
+     * 不重複計 token；輸入雜湊為空字串（閘道拿不到遮罩後的輸入，以用途、關聯 ID、時間對應原呼叫）。
+     *
+     * @param output 被拒收的輸出（只在允許存原文時保存）
+     * @param reason 拒收原因
+     */
+    public void recordRejected(String model, String purpose, String correlationId, String output, String reason) {
+        Instant now = Instant.now();
+        AiCallRecord r = new AiCallRecord(settings.tenant(), provider, model, purpose, correlationId,
+                AiCallRecord.sha256(""), 0, output == null ? 0 : output.length(), null,
+                settings.storeContent() ? output : null, null, null, null, AiCallRecord.Status.REJECTED, reason, 0L,
+                now);
+        try {
+            recorder.record(r);
+        } catch (RuntimeException e) {
+            log.error("寫入 AI 稽核紀錄失敗 provider={} purpose={}: {}", provider, purpose, e.toString());
+        }
+    }
+
+    /**
      * 寫一筆紀錄。
      *
      * @param maskedInput 遮罩後實際送出的輸入

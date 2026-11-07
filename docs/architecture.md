@@ -1,6 +1,6 @@
-# Docrefinery 架構圖（2026-11-06 現況）
+# Docrefinery 架構圖（2026-11-07 現況）
 
-實線＝已完成（M1、M2a）；虛線＝規劃中。VS Code（Markdown Preview Mermaid Support）或 GitHub 可直接顯示。
+實線＝已完成（M1、M2a、M2c、M3.5 切塊入庫、專案與議題）；虛線＝規劃中。VS Code（Markdown Preview Mermaid Support）或 GitHub 可直接顯示。
 
 ## 1. 系統全貌
 
@@ -11,18 +11,23 @@ flowchart LR
 
   subgraph app["Docrefinery 應用（Spring Boot 4.1.1，port 8090）"]
     direction TB
-    viewer["線上檢視工具<br/>/viewer/index.html<br/>marked + DOMPurify + 沙盒 iframe"]
-    rest["REST API<br/>上傳／任務／摘要／Markdown／取圖"]
-    intake["上傳受理<br/>UploadPolicy：依內容判斷格式、大小上限"]
+    viewer["線上檢視工具<br/>/viewer/index.html"]
+    projui["專案設定頁<br/>/projects/index.html"]
+    rest["REST API<br/>上傳／任務／文件／專案／領域"]
+    intake["上傳受理<br/>UploadPolicy；上傳即建立文件 id"]
     worker["背景解析 worker<br/>認領任務 → 分批（每批 5 頁）→ 合併"]
     offload["ImageOffloader<br/>圖片移出資料庫"]
     md["MarkdownRenderer<br/>UnifiedDoc → MD"]
+    profiles["領域設定<br/>profiles/*.yaml"]
+    suggest["AI 建議議題<br/>TopicSuggester"]
+    indexer["背景建索引 worker<br/>結構切塊 → 覆蓋率檢查 → 向量化"]
+    search["雙軌檢索<br/>向量＋關鍵字合併"]
+    llm["llm：LLMGateway<br/>遮罩、稽核、重試"]
     credit["點數 Gateway（M2b）"]:::plan
-    llm["LLMGateway（M2c）"]:::plan
-    pipeline["清洗入庫 pipeline（M3）<br/>分類 → 對齊 → 驗證"]:::plan
-    enrich["向量與圖譜豐富化（M3.5）<br/>MD 切塊、摘要／實體抽取"]:::plan
+    pipeline["清洗入庫 pipeline（M3）<br/>表格分類 → 對齊 → 驗證"]:::plan
+    classify["Jev 議題歸類／重排、摘要（M3.5）"]:::plan
     graphsvc["graph（M3.5）<br/>JGraphT 記憶體圖譜"]:::plan
-    mcp["MCP Server（M4）<br/>全局分析 agent：SQL 軌道＋圖譜軌道"]:::plan
+    mcp["MCP Server（M4）<br/>全局分析 agent"]:::plan
   end
 
   subgraph engines["解析引擎（本地容器，黑盒子）"]
@@ -31,13 +36,18 @@ flowchart LR
   end
 
   subgraph data["儲存"]
-    pg[("PostgreSQL 17 + pgvector<br/>port 5433<br/>parse_task／parse_task_batch／parsed_document")]
-    s3[("RustFS（S3 相容）<br/>port 9000<br/>sources/ 原始檔、images/ 圖片")]
+    pg[("PostgreSQL 17 + pgvector（port 5433）<br/>project／project_topic／document<br/>parse_task／parsed_document<br/>document_chunk（vector 1024）／ai_call_log")]
+    s3[("RustFS（S3 相容，port 9000）<br/>sources/ 原始檔、images/ 圖片")]
   end
 
-  cloud["雲端 LLM（只收解析後片段）"]:::plan
+  subgraph cloud["雲端 AI（只收解析後片段，經 llm 遮罩與稽核）"]
+    muse["Muse Spark（LLM）"]
+    jev["Jev（分類／重排）"]
+    voyage["Voyage（向量）"]
+  end
 
   user --> viewer --> rest
+  user --> projui --> rest
   user --> rest
   rest --> intake --> s3
   intake --> pg
@@ -48,12 +58,22 @@ flowchart LR
   worker --> offload --> s3
   rest --> md
   rest -->|"取圖"| s3
+  rest --> profiles
+  rest --> suggest --> llm
+  indexer --> pg
+  indexer --> llm
+  search --> pg
+  search --> llm
+  llm --> muse
+  llm --> voyage
+  llm --> jev
+  llm -->|"ai_call_log"| pg
   rest -.-> credit
-  pipeline -.-> llm -.-> cloud
+  pipeline -.-> llm
   pipeline -.-> pg
-  agent -.-> mcp -.-> pg
-  pipeline -.-> enrich -.-> llm
-  enrich -.-> graphsvc -.-> pg
+  classify -.-> llm
+  classify -.-> graphsvc -.-> pg
+  agent -.-> mcp -.-> search
   mcp -.-> graphsvc
 
   classDef plan stroke-dasharray: 5 5,color:#888;
@@ -63,39 +83,41 @@ flowchart LR
 
 ```mermaid
 flowchart BT
-  core["core<br/>UnifiedDoc、ParserAdapter、ObjectStore、<br/>TaskStatus、MarkdownRenderer、TextEmbedder"]
+  core["core<br/>UnifiedDoc、ParserAdapter、ObjectStore、TaskStatus、<br/>MarkdownRenderer、TextEmbedder、DomainProfile"]
   adapters["adapters<br/>DoclingAdapter、MinerUAdapter、PdfPageCounter"]
-  storage["storage<br/>JPA + Flyway、S3ObjectStore"]
+  storage["storage<br/>JPA + Flyway（V1～V6）、S3ObjectStore、DocumentChunkStore"]
+  llm["llm<br/>AuditingChatModel、LlmGateway、JevClient、<br/>VoyageEmbedder、RetryPolicy"]
+  pipeline["pipeline<br/>StructuralChunker、ChunkIndexer、HybridSearch"]
   api["api<br/>Spring Boot 應用"]
-  pipeline["pipeline（M3）"]:::plan
-  llm["llm（M2c）"]:::plan
   audit["audit（M3，Embabel）"]:::plan
   mcp["mcp（M4）"]:::plan
   graphm["graph（M3.5）"]:::plan
-  graphm -.-> core
-  graphm -.-> storage
-  mcp -.-> graphm
 
   adapters --> core
   storage --> core
+  llm --> core
+  pipeline --> core
+  pipeline --> llm
+  pipeline --> storage
   api --> core
   api --> adapters
   api --> storage
-  llm -.-> core
-  pipeline -.-> core
-  pipeline -.-> llm
-  pipeline -.-> storage
+  api --> llm
+  api --> pipeline
+  graphm -.-> core
+  graphm -.-> storage
   audit -.-> core
   audit -.-> llm
   audit -.-> storage
   mcp -.-> core
   mcp -.-> storage
   mcp -.-> llm
+  mcp -.-> graphm
 
   classDef plan stroke-dasharray: 5 5,color:#888;
 ```
 
-## 3. 上傳到解析完成的流程
+## 3. 上傳到建索引完成的流程
 
 ```mermaid
 sequenceDiagram
@@ -106,25 +128,31 @@ sequenceDiagram
   participant DB as PostgreSQL
   participant W as 解析 worker
   participant D as docling-serve
+  participant I as 建索引 worker
+  participant V as Voyage
 
-  U->>A: POST /api/v1/documents（multipart）
+  U->>A: POST /api/v1/documents（multipart，可帶 projectId）
   A->>A: UploadPolicy 檢查格式／大小（415／413）
   A->>S: 存 sources/{sha256}（已存在略過）
-  A->>DB: 快取命中？→ 直接 PARSED<br/>同檔排隊中？→ 回同一任務<br/>否則建立 QUEUED 任務
-  A-->>U: 202 + 任務
+  A->>DB: 快取命中？→ 任務直接 PARSED<br/>同檔排隊中？→ 共用任務<br/>否則建立 QUEUED 任務；一律新增 document
+  A-->>U: 202 {documentId, projectId, task}
   loop 每 5 秒
     W->>DB: FOR UPDATE SKIP LOCKED 認領（租約 20 分）
     W->>S: 取原始檔
-    W->>W: PDFBox 讀頁數 → 切批
     loop 每批 5 頁
       W->>D: /v1/convert/file（page_range）
       D-->>W: DoclingDocument JSON
-      W->>W: 轉 UnifiedDoc、圖片另存
-      W->>S: images/{sha256}/p{頁}-{序}.png
+      W->>W: 轉 UnifiedDoc、OCR 簡轉繁、圖片另存
       W->>DB: 存批次、更新進度、續租
     end
-    W->>DB: 合併 → parsed_document（issues 由 DB 產生欄位），任務 PARSED
+    W->>DB: 合併 → parsed_document（index_status=PENDING），任務 PARSED
   end
-  U->>A: GET /viewer/index.html?doc={id}
+  loop 每 5 秒（有 VOYAGE_API_KEY 才啟用）
+    I->>DB: 領取 PENDING（租約 15 分）
+    I->>I: 結構切塊 + 覆蓋率檢查
+    I->>V: 向量化（交易外；暫時性錯誤最多重試 3 次）
+    I->>DB: 整批寫 document_chunk，INDEXED（失敗 FAILED＋原因）
+  end
+  U->>A: GET /viewer/index.html?doc={documentId}
   A-->>U: 摘要 + Markdown + 圖片
 ```

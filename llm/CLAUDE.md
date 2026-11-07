@@ -47,6 +47,7 @@ mvn -pl llm -am clean test "-Dtest=ProvidersLiveTest" "-Dsurefire.failIfNoSpecif
   - 判斷依據是 `AiCallException.retryable()`。LLM 的例外由 `AuditingChatModel.isTransient` 分類：Spring AI 2.0.1 不重新包裝 openai-java 的例外，2026-11-07 實測 401 為 `UnauthorizedException`。
   - 重試只在這一層做，所以 OpenAiChatModel 設 `maxRetries(0)`，避免重試次數疊加。
   - 每次嘗試都是一次出境，各寫一筆 `ai_call_log`，失敗的嘗試也查得到。
+  - 稽核狀態有三種：`SUCCESS`、`FAILED`、`REJECTED`。`REJECTED` 表示 HTTP 已成功，該次另有一筆 SUCCESS 記下 token，但輸出被閘道拒收，例如壞 JSON；這筆不重複計 token，`error` 欄寫拒收原因。統計用量時只加總 SUCCESS 與 FAILED。
 - **Jev**：問題 ID 不會送給模型，instructions 要寫完整語意。Noul 接近 0.5 表示「是／否機率相近」，不是「中等程度」。官方限速 1200 rpm，平行數由 `max-concurrency` 控制。
 - **Voyage**：明確送 `output_dimension`，並檢查回傳維度。換模型或維度都要重建向量索引（`modelId()` 會記在向量旁）。
 - **政府專案**不得使用中國製模型（例如 bge），向量模型以 `TextEmbedder` 介面替換。

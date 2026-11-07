@@ -7,6 +7,7 @@ import io.docrefinery.api.project.TopicSuggester;
 import io.docrefinery.core.embedding.TextEmbedder;
 import io.docrefinery.llm.audit.AiCallRecorder;
 import io.docrefinery.llm.audit.AuditSettings;
+import io.docrefinery.llm.audit.CallAuditor;
 import io.docrefinery.llm.audit.Masker;
 import io.docrefinery.llm.audit.Maskers;
 import io.docrefinery.llm.audit.RetryPolicy;
@@ -82,12 +83,15 @@ public class AiConfig {
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
-    LlmGateway llmGateway(AuditingChatModel chatModel, AiProperties ai, RetryPolicy retry) {
+    LlmGateway llmGateway(AuditingChatModel chatModel, AiProperties ai, RetryPolicy retry, AiCallRecorder recorder,
+            AuditSettings audit) {
         AiProperties.Llm l = ai.llm();
         return new LlmGateway(chatModel, new LlmSettings(l.model(), Map.of(
                 ModelRole.EXTRACTION, l.extractionEffort(),
                 ModelRole.SUMMARY, l.summaryEffort(),
-                ModelRole.SYNTHESIS, l.synthesisEffort()), l.timeout()), retry);
+                ModelRole.SYNTHESIS, l.synthesisEffort()), l.timeout()), retry,
+                // 被閘道拒收的輸出（壞 JSON）補記 REJECTED
+                new CallAuditor(recorder, audit, "meta"));
     }
 
     @Bean

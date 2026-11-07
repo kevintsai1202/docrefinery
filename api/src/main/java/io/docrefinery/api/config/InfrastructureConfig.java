@@ -10,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -43,7 +42,8 @@ public class InfrastructureConfig {
      * （從專案根目錄或 api/ 啟動都找得到）；設定有誤則啟動失敗。
      */
     @Bean
-    ProfileCatalog profileCatalog(@Value("${docrefinery.profiles.dir:}") String dir) {
+    ProfileCatalog profileCatalog(DocrefineryProperties props) {
+        String dir = props.profiles().dir();
         List<Path> candidates = dir.isBlank() ? List.of(Path.of("profiles"), Path.of("..", "profiles"))
                 : List.of(Path.of(dir));
         Path found = candidates.stream().filter(Files::isDirectory).findFirst()
