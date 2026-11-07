@@ -29,6 +29,7 @@
         <module>storage</module>
         <module>llm</module>
         <module>pipeline</module>
+        <module>mcp</module>
         <module>api</module>
     </modules>
 
@@ -70,6 +71,11 @@
             <dependency>
                 <groupId>io.docrefinery</groupId>
                 <artifactId>docrefinery-pipeline</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.docrefinery</groupId>
+                <artifactId>docrefinery-mcp</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

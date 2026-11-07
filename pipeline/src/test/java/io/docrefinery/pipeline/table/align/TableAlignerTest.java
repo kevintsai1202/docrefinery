@@ -91,6 +91,18 @@ class TableAlignerTest {
         assertThat(out.get(6)).isEmpty();
     }
 
+    /** 行政區帶出所屬縣市：「大里區」→ 行政區＝臺中市大里區、縣市＝臺中市。 */
+    @Test
+    void districtImpliesRegion() {
+        List<DimensionRow> dims = new java.util.ArrayList<>(DIMS);
+        dims.add(new DimensionRow("district", "行政區", null, false, "TEMPLATE", List.of(
+                new DimensionValueRow("臺中市大里區", List.of("大里區"), "臺中市", null, null, null, "OPEN_DATA"))));
+        TableAligner a = new TableAligner(dims, RULES);
+
+        assertThat(a.align(fact(List.of("大里區"), List.of(), "人", "1")).dimensions())
+                .containsEntry("district", "臺中市大里區").containsEntry("region", "臺中市");
+    }
+
     @Test
     void unmatchedLabelsAreCollected() {
         TableAligner a = new TableAligner(DIMS, RULES);

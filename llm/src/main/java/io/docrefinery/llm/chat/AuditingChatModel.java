@@ -54,8 +54,9 @@ public class AuditingChatModel implements ChatModel {
     public ChatResponse call(Prompt prompt) {
         AiCallContext.Current ctx = AiCallContext.current();
         Prompt masked = mask(prompt);
-        String input = masked.getInstructions().stream().map(Message::getText)
-                .filter(t -> t != null).collect(Collectors.joining("\n"));
+        // 稽核輸入含工具呼叫與工具回傳（已遮罩），不只純文字訊息
+        String input = masked.getInstructions().stream().map(AuditingChatModel::auditText)
+                .filter(t -> t != null && !t.isEmpty()).collect(Collectors.joining("\n"));
         Instant start = Instant.now();
         ChatResponse response;
         try {
@@ -65,8 +66,16 @@ public class AuditingChatModel implements ChatModel {
             throw new AiCallException("LLM 呼叫失敗：" + e.getMessage(), e, isTransient(e));
         }
 
-        String text = response == null || response.getResult() == null ? null
-                : response.getResult().getOutput().getText();
+        org.springframework.ai.chat.messages.AssistantMessage output =
+                response == null || response.getResult() == null ? null : response.getResult().getOutput();
+        String text = output == null ? null : output.getText();
+        if (output != null && output.hasToolCalls()) {
+            // 模型要求呼叫工具：可見文字可能為空，不算失敗；稽核記錄工具名稱與遮罩後的參數
+            String calls = output.getToolCalls().stream()
+                    .map(c -> "tool_call " + c.name() + "(" + masker.mask(c.arguments()) + ")")
+                    .collect(Collectors.joining("\n"));
+            text = text == null || text.isBlank() ? calls : text + "\n" + calls;
+        }
         Usage usage = response == null || response.getMetadata() == null ? null : response.getMetadata().getUsage();
         Integer promptTokens = usage == null ? null : usage.getPromptTokens();
         Integer completionTokens = usage == null ? null : usage.getCompletionTokens();
@@ -110,7 +119,10 @@ public class AuditingChatModel implements ChatModel {
         return false;
     }
 
-    /** 遮罩系統與使用者訊息的文字；其他訊息（助理、工具）原樣保留。 */
+    /**
+     * 遮罩送出的內容：系統與使用者訊息的文字、助理訊息的文字與工具呼叫參數、工具回傳的內容
+     * （MCP／工具結果可能夾帶個資，同樣要遮罩才出境）。
+     */
     private Prompt mask(Prompt prompt) {
         List<Message> messages = new ArrayList<>();
         for (Message m : prompt.getInstructions()) {
@@ -118,10 +130,38 @@ public class AuditingChatModel implements ChatModel {
                 messages.add(u.mutate().text(masker.mask(u.getText())).build());
             } else if (m instanceof SystemMessage s) {
                 messages.add(s.mutate().text(masker.mask(s.getText())).build());
+            } else if (m instanceof org.springframework.ai.chat.messages.ToolResponseMessage t) {
+                messages.add(org.springframework.ai.chat.messages.ToolResponseMessage.builder()
+                        .responses(t.getResponses().stream()
+                                .map(r -> new org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse(
+                                        r.id(), r.name(), masker.mask(r.responseData())))
+                                .toList())
+                        .metadata(t.getMetadata()).build());
+            } else if (m instanceof org.springframework.ai.chat.messages.AssistantMessage a) {
+                messages.add(a.mutate().content(a.getText() == null ? null : masker.mask(a.getText()))
+                        .toolCalls(a.getToolCalls().stream()
+                                .map(c -> new org.springframework.ai.chat.messages.AssistantMessage.ToolCall(c.id(),
+                                        c.type(), c.name(), masker.mask(c.arguments())))
+                                .toList())
+                        .build());
             } else {
                 messages.add(m);
             }
         }
         return prompt.mutate().messages(messages).build();
+    }
+
+    /** 稽核用的訊息文字：一般訊息取文字；工具回傳列出工具名稱與內容；助理訊息附工具呼叫。 */
+    static String auditText(Message m) {
+        if (m instanceof org.springframework.ai.chat.messages.ToolResponseMessage t) {
+            return t.getResponses().stream().map(r -> "tool_response " + r.name() + ": " + r.responseData())
+                    .collect(Collectors.joining("\n"));
+        }
+        if (m instanceof org.springframework.ai.chat.messages.AssistantMessage a && a.hasToolCalls()) {
+            String calls = a.getToolCalls().stream().map(c -> "tool_call " + c.name() + "(" + c.arguments() + ")")
+                    .collect(Collectors.joining("\n"));
+            return a.getText() == null || a.getText().isBlank() ? calls : a.getText() + "\n" + calls;
+        }
+        return m.getText();
     }
 }

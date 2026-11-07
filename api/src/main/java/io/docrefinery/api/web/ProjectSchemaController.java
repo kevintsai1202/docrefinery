@@ -27,9 +27,26 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProjectSchemaController {
 
     private final ProjectSchemaService schema;
+    /** 公開資料更新字典（行政區）。 */
+    private final io.docrefinery.api.project.RegionDictionarySync regionSync;
 
-    public ProjectSchemaController(ProjectSchemaService schema) {
+    public ProjectSchemaController(ProjectSchemaService schema,
+                                   io.docrefinery.api.project.RegionDictionarySync regionSync) {
         this.schema = schema;
+        this.regionSync = regionSync;
+    }
+
+    /** 公開資料（內政部行政區代碼）與字典的差異預覽，不寫入。 */
+    @PostMapping("/sync/region/preview")
+    public io.docrefinery.api.project.RegionDictionarySync.Diff previewRegionSync(@PathVariable UUID id) {
+        return regionSync.preview(id).orElseThrow(() -> notFound(id));
+    }
+
+    /** 確認後套用：補縣市、更新行政區（來源 OPEN_DATA，留修改紀錄，自動重新對齊）。 */
+    @PostMapping("/sync/region/apply")
+    public io.docrefinery.api.project.RegionDictionarySync.Diff applyRegionSync(@PathVariable UUID id,
+            @RequestParam(required = false) String actor) {
+        return regionSync.apply(id, actor).orElseThrow(() -> notFound(id));
     }
 
     /** 專案的表格種類、維度與標準值。 */

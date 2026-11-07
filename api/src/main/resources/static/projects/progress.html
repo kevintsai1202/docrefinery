@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    專案的文件處理進度（P3-1）：每份文件一列，七個階段（上傳、解析、切塊索引、議題歸類、摘要、表格入庫、對齊）
+    的狀態與成果數量，每 3 秒更新；點文件看詳細時間軸（SSE 即時推送）。之後隨前端 React 重構改版。
+    網址：/projects/progress.html?project=<專案 id>
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>處理進度 — Docrefinery</title>
+  <link rel="stylesheet" href="projects.css">
+  <link rel="stylesheet" href="progress.css">
+  <script src="progress.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">文煉 <span>處理進度</span></div>
+</header>
+<main class="progress-page">
+  <section class="panel">
+    <p><a href="index.html">← 回專案設定</a></p>
+    <h2 id="projectTitle">載入中…</h2>
+    <p class="muted">每 3 秒自動更新。灰：尚未輪到／排隊　藍：執行中　綠：完成　紅：失敗　淡：略過。點文件名稱看詳細時間軸。</p>
+    <table class="progress">
+      <thead><tr><th>文件</th><th>上傳</th><th>解析</th><th>切塊索引</th><th>議題歸類</th><th>摘要</th><th>表格入庫</th><th>對齊</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+  <section class="panel" id="detail" hidden>
+    <h3 id="detailTitle"></h3>
+    <ol id="detailStages" class="stages"></ol>
+  </section>
+</main>
+<footer class="status" id="status" role="status" aria-live="polite"></footer>
+</body>
+</html>

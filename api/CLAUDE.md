@@ -140,3 +140,10 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - 不要用 jsonb 的 `?` 運算子：會被 JDBC 當參數佔位，改用 `dimensions -> :k IS NOT NULL`。
 - 煙霧測試：`python scripts/data-query-smoke.py <專案 id>`，摘要輸出 `logs/data-query-smoke.txt`。
 - 指標選擇：`POST .../data/indicators/resolve {question, category}` → 字面相近度撈候選（`query.indicator-candidates`）→ Jev 是非題打分 → 最高分達 `query.indicator-auto-threshold` 且領先 `query.indicator-margin` 才自動採用，否則回傳候選讓使用者／AI 選；之後以 `indicators` 精確值查詢。煙霧測試 `scripts/indicator-resolve-smoke.py`。
+
+## 處理時間軸、MCP、公開資料字典（2026-11-08）
+
+- 時間軸：`GET /api/v1/documents/{id}/timeline`（七階段狀態、成果數量、錯誤；專案沒有議題時歸類與摘要為 SKIPPED）、`GET .../events`（SSE，每 2 秒檢查、變動才推、全部結束送 done）；畫面 `/projects/progress.html?project=<id>`。
+- MCP：`McpConfig` 組裝 `docrefinery-mcp` 的工具，伺服器由 `spring-ai-starter-mcp-server-webmvc` 提供（`/mcp`，Streamable HTTP）。`DataQueryController`、`SearchController` 改呼叫 pipeline 的 `TableDataService`、`DocumentSearchService`。
+- 公開資料字典：`RegionDictionarySync`（內政部國土測繪中心 ListCounty／ListTown1，位址在設定 `dictionary.region-source-url`）；`POST /projects/{id}/schema/sync/region/preview`、`.../apply`。行政區值為「縣市＋區名」，重名區名不加同義詞。
+- 抽樣核對：`/api/v1/projects/{id}/checks`（sample、PUT 核對、summary）。

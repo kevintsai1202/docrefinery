@@ -7,7 +7,7 @@
 - 使用說明與指令：[README.md](README.md)
 
 本檔只放跨模組的規則。各模組目錄有自己的 CLAUDE.md，只開發單一模組時讀該模組的即可：
-[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[llm/CLAUDE.md](llm/CLAUDE.md)、[pipeline/CLAUDE.md](pipeline/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
+[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[llm/CLAUDE.md](llm/CLAUDE.md)、[pipeline/CLAUDE.md](pipeline/CLAUDE.md)、[mcp/CLAUDE.md](mcp/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
 
 ## 不可違反的架構原則
 
@@ -31,7 +31,7 @@
 | `audit` | 規劃中（M3） | Embabel 稽核 agent：跨表一致性、evaluator 迴圈、人工覆核 | core、llm、storage |
 | `storage` | ✅ M3 | PostgreSQL（JPA + Flyway）、pgvector、S3 物件儲存、表格事實（doc_table／table_fact、v_fact 檢視）；DuckDB 暫不需要 | core |
 | `graph` | 規劃中（M3.5） | 輕量圖譜：縣市／議題／實體／摘要節點，PostgreSQL 持久化、JGraphT 記憶體查詢（GraphRAG，見 docs/plans/2026-11-06-GraphRAG-整合規劃.md） | core、storage |
-| `mcp` | 規劃中（M4） | Spring AI MCP Server（`@McpTool`）、查詢 agent（含跨文件全局分析） | core、storage、llm、graph |
+| `mcp` | 🟡 M4 工具 | MCP 工具（`@McpTool`：專案、目錄、指標選擇、查數據、來源、段落檢索），呼叫 pipeline 服務；查詢 agent 規劃中 | core、storage、llm、pipeline（graph 之後） |
 | `api` | ✅ M2a（點數 M2b） | Spring Boot 應用：REST 上傳、任務查詢、背景解析 worker；之後加點數 Gateway | 全部 |
 | `profiles/` | 🟡 領域與預設議題 | 行業 YAML（非 Maven 模組）；目前含 id、name、description、seedTopics，表格規則等 M3 再加 | — |
 | `deploy/` | ✅ M1 | docker-compose 與環境設定（非 Maven 模組） | — |

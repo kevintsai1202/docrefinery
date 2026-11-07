@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  docrefinery-mcp：對外的 MCP 工具（M4）。工具只呼叫 pipeline 的服務（TableDataService、DocumentSearchService），
+  不相依 api；執行期設定（門檻、租戶）由 api 透過 McpEnvironment 提供。MCP 伺服器（Streamable HTTP）由 api 的
+  spring-ai-starter-mcp-server-webmvc 自動組裝，掃描本模組的 @McpTool。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.docrefinery</groupId>
+        <artifactId>docrefinery-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>docrefinery-mcp</artifactId>
+    <name>Docrefinery MCP</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.docrefinery</groupId>
+            <artifactId>docrefinery-pipeline</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-mcp-annotations</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

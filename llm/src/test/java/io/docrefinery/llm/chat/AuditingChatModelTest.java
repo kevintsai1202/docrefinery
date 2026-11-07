@@ -57,6 +57,31 @@ class AuditingChatModelTest {
         assertThat(r.outputChars()).isEqualTo(2);
     }
 
+    /** 工具呼叫（MCP）：工具回傳內容與助理的工具呼叫參數送出前也要遮罩，稽核紀錄記工具名稱。 */
+    @Test
+    void masksToolCallsAndToolResponses() {
+        delegate.reply = "已查到";
+        AssistantMessage assistant = AssistantMessage.builder().content("")
+                .toolCalls(List.of(new AssistantMessage.ToolCall("c1", "function", "query_table_facts",
+                        "{\"note\":\"A123456789\"}")))
+                .build();
+        org.springframework.ai.chat.messages.ToolResponseMessage tool =
+                org.springframework.ai.chat.messages.ToolResponseMessage.builder()
+                        .responses(List.of(new org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse(
+                                "c1", "query_table_facts", "{\"owner\":\"B223456789\"}")))
+                        .build();
+
+        AiCallContext.call("mcp", "t", () -> model.call(new Prompt(List.of(new UserMessage("查數據"), assistant, tool))));
+
+        var sent = delegate.lastPrompt.getInstructions();
+        assertThat(((AssistantMessage) sent.get(1)).getToolCalls().getFirst().arguments())
+                .contains("[身分證字號]").doesNotContain("A123456789");
+        assertThat(((org.springframework.ai.chat.messages.ToolResponseMessage) sent.get(2)).getResponses().getFirst()
+                .responseData()).contains("[身分證字號]").doesNotContain("B223456789");
+        assertThat(AuditingChatModel.auditText(sent.get(2))).startsWith("tool_response query_table_facts");
+        assertThat(records.getFirst().status()).isEqualTo(AiCallRecord.Status.SUCCESS);
+    }
+
     /** 推理模型可能把輸出額度用在推理上，可見回應是空的：一律視為失敗。 */
     @Test
     void emptyContentIsFailure() {

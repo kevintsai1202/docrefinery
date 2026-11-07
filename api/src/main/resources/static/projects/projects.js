@@ -79,6 +79,7 @@
     $('detail').hidden = false;
     $('projectTitle').textContent = p.name;
     $('schemaLink').href = `schema.html?project=${encodeURIComponent(p.id)}`;
+    $('progressLink').href = `progress.html?project=${encodeURIComponent(p.id)}`;
     $('projectDomain').textContent = `領域：${domainName(p.domain)}`;
     $('suggestBtn').disabled = !p.domain;
     for (const b of $('projectList').querySelectorAll('button')) {

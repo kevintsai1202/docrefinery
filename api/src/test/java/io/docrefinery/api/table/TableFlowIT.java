@@ -190,6 +190,16 @@ class TableFlowIT {
         assertThat(exact.path("facts")).hasSize(2);
         assertThat(exact.path("facts").findValuesAsString("indicator")).containsOnly("年增率");
 
+        // 處理時間軸：上傳、解析、表格入庫、對齊完成；沒有議題的專案歸類與摘要為略過
+        JsonNode timeline = json(mvc.perform(get("/api/v1/documents/{id}/timeline", docId)).andExpect(status().isOk()));
+        assertThat(timeline.findValuesAsString("stage"))
+                .containsExactly("upload", "parse", "index", "classify", "summary", "table", "align");
+        assertThat(timeline.get(1).path("status").asString()).isEqualTo("DONE");
+        assertThat(timeline.get(3).path("status").asString()).isEqualTo("SKIPPED");
+        assertThat(timeline.get(5).path("status").asString()).isEqualTo("DONE");
+        assertThat(timeline.get(5).path("counts").path("facts").asInt()).isEqualTo(8);
+        assertThat(timeline.get(6).path("status").asString()).isEqualTo("DONE");
+
         // 抽樣核對：抽 3 筆 → 核對一筆 OK、一筆 WRONG（填正確值）→ 依文件統計正確率；再抽不會重複
         JsonNode sampled = json(mvc.perform(post("/api/v1/projects/{id}/checks/sample", projectId)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"size\":3}")).andExpect(status().isOk()));

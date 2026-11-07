@@ -58,6 +58,23 @@ public class TableConfig {
                 () -> props.worker().enabled() && settings.workerEnabled());
     }
 
+    /** 公開資料更新字典（行政區）；來源網址在設定頁。 */
+    @Bean
+    io.docrefinery.api.project.RegionDictionarySync regionDictionarySync(
+            io.docrefinery.api.project.ProjectSchemaService schema, RuntimeSettings settings) {
+        return new io.docrefinery.api.project.RegionDictionarySync(schema,
+                () -> settings.raw("dictionary.region-source-url", null));
+    }
+
+    /** 表格資料查詢服務（REST 與 MCP 共用）；Jev 沒設金鑰時指標選擇只用字面相近度。 */
+    @Bean
+    io.docrefinery.pipeline.table.query.TableDataService tableDataService(
+            io.docrefinery.storage.table.FactQueryStore query, io.docrefinery.storage.schema.ProjectSchemaStore schema,
+            ObjectProvider<JevClient> jev) {
+        return new io.docrefinery.pipeline.table.query.TableDataService(query, schema,
+                new io.docrefinery.pipeline.table.query.IndicatorResolver(jev.getIfAvailable()));
+    }
+
     /** 啟動時為每個領域建立 v_fact_&lt;領域&gt; 檢視。 */
     @Bean
     ApplicationRunner tableDomainViews(ProfileCatalog profiles, TableFactStore store) {

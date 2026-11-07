@@ -65,7 +65,7 @@ public final class TableAligner {
     }
 
     /** 字典中的一個對應。 */
-    private record Entry(String code, String value, String replacedBy) {
+    private record Entry(String code, String value, String replacedBy, String parent) {
     }
 
     /** 正規化鍵 → 對應（可能多個維度）。 */
@@ -93,9 +93,9 @@ public final class TableAligner {
                 dimensionNames.putIfAbsent(alias, d.code());
             }
             for (DimensionValueRow v : d.values()) {
-                add(v.value(), new Entry(d.code(), v.value(), v.replacedBy()));
+                add(v.value(), new Entry(d.code(), v.value(), v.replacedBy(), v.parentValue()));
                 for (String s : v.synonyms()) {
-                    add(s, new Entry(d.code(), v.value(), v.replacedBy()));
+                    add(s, new Entry(d.code(), v.value(), v.replacedBy(), v.parentValue()));
                 }
             }
         }
@@ -166,6 +166,10 @@ public final class TableAligner {
                         dims.put(e.code() + "_published", e.value());
                     } else {
                         dims.put(e.code(), e.value());
+                    }
+                    // 行政區帶出所屬縣市（「大里區」→ 臺中市）
+                    if ("district".equals(e.code()) && e.parent() != null) {
+                        dims.putIfAbsent("region", e.parent());
                     }
                 }
             }

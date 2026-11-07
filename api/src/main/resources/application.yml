@@ -7,6 +7,15 @@ server:
 spring:
   application:
     name: docrefinery
+  ai:
+    mcp:
+      server:
+        # M4：對外 MCP 工具（docrefinery-mcp 的 @McpTool），端點 /mcp（Streamable HTTP）
+        name: docrefinery
+        version: 0.1.0
+        type: SYNC
+        protocol: STREAMABLE
+        instructions: "Docrefinery 文件與統計數據查詢。先 list_projects、list_project_catalog，用 resolve_indicators 選指標，再 query_table_facts；回答附 get_fact_source 的報告與頁碼。"
   task:
     scheduling:
       # 背景工作（解析、建索引、歸類、摘要、表格入庫、對齊）各自一條執行緒，慢的不會擋住快的
