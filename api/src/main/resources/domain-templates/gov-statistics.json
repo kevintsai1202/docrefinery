@@ -579,6 +579,75 @@
           "source": "BUILTIN"
         }
       ]
+    },
+    {
+      "code": "occupation",
+      "name": "職業",
+      "description": "職業大類（職業標準分類）；薪資調查另有合併的類別",
+      "required": false,
+      "values": [
+        {
+          "value": "民意代表、主管及經理人員",
+          "synonyms": [
+            "主管及經理人員"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "專業人員",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "技術員及助理專業人員",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "事務支援人員",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "服務及銷售工作人員",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "農、林、漁、牧業生產人員",
+          "synonyms": [
+            "農林漁牧業生產人員"
+          ],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "技藝有關工作人員",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "機械設備操作及組裝人員",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "基層技術工及勞力工",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "主管及監督人員",
+          "synonyms": [],
+          "source": "BUILTIN"
+        },
+        {
+          "value": "技藝、機械設備操作及組裝人員",
+          "synonyms": [
+            "技藝機械設備操作及組裝人員"
+          ],
+          "source": "BUILTIN"
+        }
+      ]
     }
   ]
 }

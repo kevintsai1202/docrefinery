@@ -87,7 +87,7 @@ class ProjectSchemaFlowIT {
         JsonNode after = json(mvc.perform(get("/api/v1/projects/{id}/schema", id)));
         assertThat(after.path("categories").size()).isEqualTo(2);
         assertThat(after.path("categories").get(0).path("name").asString()).isEqualTo("人力");
-        assertThat(after.path("dimensions").size()).isEqualTo(6);
+        assertThat(after.path("dimensions").size()).isEqualTo(7);
 
         // 修改紀錄：誰改了哪些
         JsonNode history = json(mvc.perform(get("/api/v1/projects/{id}/schema/history", id)).andExpect(status().isOk()));

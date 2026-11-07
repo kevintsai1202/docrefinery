@@ -56,7 +56,16 @@ public final class TableRulesJson {
             types.add(new TableType(id, name, text(t, "description"), regex(text(t, "rowPattern")),
                     strings(t.path("rowKeywords")), regex(text(t, "headerPattern"))));
         }
-        return new TableRules(units, labelUnits, titles, types, strings(root.path("missingMarkers")));
+        java.util.Map<String, TableRules.UnitConversion> conversions = new java.util.LinkedHashMap<>();
+        for (var e : root.path("unitConversions").properties()) {
+            JsonNode v = e.getValue();
+            if (!v.isArray() || v.size() != 2 || !v.get(1).isNumber()) {
+                throw new IllegalArgumentException("單位倍率格式須為 \"原單位\": [\"標準單位\", 倍率]：" + e.getKey());
+            }
+            conversions.put(e.getKey(), new TableRules.UnitConversion(v.get(0).asString(), v.get(1).decimalValue()));
+        }
+        return new TableRules(units, labelUnits, titles, types, strings(root.path("missingMarkers")),
+                strings(root.path("totalMarkers")), conversions);
     }
 
     /** 驗證後以縮排格式輸出（設定頁顯示用）。 */

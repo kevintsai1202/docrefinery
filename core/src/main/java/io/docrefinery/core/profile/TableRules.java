@@ -11,12 +11,31 @@ import java.util.List;
  * @param titlePatterns 表名的正規表示式，依序比對（前面的優先），例如 {@code ^(?:附\s*)?表\s*\d+}
  * @param types         表格類型，依序比對規則
  * @param missingMarkers 缺值記號（整格等於其一即視為缺值，不算驗證失敗），例如「---」表示樣本過少
+ * @param totalMarkers   彙總標籤（總計、合計、平均…）：該格為彙總值，不是維度值
+ * @param unitConversions 單位倍率：原單位 → 標準單位與倍率（千人 → 人 ×1000）
  */
 public record TableRules(List<String> unitPatterns, List<String> labelUnits, List<String> titlePatterns,
-                         List<TableType> types, List<String> missingMarkers) {
+                         List<TableType> types, List<String> missingMarkers, List<String> totalMarkers,
+                         java.util.Map<String, UnitConversion> unitConversions) {
+
+    /**
+     * 單位換算。
+     *
+     * @param unit   標準單位
+     * @param factor 倍率
+     */
+    public record UnitConversion(String unit, java.math.BigDecimal factor) {
+    }
 
     /** 沒有表格規則。 */
-    public static final TableRules NONE = new TableRules(List.of(), List.of(), List.of(), List.of(), List.of());
+    public static final TableRules NONE = new TableRules(List.of(), List.of(), List.of(), List.of(), List.of(),
+            List.of(), java.util.Map.of());
+
+    /** 沒有彙總標籤與單位倍率的規則（階段 A 以前的建構方式）。 */
+    public TableRules(List<String> unitPatterns, List<String> labelUnits, List<String> titlePatterns,
+                      List<TableType> types, List<String> missingMarkers) {
+        this(unitPatterns, labelUnits, titlePatterns, types, missingMarkers, List.of(), java.util.Map.of());
+    }
 
     public TableRules {
         unitPatterns = unitPatterns == null ? List.of() : List.copyOf(unitPatterns);
@@ -24,6 +43,8 @@ public record TableRules(List<String> unitPatterns, List<String> labelUnits, Lis
         titlePatterns = titlePatterns == null ? List.of() : List.copyOf(titlePatterns);
         types = types == null ? List.of() : List.copyOf(types);
         missingMarkers = missingMarkers == null ? List.of() : List.copyOf(missingMarkers);
+        totalMarkers = totalMarkers == null ? List.of() : List.copyOf(totalMarkers);
+        unitConversions = unitConversions == null ? java.util.Map.of() : java.util.Map.copyOf(unitConversions);
     }
 
     /** 是否有設定表格類型（沒有就不做表格入庫）。 */

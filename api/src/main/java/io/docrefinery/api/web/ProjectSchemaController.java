@@ -59,6 +59,34 @@ public class ProjectSchemaController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "專案不存在或沒有領域：" + id));
     }
 
+    /** 指定標籤對應的輸入。 */
+    public record AcceptCandidate(String label, String dimension, String value) {
+    }
+
+    /** 待確認的標籤（對不到維度值），status 預設 PENDING。 */
+    @GetMapping("/candidates")
+    public List<io.docrefinery.storage.table.CandidateRow> candidates(@PathVariable UUID id,
+            @RequestParam(required = false) String status) {
+        schema.get(id).orElseThrow(() -> notFound(id));
+        return schema.candidates(id, status);
+    }
+
+    /** 接受：把標籤加為維度標準值的同義詞（或新增標準值），之後自動重新對齊。 */
+    @PostMapping("/candidates/accept")
+    public SchemaView accept(@PathVariable UUID id, @RequestBody AcceptCandidate body,
+                             @RequestParam(required = false) String actor) {
+        return schema.acceptCandidate(id, body.label(), body.dimension(), body.value(), actor)
+                .orElseThrow(() -> notFound(id));
+    }
+
+    /** 忽略：標籤不是維度值（例如指標名稱）。 */
+    @PostMapping("/candidates/ignore")
+    public void ignore(@PathVariable UUID id, @RequestBody AcceptCandidate body) {
+        if (!schema.ignoreCandidate(id, body.label())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到待確認標籤：" + body.label());
+        }
+    }
+
     /** 定義的修改紀錄，新到舊。 */
     @GetMapping("/history")
     public List<SchemaAudit> history(@PathVariable UUID id) {

@@ -90,6 +90,8 @@ class TableFlowIT {
     TableWorker tableWorker;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    TableAlignWorker alignWorker;
 
     @Test
     void statisticalTablesAreStoredAsFacts() throws Exception {
@@ -127,6 +129,31 @@ class TableFlowIT {
         assertThat(male2025).isEqualByComparingTo("443");
         assertThat(jdbc.sql("SELECT unit FROM v_table_fact WHERE row_item = '男性 (千人)' AND period = '2025'")
                 .query(String.class).single()).isEqualTo("千人");
+
+        // 對齊（階段 B）：表名命中「非典型」→ 人力運用；「男性 (千人)」→ 性別＝男，千人換算成人
+        assertThat(alignWorker.runOnce()).isTrue();
+        assertThat(alignWorker.runOnce()).isFalse();
+        assertThat(jdbc.sql("SELECT category_code FROM doc_table WHERE document_id = CAST(? AS uuid)").param(docId)
+                .query(String.class).single()).isEqualTo("manpower");
+        assertThat(jdbc.sql("""
+                SELECT std_value FROM v_table_fact WHERE document_id = CAST(? AS uuid)
+                  AND dimensions ->> 'sex' = '男' AND period = '2025'
+                """).param(docId).query(BigDecimal.class).single()).isEqualByComparingTo("443000");
+        // 對不到的標籤進待確認清單；接受「女性」→ 新增同義詞（已存在則不重複），之後自動重新對齊
+        JsonNode candidates = json(mvc.perform(get("/api/v1/projects/{id}/schema/candidates", projectId))
+                .andExpect(status().isOk()));
+        assertThat(candidates.findValuesAsString("normalizedLabel")).contains("總就業人數", "年增率");
+        mvc.perform(post("/api/v1/projects/{id}/schema/candidates/accept", projectId).param("actor", "王小明")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"總就業人數\",\"dimension\":\"sex\",\"value\":\"不分性別\"}"))
+                .andExpect(status().isOk());
+        assertThat(jdbc.sql("SELECT align_status FROM document WHERE id = CAST(? AS uuid)").param(docId)
+                .query(String.class).single()).isEqualTo("PENDING");
+        assertThat(alignWorker.runOnce()).isTrue();
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM v_table_fact WHERE document_id = CAST(? AS uuid)
+                  AND dimensions ->> 'sex' = '不分性別'
+                """).param(docId).query(Long.class).single()).isEqualTo(2L);
 
         // 表格規則在設定頁調整：正規表示式有誤會被拒絕（400），不會存進資料庫
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders

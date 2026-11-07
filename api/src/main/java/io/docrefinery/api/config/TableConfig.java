@@ -40,6 +40,23 @@ public class TableConfig {
         return new TableWorkerScheduler(worker, () -> props.worker().enabled() && settings.workerEnabled());
     }
 
+    /** 對齊（M3 階段 B）：表格歸種類、標籤對齊維度、單位換算；Jev 沒設金鑰時只用關鍵字與同文件沿用。 */
+    @Bean
+    io.docrefinery.api.table.TableAlignWorker tableAlignWorker(TableFactStore store,
+            io.docrefinery.storage.schema.ProjectSchemaStore schema, ObjectProvider<JevClient> jev,
+            RuntimeSettings settings, DocrefineryProperties props, Clock clock) {
+        return new io.docrefinery.api.table.TableAlignWorker(store, schema,
+                new io.docrefinery.pipeline.table.align.TableCategorizer(jev.getIfAvailable()), settings, clock,
+                props.worker().classifyLease());
+    }
+
+    @Bean
+    io.docrefinery.api.table.TableAlignScheduler tableAlignScheduler(io.docrefinery.api.table.TableAlignWorker worker,
+            RuntimeSettings settings, DocrefineryProperties props) {
+        return new io.docrefinery.api.table.TableAlignScheduler(worker,
+                () -> props.worker().enabled() && settings.workerEnabled());
+    }
+
     /** 啟動時為每個領域建立 v_fact_&lt;領域&gt; 檢視。 */
     @Bean
     ApplicationRunner tableDomainViews(ProfileCatalog profiles, TableFactStore store) {

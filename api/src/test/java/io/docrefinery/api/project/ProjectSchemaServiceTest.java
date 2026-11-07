@@ -22,7 +22,7 @@ class ProjectSchemaServiceTest {
 
         assertThat(t.categories()).extracting(CategoryRow::code).contains("manpower", "wage", "family-income");
         assertThat(t.dimensions()).extracting(DimensionRow::code)
-                .containsExactly("region", "sex", "age_group", "education", "marital", "industry");
+                .containsExactly("region", "sex", "age_group", "education", "marital", "industry", "occupation");
         DimensionRow region = t.dimensions().getFirst();
         assertThat(region.values()).hasSize(27);
         DimensionValueRow taipeiCounty = region.values().stream().filter(v -> v.value().equals("臺北縣"))

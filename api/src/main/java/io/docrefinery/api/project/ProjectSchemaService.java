@@ -42,11 +42,15 @@ public class ProjectSchemaService {
     private final ProjectSchemaStore store;
     private final ProjectService projects;
     private final Clock clock;
+    /** 表格事實：定義或字典修改後重設對齊（背景重跑），以及待確認標籤。 */
+    private final io.docrefinery.storage.table.TableFactStore tables;
 
-    public ProjectSchemaService(ProjectSchemaStore store, ProjectService projects, Clock clock) {
+    public ProjectSchemaService(ProjectSchemaStore store, ProjectService projects, Clock clock,
+                                io.docrefinery.storage.table.TableFactStore tables) {
         this.store = store;
         this.projects = projects;
         this.clock = clock;
+        this.tables = tables;
     }
 
     /**
@@ -84,8 +88,11 @@ public class ProjectSchemaService {
         Template t = template(domain.get());
         List<CategoryRow> categories = mergeByCode(store.categories(projectId), t.categories(), CategoryRow::code);
         List<DimensionRow> dimensions = mergeByCode(store.dimensions(projectId), t.dimensions(), DimensionRow::code);
-        store.replaceCategories(projectId, categories, actor(actor), clock.instant());
-        store.replaceDimensions(projectId, dimensions, actor(actor), clock.instant());
+        boolean changed = store.replaceCategories(projectId, categories, actor(actor), clock.instant());
+        changed |= store.replaceDimensions(projectId, dimensions, actor(actor), clock.instant());
+        if (changed) {
+            tables.resetAlign(projectId);
+        }
         return get(projectId);
     }
 
@@ -110,7 +117,10 @@ public class ProjectSchemaService {
             return Optional.empty();
         }
         List<CategoryRow> rows = validateCategories(input == null ? List.of() : input);
-        store.replaceCategories(projectId, rows, actor(actor), clock.instant());
+        if (store.replaceCategories(projectId, rows, actor(actor), clock.instant())) {
+            // 種類改變：已入庫文件的對齊重設，背景重新歸類（不重新抽表格）
+            tables.resetAlign(projectId);
+        }
         return get(projectId);
     }
 
@@ -125,8 +135,73 @@ public class ProjectSchemaService {
             return Optional.empty();
         }
         List<DimensionRow> rows = validateDimensions(input == null ? List.of() : input);
-        store.replaceDimensions(projectId, rows, actor(actor), clock.instant());
+        if (store.replaceDimensions(projectId, rows, actor(actor), clock.instant())) {
+            // 維度或字典改變：已入庫文件重新對齊
+            tables.resetAlign(projectId);
+        }
         return get(projectId);
+    }
+
+    /** 待確認的標籤（對不到維度值），依次數多到少。 */
+    @Transactional(readOnly = true)
+    public List<io.docrefinery.storage.table.CandidateRow> candidates(UUID projectId, String status) {
+        return tables.candidates(projectId, status == null ? "PENDING" : status, 500);
+    }
+
+    /**
+     * 接受一個待確認標籤：加為維度標準值的同義詞（標準值不存在就新增），寫修改紀錄，標記已處理並重新對齊。
+     *
+     * @throws InvalidInputException 維度不存在、標準值空白
+     */
+    @Transactional
+    public Optional<SchemaView> acceptCandidate(UUID projectId, String label, String dimensionCode, String value,
+                                                String actor) {
+        if (!projects.exists(projectId)) {
+            return Optional.empty();
+        }
+        String v = value == null ? "" : value.strip();
+        if (v.isEmpty() || label == null || label.isBlank()) {
+            throw new InvalidInputException("須指定標籤與標準值");
+        }
+        List<DimensionRow> dims = new ArrayList<>(store.dimensions(projectId));
+        int idx = -1;
+        for (int i = 0; i < dims.size(); i++) {
+            if (dims.get(i).code().equals(dimensionCode)) {
+                idx = i;
+            }
+        }
+        if (idx < 0) {
+            throw new InvalidInputException("找不到維度：" + dimensionCode);
+        }
+        DimensionRow d = dims.get(idx);
+        List<DimensionValueRow> values = new ArrayList<>(d.values());
+        boolean found = false;
+        for (int i = 0; i < values.size(); i++) {
+            DimensionValueRow x = values.get(i);
+            if (x.value().equals(v)) {
+                found = true;
+                if (!x.value().equals(label) && !x.synonyms().contains(label)) {
+                    List<String> syn = new ArrayList<>(x.synonyms());
+                    syn.add(label);
+                    values.set(i, new DimensionValueRow(x.value(), syn, x.parentValue(), x.validFrom(), x.validTo(),
+                            x.replacedBy(), x.source()));
+                }
+            }
+        }
+        if (!found) {
+            values.add(new DimensionValueRow(v, v.equals(label) ? List.of() : List.of(label), null, null, null, null,
+                    "USER"));
+        }
+        dims.set(idx, new DimensionRow(d.code(), d.name(), d.description(), d.required(), d.source(), values));
+        replaceDimensions(projectId, dims, actor);
+        tables.resolveCandidate(projectId, label, "ACCEPTED", dimensionCode, v, clock.instant());
+        return get(projectId);
+    }
+
+    /** 忽略一個待確認標籤（不是維度值，例如指標名稱）。 */
+    @Transactional
+    public boolean ignoreCandidate(UUID projectId, String label) {
+        return tables.resolveCandidate(projectId, label, "IGNORED", null, null, clock.instant());
     }
 
     @Transactional(readOnly = true)

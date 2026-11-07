@@ -104,7 +104,8 @@ public class TableFactStore {
             insertFacts(tableId, documentId, t.facts());
         }
         jdbc.sql("""
-                UPDATE document SET table_status = 'EXTRACTED', table_error = NULL, table_parsed_id = :parsed
+                UPDATE document SET table_status = 'EXTRACTED', table_error = NULL, table_parsed_id = :parsed,
+                    align_status = 'PENDING'
                 WHERE id = :id
                 """).param("parsed", parsedId).param("id", documentId).update();
         return true;
@@ -128,6 +129,152 @@ public class TableFactStore {
                 VALUES (:table, :doc, :row, :col, CAST(:rowLabels AS jsonb), CAST(:colLabels AS jsonb), :period, :unit,
                     :value, :raw, :valid, :issue)
                 """, batch);
+    }
+
+    // ---------- 對齊（M3 階段 B） ----------
+
+    /** 領取一份待對齊文件：表格已入庫，對齊 PENDING 或 ALIGNING 租約過期。 */
+    @Transactional
+    public Optional<AlignClaim> claimAlign(Instant now, Duration lease) {
+        Optional<UUID> id = jdbc.sql("""
+                UPDATE document SET align_status = 'ALIGNING', align_started_at = :now, align_error = NULL
+                WHERE id = (
+                    SELECT d.id FROM document d
+                    WHERE d.table_status = 'EXTRACTED'
+                      AND (d.align_status = 'PENDING'
+                           OR (d.align_status = 'ALIGNING' AND d.align_started_at < :expired))
+                    ORDER BY d.created_at
+                    LIMIT 1
+                    FOR UPDATE OF d SKIP LOCKED)
+                RETURNING id
+                """)
+                .param("now", Timestamp.from(now))
+                .param("expired", Timestamp.from(now.minus(lease)))
+                .query(UUID.class).optional();
+        return id.map(docId -> jdbc.sql("""
+                SELECT d.id, d.project_id, p.domain FROM document d JOIN project p ON p.id = d.project_id
+                WHERE d.id = ?
+                """).param(docId).query((rs, n) -> new AlignClaim(rs.getObject("id", UUID.class),
+                rs.getObject("project_id", UUID.class), rs.getString("domain"))).single());
+    }
+
+    /** 對齊輸入：文件的表格（依序）與事實。 */
+    public List<AlignTable> alignInputs(UUID documentId) {
+        Map<UUID, String> titles = new java.util.LinkedHashMap<>();
+        jdbc.sql("SELECT id, title FROM doc_table WHERE document_id = ? ORDER BY ordinal").param(documentId)
+                .query((rs, n) -> titles.put(rs.getObject("id", UUID.class), rs.getString("title"))).list();
+        Map<UUID, List<AlignTable.Fact>> facts = new java.util.HashMap<>();
+        jdbc.sql("""
+                SELECT id, table_id, row_labels, col_labels, unit, value FROM table_fact
+                WHERE document_id = ? ORDER BY table_id, row_no, col_no
+                """).param(documentId).query((rs, n) -> facts.computeIfAbsent(rs.getObject("table_id", UUID.class),
+                        k -> new java.util.ArrayList<>()).add(new AlignTable.Fact(rs.getLong("id"),
+                        json.readValue(rs.getString("row_labels"), STRING_LIST),
+                        json.readValue(rs.getString("col_labels"), STRING_LIST), rs.getString("unit"),
+                        rs.getBigDecimal("value")))).list();
+        List<AlignTable> out = new java.util.ArrayList<>();
+        titles.forEach((id, title) -> out.add(new AlignTable(id, title, facts.getOrDefault(id, List.of()))));
+        return out;
+    }
+
+    /**
+     * 寫入對齊結果並標記 ALIGNED；途中被重設（定義修改、重新入庫）則捨棄。
+     *
+     * @return 是否寫入
+     */
+    @Transactional
+    public boolean applyAlignment(UUID documentId, AlignResult result) {
+        String status = jdbc.sql("SELECT align_status FROM document WHERE id = ? FOR UPDATE").param(documentId)
+                .query(String.class).optional().orElse(null);
+        if (!"ALIGNING".equals(status)) {
+            return false;
+        }
+        for (AlignResult.Table t : result.tables()) {
+            jdbc.sql("""
+                    UPDATE doc_table SET category_code = :code, category_source = :source,
+                        category_confidence = :confidence, align_issues = CAST(:issues AS jsonb)
+                    WHERE id = :id
+                    """).param("code", t.categoryCode()).param("source", t.categorySource())
+                    .param("confidence", t.categoryConfidence()).param("issues", json.writeValueAsString(t.issues()))
+                    .param("id", t.tableId()).update();
+        }
+        MapSqlParameterSource[] batch = result.facts().stream().map(f -> new MapSqlParameterSource()
+                .addValue("id", f.id()).addValue("dims", json.writeValueAsString(f.dimensions()))
+                .addValue("total", f.total()).addValue("std", f.stdValue()).addValue("unit", truncate(f.stdUnit(), 64)))
+                .toArray(MapSqlParameterSource[]::new);
+        if (batch.length > 0) {
+            named.batchUpdate("""
+                    UPDATE table_fact SET dimensions = CAST(:dims AS jsonb), is_total = :total, std_value = :std,
+                        std_unit = :unit WHERE id = :id
+                    """, batch);
+        }
+        jdbc.sql("UPDATE document SET align_status = 'ALIGNED', align_error = NULL WHERE id = ?")
+                .param(documentId).update();
+        return true;
+    }
+
+    /** 標記對齊失敗。 */
+    public void markAlignFailed(UUID documentId, String error) {
+        jdbc.sql("UPDATE document SET align_status = 'FAILED', align_error = :error WHERE id = :id")
+                .param("error", error).param("id", documentId).update();
+    }
+
+    /**
+     * 專案的定義或字典修改：已入庫文件的對齊重設為 PENDING（背景重跑，不重新抽表格）。
+     * 尚未處理的待確認標籤一併清除，由重新對齊重新產生（字典補上後已對得到的標籤就不會殘留）。
+     */
+    @Transactional
+    public int resetAlign(UUID projectId) {
+        jdbc.sql("DELETE FROM alignment_candidate WHERE project_id = ? AND status = 'PENDING'").param(projectId)
+                .update();
+        return jdbc.sql("""
+                UPDATE document SET align_status = 'PENDING', align_error = NULL
+                WHERE project_id = ? AND table_status = 'EXTRACTED'
+                """).param(projectId).update();
+    }
+
+    /** 累積對不到的標籤：新標籤新增；既有的更新次數（取較大值，重跑對齊不會重複累加）與樣本。已處理的不改狀態。 */
+    public void upsertCandidates(UUID projectId, List<CandidateRow> rows, Instant now) {
+        for (CandidateRow c : rows) {
+            jdbc.sql("""
+                    INSERT INTO alignment_candidate (id, project_id, normalized_label, raw_samples, group_label,
+                        occurrences, status, updated_at)
+                    VALUES (:id, :project, :label, CAST(:samples AS jsonb), :group, :n, 'PENDING', :now)
+                    ON CONFLICT (project_id, normalized_label) DO UPDATE SET
+                        occurrences = GREATEST(alignment_candidate.occurrences, EXCLUDED.occurrences),
+                        raw_samples = EXCLUDED.raw_samples, updated_at = EXCLUDED.updated_at
+                    """)
+                    .param("id", UUID.randomUUID()).param("project", projectId)
+                    .param("label", truncate(c.normalizedLabel(), 200))
+                    .param("samples", json.writeValueAsString(c.rawSamples()))
+                    .param("group", truncate(c.groupLabel(), 200)).param("n", c.occurrences())
+                    .param("now", Timestamp.from(now)).update();
+        }
+    }
+
+    /** 專案的待確認標籤，依次數多到少。 */
+    public List<CandidateRow> candidates(UUID projectId, String status, int limit) {
+        return jdbc.sql("""
+                SELECT normalized_label, raw_samples, group_label, occurrences, dimension_code, suggested_value, status
+                FROM alignment_candidate WHERE project_id = :p AND status = :s
+                ORDER BY occurrences DESC, normalized_label LIMIT :limit
+                """).param("p", projectId).param("s", status).param("limit", limit)
+                .query((rs, n) -> new CandidateRow(rs.getString("normalized_label"),
+                        json.readValue(rs.getString("raw_samples"), STRING_LIST), rs.getString("group_label"),
+                        rs.getInt("occurrences"), rs.getString("dimension_code"), rs.getString("suggested_value"),
+                        rs.getString("status")))
+                .list();
+    }
+
+    /** 更新待確認標籤的處理結果。 */
+    public boolean resolveCandidate(UUID projectId, String label, String status, String dimension, String value,
+                                    Instant now) {
+        return jdbc.sql("""
+                UPDATE alignment_candidate SET status = :status, dimension_code = :dim, suggested_value = :value,
+                    updated_at = :now
+                WHERE project_id = :p AND normalized_label = :label
+                """).param("status", status).param("dim", dimension).param("value", value)
+                .param("now", Timestamp.from(now)).param("p", projectId).param("label", label).update() > 0;
     }
 
     /** 領域沒有表格規則：標記 SKIPPED（之後重新解析或改領域時再領）。 */
