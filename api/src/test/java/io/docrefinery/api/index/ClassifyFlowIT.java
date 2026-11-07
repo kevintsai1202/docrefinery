@@ -66,7 +66,9 @@ import tools.jackson.databind.json.JsonMapper;
         // 假金鑰只為了建立相關 Bean；向量模型與 Jev 由下方 @Primary 假實作取代
         "docrefinery.ai.voyage.api-key=it-fake",
         "docrefinery.ai.jev.api-key=it-fake",
-        "docrefinery.ai.llm.api-key="
+        "docrefinery.ai.llm.api-key=",
+        // 至少 5 筆才算足夠：讓專案範圍（3 個切塊）不足時擴大到全庫
+        "docrefinery.search.min-hits=5"
 })
 @AutoConfigureMockMvc
 @Testcontainers
@@ -112,7 +114,7 @@ class ClassifyFlowIT {
                 .content("[{\"name\":\"交通\",\"description\":\"道路、捷運\",\"source\":\"AI\"},"
                         + "{\"name\":\"長期照顧\",\"source\":\"USER\"}]")).andExpect(status().isOk());
         String docId = json(mvc.perform(multipart("/api/v1/documents")
-                .file(new MockMultipartFile("file", "r.pdf", "application/pdf", pdf()))
+                .file(new MockMultipartFile("file", "r.pdf", "application/pdf", pdf(3)))
                 .param("projectId", projectId)).andExpect(status().isAccepted())).path("documentId").asString();
 
         // 解析與建索引之前不會歸類
@@ -134,6 +136,30 @@ class ClassifyFlowIT {
         JsonNode review = json(mvc.perform(get("/api/v1/projects/{id}/review", projectId)).andExpect(status().isOk()));
         assertThat(review.findValuesAsString("topic")).containsExactly("其他", "長期照顧");
         assertThat(review.get(0).path("documentId").asString()).isEqualTo(docId);
+
+        // 多層檢索：專案＋議題 → 專案 → 全庫（另一專案的文件，標示來自其他專案）
+        String otherProject = json(mvc.perform(post("/api/v1/projects").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"另一專案\",\"domain\":\"gov-statistics\"}")).andExpect(status().isCreated()))
+                .path("id").asString();
+        mvc.perform(multipart("/api/v1/documents").file(new MockMultipartFile("file", "o.pdf", "application/pdf", pdf(4)))
+                .param("projectId", otherProject)).andExpect(status().isAccepted());
+        assertThat(parseWorker.runOnce()).isTrue();
+        assertThat(indexWorker.runOnce()).isTrue();
+        JsonNode hits = json(mvc.perform(get("/api/v1/search").param("q", "捷運").param("projectId", projectId)
+                .param("topics", "交通")).andExpect(status().isOk()));
+        assertThat(hits.get(0).path("tier").asString()).isEqualTo("PROJECT_TOPICS");
+        assertThat(hits.get(0).path("content").asString()).startsWith("捷運");
+        assertThat(hits.get(0).path("documentId").asString()).isEqualTo(docId);
+        assertThat(hits.get(0).path("relevance").asDouble()).isEqualTo(0.5);
+        assertThat(hits.findValuesAsString("tier")).contains("PROJECT", "TENANT");
+        JsonNode tenantHit = java.util.stream.StreamSupport.stream(hits.spliterator(), false)
+                .filter(h -> h.path("tier").asString().equals("TENANT")).findFirst().orElseThrow();
+        assertThat(tenantHit.path("projectId").asString()).isEqualTo(otherProject);
+        assertThat(tenantHit.path("otherProject").asBoolean()).isTrue();
+        // 議題須搭配專案；專案不存在 404
+        mvc.perform(get("/api/v1/search").param("q", "x").param("topics", "交通")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/search").param("q", "x").param("projectId", java.util.UUID.randomUUID().toString()))
+                .andExpect(status().isNotFound());
 
         // 人工改判：把歸「其他」的切塊改成「交通」→ 不再待審，保留 AI 原判與覆核者
         String otherChunk = review.get(0).path("chunkId").asString();
@@ -166,9 +192,10 @@ class ClassifyFlowIT {
         return JSON.readTree(r.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
 
-    private static byte[] pdf() throws IOException {
+    /** 產生指定頁數的 PDF（頁數不同，內容雜湊就不同）。 */
+    private static byte[] pdf(int pages) throws IOException {
         try (PDDocument d = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < pages; i++) {
                 d.addPage(new PDPage());
             }
             d.save(out);
@@ -235,6 +262,12 @@ class ClassifyFlowIT {
                     String topic = content.startsWith("捷運") ? "交通" : content.startsWith("天氣") ? "其他" : "長期照顧";
                     double confidence = content.startsWith("長照") ? 0.4 : 0.95;
                     return Map.of("topic", new JevAnswer.Choice(topic, confidence, Map.of(topic, confidence)));
+                }
+
+                /** 重排：一律回 0.5（不連外）。 */
+                @Override
+                public List<Double> relevance(String query, List<String> candidates, String correlationId) {
+                    return candidates.stream().map(c -> 0.5).toList();
                 }
             };
         }

@@ -3,6 +3,7 @@ package io.docrefinery.pipeline.search;
 import io.docrefinery.core.embedding.TextEmbedder;
 import io.docrefinery.storage.chunk.ChunkHit;
 import io.docrefinery.storage.chunk.DocumentChunkStore;
+import io.docrefinery.storage.chunk.SearchScope;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,14 +28,16 @@ public class HybridSearch {
         this.candidates = candidates;
     }
 
-    /** 查詢；空白查詢回傳空清單。 */
-    public List<SearchResult> search(String tenantId, String query, int k) {
+    /**
+     * 在指定範圍內查詢；空白查詢回傳空清單。同一切塊被多份文件共用時以切塊 id 去重（保留第一筆）。
+     */
+    public List<SearchResult> search(SearchScope scope, String query, int k) {
         if (query == null || query.isBlank()) {
             return List.of();
         }
         String q = query.strip();
-        List<ChunkHit> vector = store.searchVector(tenantId, embedder.embedQuery(q), candidates);
-        List<ChunkHit> keyword = store.searchKeyword(tenantId, q, candidates);
+        List<ChunkHit> vector = store.searchVector(scope, embedder.embedQuery(q), candidates);
+        List<ChunkHit> keyword = store.searchKeyword(scope, q, candidates);
 
         Map<UUID, ChunkHit> keywordById = new LinkedHashMap<>();
         keyword.forEach(h -> keywordById.putIfAbsent(h.id(), h));

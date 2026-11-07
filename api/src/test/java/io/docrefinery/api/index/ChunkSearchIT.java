@@ -105,7 +105,7 @@ class ChunkSearchIT {
         assertThat(indexWorker.runOnce()).isFalse();
         assertThat(store.indexStatus(docId)).contains("INDEXED");
 
-        List<SearchResult> r = search.search("default", "失業", 10);
+        List<SearchResult> r = search.search(io.docrefinery.storage.chunk.SearchScope.tenant("default"), "失業", 10);
 
         // 兩軌都命中（內容含「失業」且語意相近）排第一；含「失業」但語意遠的仍排在向量單軌之前
         assertThat(r.get(0).hit().content()).contains("失業者尋職期間");

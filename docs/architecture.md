@@ -21,12 +21,12 @@ flowchart LR
     profiles["領域設定<br/>profiles/*.yaml"]
     suggest["AI 建議議題<br/>TopicSuggester"]
     indexer["背景建索引 worker<br/>結構切塊 → 覆蓋率檢查 → 向量化"]
-    search["雙軌檢索<br/>向量＋關鍵字合併"]
+    search["多層檢索 /api/v1/search<br/>專案＋議題 → 專案 → 全庫<br/>雙軌＋Jev 重排"]
     llm["llm：LLMGateway<br/>遮罩、稽核、重試"]
     credit["點數 Gateway（M2b）"]:::plan
     pipeline["清洗入庫 pipeline（M3）<br/>表格分類 → 對齊 → 驗證"]:::plan
     classifier["議題歸類 worker<br/>每個切塊 Jev Choice（議題＋其他）<br/>低信心／其他 → 待審"]
-    classify["Jev 重排、報告×議題摘要（M3.5）"]:::plan
+    classify["報告×議題摘要（M3.5）"]:::plan
     graphsvc["graph（M3.5）<br/>JGraphT 記憶體圖譜"]:::plan
     mcp["MCP Server（M4）<br/>全局分析 agent"]:::plan
   end
@@ -88,9 +88,9 @@ flowchart LR
 flowchart BT
   core["core<br/>UnifiedDoc、ParserAdapter、ObjectStore、TaskStatus、<br/>MarkdownRenderer、TextEmbedder、DomainProfile"]
   adapters["adapters<br/>DoclingAdapter、MinerUAdapter、PdfPageCounter"]
-  storage["storage<br/>JPA + Flyway（V1～V7）、S3ObjectStore、<br/>DocumentChunkStore、ChunkTopicStore"]
+  storage["storage<br/>JPA + Flyway（V1～V8）、S3ObjectStore、<br/>DocumentChunkStore、ChunkTopicStore"]
   llm["llm<br/>AuditingChatModel、LlmGateway、JevClient、<br/>VoyageEmbedder、RetryPolicy"]
-  pipeline["pipeline<br/>StructuralChunker、ChunkIndexer、<br/>ChunkClassifier、HybridSearch"]
+  pipeline["pipeline<br/>StructuralChunker、ChunkIndexer、<br/>ChunkClassifier、HybridSearch、TieredSearch"]
   api["api<br/>Spring Boot 應用"]
   audit["audit（M3，Embabel）"]:::plan
   mcp["mcp（M4）"]:::plan

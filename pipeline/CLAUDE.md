@@ -9,7 +9,7 @@ pipeline 是解析之後的**確定性**處理流程，由設定檔驅動，不�
 **放這裡**
 - `chunk`：`StructuralChunker` 依結構切塊並做覆蓋率檢查。相關型別有 `Chunk`、`ChunkerOptions`、`SkippedBlock`、`ChunkResult`、`ChunkCoverageException`。
 - `index`：`ChunkIndexer` 依序做切塊 → 向量化 → 透過 `DocumentChunkStore.replaceChunks` 整批寫入。
-- `search`：`HybridSearch` 合併兩軌檢索結果。兩軌都命中的排最前，其次只中向量的，最後只中關鍵字的。
+- `search`：`HybridSearch` 在指定範圍內合併兩軌結果：兩軌都命中的排最前，其次只中向量的，最後只中關鍵字的。`TieredSearch` 是多層檢索：依專案＋議題 → 專案 → 全庫由窄到寬查，再用 Jev 重排。
 - `classify`：`ChunkClassifier` 為每個切塊送一題 Jev Choice，選項是專案議題加「其他」；歸到「其他」或信心低於門檻的標為待審。
 - 之後（M3）：表格分類、欄位對齊、正規化、驗證；Jev 重排、報告×議題摘要。
 
@@ -56,6 +56,16 @@ mvn -pl api -am clean verify "-Dtest=NoSuch*" "-Dsurefire.failIfNoSpecifiedTests
 - **人工改判**：改判後 `topic` 為人工指定、`ai_topic` 保留 Jev 原判，且不再待審。自動歸類不會蓋掉人工結果；專案議題內容改變或重建索引時，人工結果會連同 AI 結果一起清除。只改議題順序、或原樣儲存，不會重新歸類。
 - AI 建議議題時會濾掉「其他」。
 - **成本**：專案議題一改，整個專案的文件都會重新歸類，每個切塊一次 Jev 呼叫。同專案內多份文件共用同一份解析結果時，每份都會各付一次。從同解析結果的文件複製結果是後續優化，尚未實作。
+
+## 多層檢索規則（TieredSearch）
+
+- 層級：有議題時先查 `PROJECT_TOPICS`，議題條件來自該文件在 `chunk_topic` 的歸類（含人工改判）；接著 `PROJECT`；最後 `TENANT`（全庫）。沒帶專案時只查全庫。
+- 結果足夠就停：累計筆數達 `docrefinery.search.min-hits`（預設 3），**且**向量軌道的最高相似度達 `min-score`（預設 0.5）。只看向量分數，因為關鍵字軌道的 trigram 分數尺度不同，不能拿來比。
+- 跨層以切塊 id 去重，先出現的層級優先。全庫結果帶 `projectId`，API 會標 `otherProject`。
+- 重排：前 `rerank-candidates` 筆（預設 20）送 Jev，每筆一次呼叫，每次查詢最多就是這麼多次。只在同層內依相關度排序，窄範圍永遠在寬範圍之前；沒有 Jev 金鑰時不重排，`relevance` 為 null。
+- 範圍查詢一律經 `document → parse_task → parsed_document` 對到文件。沒有任何文件指向的舊解析（例如結構版本更新前的解析）不會被搜到。
+- pgvector 0.8.6（2026-11-07 查本機 compose）：HNSW 先取 `ef_search` 個候選再套 WHERE，範圍條件嚴格時可能被濾光。`DocumentChunkStore.searchVector` 在交易內 `SET LOCAL hnsw.iterative_scan = relaxed_order` 並調高 `ef_search`，外層再依距離排序；`DocumentChunkStoreIT` 有「其他專案 60 筆更相近時，仍取回目標專案切塊」的測試。
+- 尚未做：結構化數字查詢（M3 fact table）、圖譜軌道（M3.5／M4）。
 
 ## 已知限制與陷阱
 

@@ -54,6 +54,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 | GET／POST | `/api/v1/projects` | 列出／建立專案 `{name, domain}`（名稱重複 409、未知領域 400） |
 | GET | `/api/v1/projects/{id}` | 專案與議題清單 |
 | POST | `/api/v1/projects/{id}/topic-suggestions` | 依領域取 AI 建議議題（不存檔；沒有 LLM 金鑰 503） |
+| GET | `/api/v1/search?q=&projectId=&topics=&k=` | 多層檢索（專案＋議題 → 專案 → 全庫），每筆帶 `tier`、`otherProject`、溯源（文件、頁碼、Block id、標題路徑）、`vectorScore`、`relevance`（Jev）。議題須搭配專案（400）、專案不存在 404、沒有向量金鑰 503 |
 | GET | `/api/v1/projects/{id}/review` | 待覆核的切塊（歸到「其他」或信心低） |
 | PUT | `/api/v1/documents/{id}/topics/{chunkId}` | 人工改判或確認 `{topic, reviewer}`：議題須為專案議題或「其他」（否則 400），改判後不再待審 |
 | GET | `/api/v1/documents/{id}/topics` | 文件的議題歸類：狀態、各議題切塊數、切塊清單 |

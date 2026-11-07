@@ -16,6 +16,7 @@ import org.springframework.util.unit.DataSize;
  * @param ocr      OCR 後處理
  * @param profiles 領域設定（Industry Profile YAML）
  * @param classify 切塊議題歸類
+ * @param search   多層檢索
  */
 @ConfigurationProperties("docrefinery")
 public record DocrefineryProperties(
@@ -26,7 +27,25 @@ public record DocrefineryProperties(
         @DefaultValue Upload upload,
         @DefaultValue Ocr ocr,
         @DefaultValue Profiles profiles,
-        @DefaultValue Classify classify) {
+        @DefaultValue Classify classify,
+        @DefaultValue Search search) {
+
+    /**
+     * 多層檢索（專案＋議題 → 專案 → 全庫）。
+     *
+     * @param candidates       每層每軌（向量、關鍵字）撈的候選數
+     * @param minHits          累計至少幾筆才不再擴大範圍
+     * @param minScore         累計結果中最高向量相似度至少多少才不再擴大（只看向量軌道）
+     * @param rerank           是否以 Jev 重排（需 Jev 金鑰）
+     * @param rerankCandidates 送重排的筆數上限（每筆一次 Jev 呼叫）
+     */
+    public record Search(
+            @DefaultValue("50") int candidates,
+            @DefaultValue("3") int minHits,
+            @DefaultValue("0.5") double minScore,
+            @DefaultValue("true") boolean rerank,
+            @DefaultValue("20") int rerankCandidates) {
+    }
 
     /**
      * 切塊議題歸類（Jev）。

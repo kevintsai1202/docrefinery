@@ -129,38 +129,73 @@ public class DocumentChunkStore {
                 .query(String.class).optional();
     }
 
-    /** 向量軌道：餘弦距離最近的 k 筆。 */
-    public List<ChunkHit> searchVector(String tenantId, float[] query, int k) {
-        return jdbc.sql("""
-                SELECT c.*, d.source_name, 1 - (c.embedding <=> CAST(:q AS vector)) AS score
-                FROM document_chunk c JOIN parsed_document d ON d.id = c.document_id
-                WHERE c.tenant_id = :tenant
-                ORDER BY c.embedding <=> CAST(:q AS vector)
-                LIMIT :k
-                """)
-                .param("q", vectorLiteral(query)).param("tenant", tenantId).param("k", k)
-                .query(this::hit).list();
+    /**
+     * 切塊經「文件 → 解析任務 → 解析結果」對到文件（一律經 document，沒有文件指向的舊解析不會被搜到），
+     * 並依範圍加上專案、議題條件。同一切塊被多份文件共用時會出現多列，由呼叫端依切塊 id 去重。
+     */
+    private static final String SCOPED_FROM = """
+            FROM document_chunk c
+            JOIN parse_task t ON t.document_id = c.document_id
+            JOIN document d ON d.task_id = t.id
+            WHERE c.tenant_id = :tenant AND d.tenant_id = :tenant
+            """;
+
+    /** 依範圍組出額外的 WHERE 條件。 */
+    private static String scopeFilter(SearchScope scope) {
+        StringBuilder sb = new StringBuilder();
+        if (scope.projectId() != null) {
+            sb.append(" AND d.project_id = :project");
+        }
+        if (scope.topics() != null && !scope.topics().isEmpty()) {
+            sb.append(" AND EXISTS (SELECT 1 FROM chunk_topic ct WHERE ct.chunk_id = c.id AND ct.document_id = d.id")
+                    .append(" AND ct.topic IN (:topics))");
+        }
+        return sb.toString();
     }
 
-    /** 關鍵字軌道：內容包含查詢字串（不分大小寫，萬用字元已跳脫），依 trigram 相似度排序。 */
-    public List<ChunkHit> searchKeyword(String tenantId, String keyword, int k) {
+    private static JdbcClient.StatementSpec bindScope(JdbcClient.StatementSpec spec, SearchScope scope) {
+        spec = spec.param("tenant", scope.tenantId());
+        if (scope.projectId() != null) {
+            spec = spec.param("project", scope.projectId());
+        }
+        if (scope.topics() != null && !scope.topics().isEmpty()) {
+            spec = spec.param("topics", scope.topics());
+        }
+        return spec;
+    }
+
+    /**
+     * 向量軌道：範圍內餘弦距離最近的 k 筆。
+     * pgvector 0.8 起的 iterative scan：HNSW 先取 ef_search 個候選再套 WHERE，範圍條件嚴格時候選可能全被濾掉；
+     * 開 relaxed_order 讓索引持續掃描直到湊滿，外層再依距離排序。SET LOCAL 只在交易內有效，所以本方法要開交易。
+     */
+    @Transactional(readOnly = true)
+    public List<ChunkHit> searchVector(SearchScope scope, float[] query, int k) {
+        jdbc.sql("SET LOCAL hnsw.iterative_scan = relaxed_order").update();
+        jdbc.sql("SET LOCAL hnsw.ef_search = " + Math.max(40, Math.min(1000, k * 2))).update();
+        String sql = "SELECT * FROM (SELECT c.*, d.id AS doc_id, d.project_id AS doc_project, d.source_name AS doc_name,"
+                + " c.embedding <=> CAST(:q AS vector) AS dist " + SCOPED_FROM + scopeFilter(scope)
+                + " ORDER BY c.embedding <=> CAST(:q AS vector) LIMIT :k) r ORDER BY r.dist";
+        return bindScope(jdbc.sql(sql), scope).param("q", vectorLiteral(query)).param("k", k)
+                .query((rs, n) -> hit(rs, 1 - rs.getDouble("dist"))).list();
+    }
+
+    /** 關鍵字軌道：範圍內內容包含查詢字串（不分大小寫，萬用字元已跳脫），依 trigram 相似度排序。 */
+    public List<ChunkHit> searchKeyword(SearchScope scope, String keyword, int k) {
         String pattern = "%" + keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        return jdbc.sql("""
-                SELECT c.*, d.source_name, similarity(c.content, :kw) AS score
-                FROM document_chunk c JOIN parsed_document d ON d.id = c.document_id
-                WHERE c.tenant_id = :tenant AND c.content ILIKE :pattern
-                ORDER BY score DESC, c.document_id, c.ordinal
-                LIMIT :k
-                """)
-                .param("kw", keyword).param("pattern", pattern).param("tenant", tenantId).param("k", k)
-                .query(this::hit).list();
+        String sql = "SELECT c.*, d.id AS doc_id, d.project_id AS doc_project, d.source_name AS doc_name,"
+                + " similarity(c.content, :kw) AS score " + SCOPED_FROM + scopeFilter(scope)
+                + " AND c.content ILIKE :pattern ORDER BY score DESC, c.document_id, c.ordinal LIMIT :k";
+        return bindScope(jdbc.sql(sql), scope).param("kw", keyword).param("pattern", pattern).param("k", k)
+                .query((rs, n) -> hit(rs, rs.getDouble("score"))).list();
     }
 
-    private ChunkHit hit(ResultSet rs, int rowNum) throws SQLException {
+    private ChunkHit hit(ResultSet rs, double score) throws SQLException {
         return new ChunkHit(rs.getObject("id", UUID.class), rs.getObject("document_id", UUID.class),
-                rs.getString("source_name"), rs.getInt("ordinal"), rs.getString("kind"), rs.getString("content"),
+                rs.getString("doc_name"), rs.getInt("ordinal"), rs.getString("kind"), rs.getString("content"),
                 json.readValue(rs.getString("heading_path"), STRING_LIST), rs.getInt("page_from"),
-                rs.getInt("page_to"), json.readValue(rs.getString("block_ids"), STRING_LIST), rs.getDouble("score"));
+                rs.getInt("page_to"), json.readValue(rs.getString("block_ids"), STRING_LIST), score,
+                rs.getObject("doc_id", UUID.class), rs.getObject("doc_project", UUID.class));
     }
 
     /** pgvector 文字格式：[0.1,0.2,...]。 */

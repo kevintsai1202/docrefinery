@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import io.docrefinery.core.embedding.TextEmbedder;
 import io.docrefinery.storage.chunk.ChunkHit;
 import io.docrefinery.storage.chunk.DocumentChunkStore;
+import io.docrefinery.storage.chunk.SearchScope;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -32,10 +33,10 @@ class HybridSearchTest {
     @Test
     void bothTracksFirstThenVectorThenKeyword() {
         when(embedder.embedQuery("失業")).thenReturn(new float[] {1});
-        when(store.searchVector(eq("default"), any(), eq(50))).thenReturn(List.of(a, b, c));
-        when(store.searchKeyword("default", "失業", 50)).thenReturn(List.of(d, c));
+        when(store.searchVector(eq(SearchScope.tenant("default")), any(), eq(50))).thenReturn(List.of(a, b, c));
+        when(store.searchKeyword(SearchScope.tenant("default"), "失業", 50)).thenReturn(List.of(d, c));
 
-        List<SearchResult> r = search.search("default", "失業", 10);
+        List<SearchResult> r = search.search(SearchScope.tenant("default"), "失業", 10);
 
         assertThat(r).extracting(x -> x.hit().id()).containsExactly(c.id(), a.id(), b.id(), d.id());
         assertThat(r.getFirst().vectorHit()).isTrue();
@@ -49,17 +50,17 @@ class HybridSearchTest {
         when(store.searchVector(any(), any(), anyInt())).thenReturn(List.of(a, b, c));
         when(store.searchKeyword(any(), any(), anyInt())).thenReturn(List.of());
 
-        assertThat(search.search("default", "x", 2)).extracting(x -> x.hit().id()).containsExactly(a.id(), b.id());
+        assertThat(search.search(SearchScope.tenant("default"), "x", 2)).extracting(x -> x.hit().id()).containsExactly(a.id(), b.id());
     }
 
     /** 空白查詢不打 API、不查資料庫。 */
     @Test
     void blankQueryReturnsEmpty() {
-        assertThat(search.search("default", "  ", 5)).isEmpty();
+        assertThat(search.search(SearchScope.tenant("default"), "  ", 5)).isEmpty();
     }
 
     private static ChunkHit hit(String name) {
         return new ChunkHit(UUID.nameUUIDFromBytes(name.getBytes()), UUID.randomUUID(), "t.pdf", 0, "TEXT", name,
-                List.of(), 1, 1, List.of("#/texts/0"), 0.5);
+                List.of(), 1, 1, List.of("#/texts/0"), 0.5, UUID.randomUUID(), null);
     }
 }

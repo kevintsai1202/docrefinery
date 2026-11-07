@@ -49,6 +49,14 @@ docrefinery:
     max-pdf-size: 200MB
     max-office-size: 50MB
     max-image-size: 20MB
+  search:
+    # 多層檢索：專案＋議題 → 專案 → 全庫；累計不足 min-hits 筆或最高向量相似度低於 min-score 才擴大範圍
+    candidates: 50
+    min-hits: 3
+    min-score: 0.5
+    # Jev 重排前幾筆（每筆一次 Jev 呼叫）
+    rerank: true
+    rerank-candidates: 20
   classify:
     # Jev 信心低於此值的切塊標為待審（分布集中度，需依實際資料調整）
     review-threshold: 0.6

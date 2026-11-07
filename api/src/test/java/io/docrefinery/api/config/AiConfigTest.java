@@ -57,6 +57,7 @@ class AiConfigTest {
                     assertThat(ctx).doesNotHaveBean(IndexWorker.class);
                     assertThat(ctx).doesNotHaveBean(IndexWorkerScheduler.class);
                     assertThat(ctx).doesNotHaveBean(HybridSearch.class);
+                    assertThat(ctx).doesNotHaveBean(io.docrefinery.pipeline.search.TieredSearch.class);
                     // 沒有 LLM 就沒有 AI 建議議題（API 回 503）
                     assertThat(ctx).doesNotHaveBean(TopicSuggester.class);
                 });
@@ -83,6 +84,7 @@ class AiConfigTest {
                     assertThat(ctx).hasSingleBean(IndexWorker.class);
                     assertThat(ctx).hasSingleBean(IndexWorkerScheduler.class);
                     assertThat(ctx).hasSingleBean(HybridSearch.class);
+                    assertThat(ctx).hasSingleBean(io.docrefinery.pipeline.search.TieredSearch.class);
                     assertThat(ctx).hasSingleBean(TopicSuggester.class);
                     assertThat(ctx).hasSingleBean(ClassifyWorker.class);
                     assertThat(ctx).hasSingleBean(ClassifyWorkerScheduler.class);

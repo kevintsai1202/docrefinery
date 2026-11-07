@@ -25,6 +25,8 @@ import io.docrefinery.pipeline.chunk.ChunkerOptions;
 import io.docrefinery.pipeline.chunk.StructuralChunker;
 import io.docrefinery.pipeline.index.ChunkIndexer;
 import io.docrefinery.pipeline.search.HybridSearch;
+import io.docrefinery.pipeline.search.SearchOptions;
+import io.docrefinery.pipeline.search.TieredSearch;
 import io.docrefinery.storage.ai.AiCallLogRepository;
 import io.docrefinery.pipeline.classify.ChunkClassifier;
 import io.docrefinery.storage.chunk.ChunkTopicStore;
@@ -34,6 +36,7 @@ import io.docrefinery.storage.document.ParsedDocumentRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -163,11 +166,20 @@ public class AiConfig {
         return new IndexWorkerScheduler(worker, props);
     }
 
-    /** 雙軌檢索（向量＋關鍵字），每軌撈 50 筆候選。 */
+    /** 雙軌檢索（向量＋關鍵字）。 */
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
-    HybridSearch hybridSearch(TextEmbedder embedder, DocumentChunkStore store) {
-        return new HybridSearch(embedder, store, 50);
+    HybridSearch hybridSearch(TextEmbedder embedder, DocumentChunkStore store, DocrefineryProperties props) {
+        return new HybridSearch(embedder, store, props.search().candidates());
+    }
+
+    /** 多層檢索；有 Jev 時重排（沒有就不重排）。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    TieredSearch tieredSearch(HybridSearch hybrid, ObjectProvider<JevClient> jev, DocrefineryProperties props) {
+        DocrefineryProperties.Search s = props.search();
+        return new TieredSearch(hybrid, jev.getIfAvailable(),
+                new SearchOptions(s.minHits(), s.minScore(), s.rerank(), s.rerankCandidates()));
     }
 
     /** 帶逾時的 RestClient（不記錄請求內容，避免金鑰與原文進 log）。 */
