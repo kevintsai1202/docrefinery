@@ -144,7 +144,8 @@ public class RuntimeSettings {
 
     public ChunkerOptions chunkerOptions() {
         return new ChunkerOptions(getInt("chunk.max-chars", null),
-                Arrays.asList(raw("chunk.table-note-prefixes", null).split(",")));
+                Arrays.asList(raw("chunk.table-note-prefixes", null).split(",")),
+                getBool("chunk.table-summary-only", null));
     }
 
     public SearchOptions searchOptions(UUID projectId) {

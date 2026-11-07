@@ -28,7 +28,8 @@ class SearchControllerTest {
     @SuppressWarnings("unchecked")
     void withoutEmbedderReturns503() {
         SearchController c = new SearchController((ObjectProvider<TieredSearch>) mock(ObjectProvider.class),
-                mock(ProjectService.class), props, mock(io.docrefinery.api.settings.RuntimeSettings.class));
+                mock(ProjectService.class), props, mock(io.docrefinery.api.settings.RuntimeSettings.class),
+                mock(io.docrefinery.storage.table.TableFactStore.class));
 
         assertThatThrownBy(() -> c.search("捷運", null, List.of(), 10))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -39,7 +40,8 @@ class SearchControllerTest {
     @SuppressWarnings("unchecked")
     void blankQueryIs400() {
         SearchController c = new SearchController((ObjectProvider<TieredSearch>) mock(ObjectProvider.class),
-                mock(ProjectService.class), props, mock(io.docrefinery.api.settings.RuntimeSettings.class));
+                mock(ProjectService.class), props, mock(io.docrefinery.api.settings.RuntimeSettings.class),
+                mock(io.docrefinery.storage.table.TableFactStore.class));
 
         assertThatThrownBy(() -> c.search("  ", null, List.of(), 10))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

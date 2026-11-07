@@ -166,7 +166,7 @@ public class StructuralChunker {
             StringBuilder md = new StringBuilder();
             absorbPrecedingCaption(t.caption(), blocks, i, ids);
             ids.add(t.id());
-            md.append(MarkdownRenderer.renderTable(t).strip());
+            md.append(options.tableSummaryOnly() ? tableSummary(t) : MarkdownRenderer.renderTable(t).strip());
             int j = i + 1;
             while (j < blocks.size() && blocks.get(j) instanceof TextBlock next && !isFurniture(next)) {
                 String nt = next.text() == null ? "" : next.text().strip();
@@ -183,6 +183,49 @@ public class StructuralChunker {
             }
             emit(ChunkKind.TABLE, md.toString(), ids);
             return j - 1;
+        }
+
+        /**
+         * 表格說明（不含數值）：表名、欄標題（多層表頭攤平去重）、列標籤（第一欄非數值的文字，最多 40 個），
+         * 最後註明數值請以表格資料查詢取得。檢索靠表名與標籤命中，數字不從向量文字回答。
+         */
+        String tableSummary(TableBlock t) {
+            String[][] grid = t.grid();
+            java.util.Set<Integer> headerRows = new java.util.HashSet<>();
+            for (io.docrefinery.core.doc.TableCell c : t.cells()) {
+                if (c.columnHeader()) {
+                    headerRows.add(c.row());
+                }
+            }
+            if (headerRows.isEmpty() && grid.length > 0) {
+                headerRows.add(0);
+            }
+            java.util.Set<String> cols = new java.util.LinkedHashSet<>();
+            java.util.Set<String> rows = new java.util.LinkedHashSet<>();
+            for (int r = 0; r < grid.length; r++) {
+                for (int c = 0; c < grid[r].length; c++) {
+                    String v = grid[r][c] == null ? "" : grid[r][c].strip().replaceAll("\\s+", " ");
+                    if (v.isEmpty()) {
+                        continue;
+                    }
+                    if (headerRows.contains(r)) {
+                        cols.add(v);
+                    } else if (c == 0 && !v.matches("[\\d.,\\s%()\\-－]+") && rows.size() < 40) {
+                        rows.add(v);
+                    }
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            if (t.caption() != null && !t.caption().isBlank()) {
+                sb.append(t.caption().strip()).append('\n');
+            }
+            sb.append("欄：").append(String.join("、", cols)).append('\n');
+            if (!rows.isEmpty()) {
+                sb.append("列：").append(String.join("、", rows)).append('\n');
+            }
+            sb.append("（表格共 ").append(t.numRows()).append(" 列 × ").append(t.numCols())
+                    .append(" 欄；數值請以表格資料查詢取得）");
+            return sb.toString();
         }
 
         /** 圖片切塊；無圖說則略過。回傳最後一個被吸收的 Block 索引。 */

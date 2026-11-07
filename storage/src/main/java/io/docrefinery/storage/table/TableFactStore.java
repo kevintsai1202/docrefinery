@@ -318,6 +318,30 @@ public class TableFactStore {
                 .list();
     }
 
+    /**
+     * 檢索命中的表格切塊對應的資料表（同文件、同頁範圍、引擎區塊 id 相同）。
+     *
+     * @return 表格摘要，依頁碼
+     */
+    public List<TableView> tablesForBlocks(UUID documentId, int pageFrom, int pageTo, List<String> blockIds) {
+        if (blockIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                SELECT id, ordinal, page_no, block_id, title, unit, coalesce(category_code, table_type) AS table_type,
+                    type_source, type_confidence, fact_count, invalid_count, issues, needs_review
+                FROM doc_table
+                WHERE document_id = :doc AND page_no BETWEEN :from AND :to AND block_id IN (:blocks)
+                ORDER BY page_no, ordinal
+                """).param("doc", documentId).param("from", pageFrom).param("to", pageTo).param("blocks", blockIds)
+                .query((rs, n) -> new TableView(rs.getObject("id", UUID.class), rs.getInt("ordinal"),
+                        rs.getInt("page_no"), rs.getString("block_id"), rs.getString("title"), rs.getString("unit"),
+                        rs.getString("table_type"), rs.getString("type_source"), rs.getDouble("type_confidence"),
+                        rs.getInt("fact_count"), rs.getInt("invalid_count"),
+                        json.readValue(rs.getString("issues"), STRING_LIST), rs.getBoolean("needs_review")))
+                .list();
+    }
+
     /** 表格的事實，依列、欄。 */
     public List<FactRow> facts(UUID tableId) {
         return jdbc.sql("""

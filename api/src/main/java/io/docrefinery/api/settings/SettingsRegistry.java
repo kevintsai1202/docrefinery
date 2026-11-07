@@ -80,6 +80,8 @@ public class SettingsRegistry {
         // 切塊（只能全域：切塊依內容在專案間共用）
         add("chunk.max-chars", "切塊", "正文切塊字數上限", "影響所有專案；已建索引的文件要重建索引才會套用", "重建索引後生效",
                 SettingType.INT, false, 200.0, 4000.0, 800);
+        add("chunk.table-summary-only", "切塊", "表格切塊只放說明", "表格切塊只放表名、欄標題、列標籤與附註，不放數值；"
+                + "檢索命中表格時改用表格資料查詢取得數字", "重建索引後生效", SettingType.BOOLEAN, false, null, null, true);
         add("chunk.table-note-prefixes", "切塊", "表格附註開頭", "緊接表格、以這些字開頭的段落併入表格切塊（逗號分隔）",
                 "重建索引後生效", SettingType.STRING_LIST, false, null, null, "資料來源,說明,附註,註,單位");
         // AI 呼叫（只能全域：llm 層沒有專案資訊）

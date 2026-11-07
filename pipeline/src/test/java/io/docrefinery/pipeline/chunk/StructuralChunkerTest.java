@@ -81,6 +81,28 @@ class StructuralChunkerTest {
         assertThat(String.join("", chunks.stream().map(Chunk::content).toList())).isEqualTo(para);
     }
 
+    /** 表格切塊只放說明：表名、欄標題、列標籤與附註，不放數值（數字改走表格資料查詢）。 */
+    @Test
+    void tableSummaryOnlyHasLabelsNotValues() {
+        StructuralChunker summary = new StructuralChunker(new ChunkerOptions(800,
+                ChunkerOptions.DEFAULT_TABLE_NOTE_PREFIXES, true));
+        TableBlock t = new TableBlock("t1", 1, null, false, 3, 3, List.of(
+                new TableCell(0, 0, 1, 1, "", true, false), new TableCell(0, 1, 1, 1, "113年", true, false),
+                new TableCell(0, 2, 1, 1, "114年", true, false),
+                new TableCell(1, 0, 1, 1, "男性 (千人)", false, true), new TableCell(1, 1, 1, 1, "448", false, false),
+                new TableCell(1, 2, 1, 1, "443", false, false),
+                new TableCell(2, 0, 1, 1, "女性 (千人)", false, true), new TableCell(2, 1, 1, 1, "356", false, false),
+                new TableCell(2, 2, 1, 1, "356", false, false)), "表1 非典型工作者人數", null);
+        UnifiedDoc doc = doc(page(1, t, text("src", TextRole.PARAGRAPH, "資料來源：人力資源調查。", null)));
+
+        Chunk c = summary.chunk(doc).chunks().getFirst();
+
+        assertThat(c.kind()).isEqualTo(ChunkKind.TABLE);
+        assertThat(c.content()).contains("表1 非典型工作者人數").contains("欄：113年、114年")
+                .contains("列：男性 (千人)、女性 (千人)").contains("數值請以表格資料查詢取得").contains("資料來源")
+                .doesNotContain("448").doesNotContain("356");
+    }
+
     /** 表格自成一塊；重複表名的 CAPTION 與緊接的註解（資料來源、說明、FOOTNOTE）併入表格切塊。 */
     @Test
     void tableOwnsChunkWithCaptionAndNotes() {

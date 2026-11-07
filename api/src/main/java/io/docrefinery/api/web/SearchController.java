@@ -32,8 +32,12 @@ public class SearchController {
     /** 執行期設定（檢索門檻、重排等依專案取值）。 */
     private final io.docrefinery.api.settings.RuntimeSettings settings;
 
+    /** 表格切塊對應的資料表。 */
+    private final io.docrefinery.storage.table.TableFactStore tableStore;
+
     public SearchController(ObjectProvider<TieredSearch> search, ProjectService projects, DocrefineryProperties props,
-            io.docrefinery.api.settings.RuntimeSettings settings) {
+            io.docrefinery.api.settings.RuntimeSettings settings, io.docrefinery.storage.table.TableFactStore tableStore) {
+        this.tableStore = tableStore;
         this.search = search;
         this.projects = projects;
         this.props = props;
@@ -47,10 +51,13 @@ public class SearchController {
      * @param otherProject 來自查詢專案以外的專案（全庫擴大時）
      * @param vectorScore  向量相似度；只命中關鍵字時為 null
      * @param relevance    Jev 相關機率；未重排為 null
+     * @param tables       表格切塊對應的資料表（數值請以 dataQuery 指示的表格資料查詢取得，不要從 content 讀數字）
+     * @param dataQuery    表格切塊時的查詢指引；其他切塊為 null
      */
     public record Hit(String tier, UUID documentId, UUID projectId, boolean otherProject, String sourceName,
             int pageFrom, int pageTo, List<String> headingPath, List<String> blockIds, String kind, String content,
-            boolean vectorHit, boolean keywordHit, Double vectorScore, Double relevance) {
+            boolean vectorHit, boolean keywordHit, Double vectorScore, Double relevance,
+            List<io.docrefinery.storage.table.TableView> tables, String dataQuery) {
     }
 
     /**
@@ -85,11 +92,20 @@ public class SearchController {
                 .map(r -> hit(r, projectId)).toList();
     }
 
-    private static Hit hit(TieredResult r, UUID queryProject) {
+    private Hit hit(TieredResult r, UUID queryProject) {
         ChunkHit h = r.result().hit();
         boolean other = queryProject != null && h.projectId() != null && !queryProject.equals(h.projectId());
+        List<io.docrefinery.storage.table.TableView> tables = List.of();
+        String dataQuery = null;
+        if ("TABLE".equals(h.kind()) && h.documentId() != null) {
+            // 表格切塊：附上對應的資料表，數值改走表格資料查詢（不從向量文字回答數字）
+            tables = tableStore.tablesForBlocks(h.documentId(), h.pageFrom(), h.pageTo(), h.blockIds());
+            dataQuery = tables.isEmpty() ? "此表格尚未入庫，數值請以原文為準並核對來源頁"
+                    : "數值請以 POST /api/v1/projects/" + h.projectId() + "/data/query 查詢，條件 documentIds=["
+                    + h.documentId() + "]；可先以 data/indicators/resolve 選定指標";
+        }
         return new Hit(r.tier().name(), h.documentId(), h.projectId(), other, h.sourceName(), h.pageFrom(), h.pageTo(),
                 h.headingPath(), h.blockIds(), h.kind(), h.content(), r.result().vectorHit(), r.result().keywordHit(),
-                r.result().vectorHit() ? h.score() : null, r.relevance());
+                r.result().vectorHit() ? h.score() : null, r.relevance(), tables, dataQuery);
     }
 }
