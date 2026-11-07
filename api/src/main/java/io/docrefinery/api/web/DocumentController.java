@@ -8,10 +8,15 @@ import io.docrefinery.api.project.ProjectService;
 import io.docrefinery.api.task.TaskTransactions;
 import io.docrefinery.api.task.TaskView;
 import io.docrefinery.api.task.UploadOutcome;
+import io.docrefinery.storage.chunk.ChunkTopicStore;
+import io.docrefinery.storage.chunk.ChunkTopicView;
 import io.docrefinery.storage.document.DocumentEntity;
 import io.docrefinery.storage.document.DocumentRef;
 import java.io.IOException;
 import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -46,9 +51,12 @@ public class DocumentController {
     private final TaskTransactions tx;
     private final DocumentViewService views;
     private final ProjectService projects;
+    /** 切塊議題歸類結果。 */
+    private final ChunkTopicStore chunkTopics;
 
     public DocumentController(DocumentIntakeService intake, TaskTransactions tx, DocumentViewService views,
-            ProjectService projects) {
+            ProjectService projects, ChunkTopicStore chunkTopics) {
+        this.chunkTopics = chunkTopics;
         this.projects = projects;
         this.intake = intake;
         this.tx = tx;
@@ -122,6 +130,26 @@ public class DocumentController {
         } catch (DocumentViewService.InvalidImageNameException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
+    }
+
+    /**
+     * 文件的議題歸類：狀態、各議題切塊數、切塊清單（依順序，含頁碼與標題路徑）。
+     *
+     * @param status PENDING／CLASSIFYING／CLASSIFIED／FAILED（專案沒有議題時一直是 PENDING）
+     * @param counts 議題 → 切塊數（含「其他」）
+     * @param chunks 各切塊的歸類
+     */
+    public record DocumentTopics(String status, Map<String, Long> counts, List<ChunkTopicView> chunks) {
+    }
+
+    /** 文件的切塊議題歸類結果。 */
+    @GetMapping("/{id}/topics")
+    public DocumentTopics topics(@PathVariable UUID id) {
+        views.ref(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到文件：" + id));
+        List<ChunkTopicView> list = chunkTopics.forDocument(id);
+        Map<String, Long> counts = new LinkedHashMap<>();
+        list.forEach(v -> counts.merge(v.topic(), 1L, Long::sum));
+        return new DocumentTopics(chunkTopics.classifyStatus(id).orElse("PENDING"), counts, list);
     }
 
     /**

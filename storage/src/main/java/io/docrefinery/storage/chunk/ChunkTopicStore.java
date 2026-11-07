@@ -1,0 +1,147 @@
+package io.docrefinery.storage.chunk;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 切塊議題歸類的存取（chunk_topic 與 document 的歸類狀態）。JdbcClient 實作，與 {@link DocumentChunkStore} 同一作法。
+ */
+@Component
+public class ChunkTopicStore {
+
+    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
+    };
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    public ChunkTopicStore(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * 領取一份待歸類文件（PENDING，或 CLASSIFYING 但租約過期），改為 CLASSIFYING。
+     * 只領「專案有議題、解析結果已建索引」的文件。FOR UPDATE OF d 只鎖 document，不與建索引 worker 搶 parsed_document。
+     */
+    @Transactional
+    public Optional<ClassifyClaim> claimPending(Instant now, Duration lease) {
+        Optional<UUID> id = jdbc.sql("""
+                UPDATE document SET classify_status = 'CLASSIFYING', classify_started_at = :now, classify_error = NULL
+                WHERE id = (
+                    SELECT d.id FROM document d
+                    JOIN parse_task t ON t.id = d.task_id
+                    JOIN parsed_document p ON p.id = t.document_id
+                    WHERE (d.classify_status = 'PENDING'
+                           OR (d.classify_status = 'CLASSIFYING' AND d.classify_started_at < :expired))
+                      AND p.index_status = 'INDEXED'
+                      AND EXISTS (SELECT 1 FROM project_topic pt WHERE pt.project_id = d.project_id)
+                    ORDER BY d.created_at
+                    LIMIT 1
+                    FOR UPDATE OF d SKIP LOCKED)
+                RETURNING id
+                """)
+                .param("now", Timestamp.from(now))
+                .param("expired", Timestamp.from(now.minus(lease)))
+                .query(UUID.class).optional();
+        return id.map(docId -> jdbc.sql("""
+                SELECT d.id, d.project_id, t.document_id AS parsed_id
+                FROM document d JOIN parse_task t ON t.id = d.task_id WHERE d.id = ?
+                """).param(docId).query((rs, n) -> new ClassifyClaim(rs.getObject("id", UUID.class),
+                rs.getObject("project_id", UUID.class), rs.getObject("parsed_id", UUID.class))).single());
+    }
+
+    /**
+     * 整批取代文件的歸類結果並標記 CLASSIFIED（同一交易）。
+     * 先鎖文件列並確認仍是 CLASSIFYING：歸類途中議題被改（resetProject 已改回 PENDING）時，舊結果直接捨棄，
+     * 文件留在 PENDING 等下一輪以新議題重跑。
+     *
+     * @return 是否寫入（false 表示結果已過期而捨棄）
+     */
+    @Transactional
+    public boolean replace(UUID documentId, List<ChunkTopicRow> rows, Instant now) {
+        String status = jdbc.sql("SELECT classify_status FROM document WHERE id = ? FOR UPDATE").param(documentId)
+                .query(String.class).optional().orElse(null);
+        if (!"CLASSIFYING".equals(status)) {
+            return false;
+        }
+        jdbc.sql("DELETE FROM chunk_topic WHERE document_id = ?").param(documentId).update();
+        for (ChunkTopicRow r : rows) {
+            jdbc.sql("""
+                    INSERT INTO chunk_topic (id, document_id, chunk_id, topic, confidence, probabilities, needs_review,
+                        created_at)
+                    VALUES (:id, :doc, :chunk, :topic, :confidence, CAST(:probs AS jsonb), :review, :now)
+                    """)
+                    .param("id", UUID.randomUUID())
+                    .param("doc", documentId)
+                    .param("chunk", r.chunkId())
+                    .param("topic", r.topic())
+                    .param("confidence", r.confidence())
+                    .param("probs", json.writeValueAsString(r.probabilities()))
+                    .param("review", r.needsReview())
+                    .param("now", Timestamp.from(now))
+                    .update();
+        }
+        jdbc.sql("UPDATE document SET classify_status = 'CLASSIFIED', classify_error = NULL WHERE id = ?")
+                .param(documentId).update();
+        return true;
+    }
+
+    /** 標記歸類失敗（不自動重試；改回 PENDING 即重跑）。 */
+    public void markFailed(UUID documentId, String error) {
+        jdbc.sql("UPDATE document SET classify_status = 'FAILED', classify_error = :error WHERE id = :id")
+                .param("error", error).param("id", documentId).update();
+    }
+
+    /** 專案議題改變：專案內文件的歸類結果清除，重新排入歸類。 */
+    @Transactional
+    public void resetProject(UUID projectId) {
+        jdbc.sql("DELETE FROM chunk_topic WHERE document_id IN (SELECT id FROM document WHERE project_id = ?)")
+                .param(projectId).update();
+        jdbc.sql("UPDATE document SET classify_status = 'PENDING', classify_error = NULL WHERE project_id = ?")
+                .param(projectId).update();
+    }
+
+    public Optional<String> classifyStatus(UUID documentId) {
+        return jdbc.sql("SELECT classify_status FROM document WHERE id = ?").param(documentId)
+                .query(String.class).optional();
+    }
+
+    /** 文件的歸類結果，依切塊順序。 */
+    public List<ChunkTopicView> forDocument(UUID documentId) {
+        return jdbc.sql(SELECT_VIEW + " WHERE ct.document_id = ? ORDER BY c.ordinal").param(documentId)
+                .query(this::view).list();
+    }
+
+    /** 專案內待覆核的切塊（歸到「其他」或信心低），依文件建立時間、切塊順序。 */
+    public List<ChunkTopicView> reviewForProject(UUID projectId) {
+        return jdbc.sql(SELECT_VIEW + " WHERE d.project_id = ? AND ct.needs_review ORDER BY d.created_at, c.ordinal")
+                .param(projectId).query(this::view).list();
+    }
+
+    private static final String SELECT_VIEW = """
+            SELECT d.id AS document_id, d.source_name, c.id AS chunk_id, c.ordinal, c.kind, c.page_from,
+                   c.heading_path, c.content, ct.topic, ct.confidence, ct.needs_review
+            FROM chunk_topic ct
+            JOIN document d ON d.id = ct.document_id
+            JOIN document_chunk c ON c.id = ct.chunk_id
+            """;
+
+    private ChunkTopicView view(ResultSet rs, int rowNum) throws SQLException {
+        return new ChunkTopicView(rs.getObject("document_id", UUID.class), rs.getString("source_name"),
+                rs.getObject("chunk_id", UUID.class), rs.getInt("ordinal"), rs.getString("kind"),
+                rs.getInt("page_from"), json.readValue(rs.getString("heading_path"), STRING_LIST),
+                rs.getString("content"), rs.getString("topic"), rs.getDouble("confidence"),
+                rs.getBoolean("needs_review"));
+    }
+}

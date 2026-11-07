@@ -24,7 +24,7 @@
 mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-verify.log
 ```
 
-## 資料表（V1～V6）
+## 資料表（V1～V7）
 
 | 表 | 用途 |
 | --- | --- |
@@ -37,7 +37,10 @@ mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-ve
 
 | `project`（V5） | 專案（知識庫）：名稱、領域代號。預設專案固定 id `00000000-0000-0000-0000-000000000001` |
 | `document`（V5） | 每次上傳一筆，id 對外使用；`task_id` → `parse_task.document_id` 對到共用的解析結果。V5 為既有任務各回填一筆（放預設專案） |
+| `chunk_topic`（V7） | 切塊議題歸類（文件 × 切塊）：議題或「其他」、confidence、各議題機率（jsonb）、是否待審。`chunk_id` 以 ON DELETE CASCADE 參照 `document_chunk`：重建索引時舊結果連帶刪除，`replaceChunks` 同時把共用該解析結果的文件重設為 PENDING。以 `ChunkTopicStore`（JdbcClient）存取 |
 | `project_topic`（V6） | 專案議題清單（名稱唯一、來源 AI／USER、順序）；整批取代 |
+
+V7 也在 `document` 加了歸類狀態：`classify_status`（PENDING → CLASSIFYING → CLASSIFIED／FAILED）、`classify_started_at`（租約）、`classify_error`。領取時只鎖 document（`FOR UPDATE OF d SKIP LOCKED`），避免與建索引 worker 搶 parsed_document；只領「專案有議題、解析結果已 INDEXED」的文件。
 
 V4 也在 `parsed_document` 加了索引狀態：`index_status`（PENDING → INDEXING → INDEXED／FAILED，預設 PENDING）、`index_error`、`index_started_at`（租約）、`indexed_at`。V4 需要 `vector`、`pg_trgm` 擴充套件（pgvector 映像內建，建立需 superuser）。
 

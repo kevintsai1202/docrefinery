@@ -54,12 +54,16 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 | GET／POST | `/api/v1/projects` | 列出／建立專案 `{name, domain}`（名稱重複 409、未知領域 400） |
 | GET | `/api/v1/projects/{id}` | 專案與議題清單 |
 | POST | `/api/v1/projects/{id}/topic-suggestions` | 依領域取 AI 建議議題（不存檔；沒有 LLM 金鑰 503） |
+| GET | `/api/v1/projects/{id}/review` | 待覆核的切塊（歸到「其他」或信心低） |
+| GET | `/api/v1/documents/{id}/topics` | 文件的議題歸類：狀態、各議題切塊數、切塊清單 |
 | PUT | `/api/v1/projects/{id}/topics` | 整批取代議題 `[{name, description, source: AI|USER}]`，最多 254 個 |
 | GET | `/api/v1/documents/{id}/unified` | 合併後的 UnifiedDoc JSON |
 | GET | `/api/v1/documents/{id}/markdown` | 正文 Markdown（頁首頁尾略過；圖片連到取圖 API） |
 | GET | `/api/v1/documents/{id}` | 解析結果摘要（檔名、引擎、頁數、結構版本、解析問題），供檢視工具 |
 | GET | `/api/v1/documents/{id}/preview` | 302 轉到線上檢視工具 `/viewer/index.html?doc={id}` |
 | GET | `/api/v1/documents/{id}/images/{file}` | 抽出的圖片；`file` 須符合 `p{頁}-{序號}.{副檔名}`，否則 400 |
+
+背景 worker 有三個：解析、建索引（需 Voyage 金鑰）、議題歸類（需 Jev 與 Voyage 金鑰），共用 `docrefinery.worker.enabled` 與輪詢間隔。議題歸類只處理「專案有議題、解析結果已建索引」的文件；專案議題一改，專案內文件會重新排入。
 
 上傳可帶 `projectId`（multipart 參數），未指定放預設專案 `00000000-0000-0000-0000-000000000001`。專案設定頁：`http://localhost:8090/projects/index.html`。領域設定目錄依序找 `docrefinery.profiles.dir`、`./profiles`、`../profiles`，設定檔有誤啟動即失敗。
 

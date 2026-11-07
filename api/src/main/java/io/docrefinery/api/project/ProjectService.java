@@ -1,6 +1,7 @@
 package io.docrefinery.api.project;
 
 import io.docrefinery.api.config.DocrefineryProperties;
+import io.docrefinery.storage.chunk.ChunkTopicStore;
 import io.docrefinery.storage.project.ProjectEntity;
 import io.docrefinery.storage.project.ProjectRepository;
 import io.docrefinery.storage.project.ProjectTopicEntity;
@@ -25,15 +26,20 @@ public class ProjectService {
     public static final int MAX_TOPICS = 254;
     /** 議題名稱長度上限（V6 VARCHAR(100)）。 */
     public static final int MAX_TOPIC_NAME = 100;
+    /** 歸類時「不屬於任何議題」的保留名稱（與 ChunkClassifier.OTHER 相同）。 */
+    public static final String OTHER_TOPIC = "其他";
 
     private final ProjectRepository projects;
     private final ProjectTopicRepository topics;
     private final ProfileCatalog profiles;
+    /** 議題改變時清除專案內文件的歸類結果。 */
+    private final ChunkTopicStore chunkTopics;
     private final Clock clock;
     private final DocrefineryProperties props;
 
     public ProjectService(ProjectRepository projects, ProjectTopicRepository topics, ProfileCatalog profiles,
-            Clock clock, DocrefineryProperties props) {
+            ChunkTopicStore chunkTopics, Clock clock, DocrefineryProperties props) {
+        this.chunkTopics = chunkTopics;
         this.projects = projects;
         this.topics = topics;
         this.profiles = profiles;
@@ -114,7 +120,7 @@ public class ProjectService {
     /**
      * 整批取代專案的議題清單（順序即顯示順序）。
      *
-     * @throws InvalidInputException 名稱空白或過長、名稱重複、來源不合法、超過 {@link #MAX_TOPICS} 個
+     * @throws InvalidInputException 名稱空白或過長、名稱重複、名為「其他」、來源不合法、超過 {@link #MAX_TOPICS} 個
      */
     @Transactional
     public Optional<ProjectView> replaceTopics(UUID projectId, List<TopicView> input) {
@@ -135,6 +141,9 @@ public class ProjectService {
             if (name.isEmpty() || name.length() > MAX_TOPIC_NAME) {
                 throw new InvalidInputException("議題名稱須為 1～" + MAX_TOPIC_NAME + " 字（第 " + (i + 1) + " 項）");
             }
+            if (OTHER_TOPIC.equals(name)) {
+                throw new InvalidInputException("「" + OTHER_TOPIC + "」保留給不屬於任何議題的內容，請改用其他名稱");
+            }
             if (!seen.add(name)) {
                 throw new InvalidInputException("議題名稱重複：" + name);
             }
@@ -144,6 +153,8 @@ public class ProjectService {
             String desc = t.description() == null || t.description().isBlank() ? null : t.description().strip();
             topics.save(ProjectTopicEntity.of(projectId, name, desc, t.source(), i, now));
         }
+        // 議題改變：專案內文件的舊歸類清除、重新排入歸類
+        chunkTopics.resetProject(projectId);
         return Optional.of(view(project.get()));
     }
 

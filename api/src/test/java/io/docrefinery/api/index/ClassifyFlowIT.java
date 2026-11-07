@@ -1,0 +1,235 @@
+package io.docrefinery.api.index;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import io.docrefinery.api.task.ParseWorker;
+import io.docrefinery.core.doc.EngineInfo;
+import io.docrefinery.core.doc.Page;
+import io.docrefinery.core.doc.TextBlock;
+import io.docrefinery.core.doc.TextRole;
+import io.docrefinery.core.doc.UnifiedDoc;
+import io.docrefinery.core.embedding.TextEmbedder;
+import io.docrefinery.core.parse.ParseOptions;
+import io.docrefinery.core.parse.ParseSource;
+import io.docrefinery.core.parse.ParserAdapter;
+import io.docrefinery.llm.audit.AuditSettings;
+import io.docrefinery.llm.audit.Maskers;
+import io.docrefinery.llm.audit.RetryPolicy;
+import io.docrefinery.llm.jev.JevAnswer;
+import io.docrefinery.llm.jev.JevClient;
+import io.docrefinery.llm.jev.JevQuestion;
+import io.docrefinery.llm.jev.JevSettings;
+import io.docrefinery.storage.chunk.DocumentChunkStore;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.client.RestClient;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 議題歸類全流程：建專案與議題 → 上傳到專案 → 解析 → 建索引 → Jev 歸類 → 查文件議題與待審清單 → 改議題後重新排入。
+ * 解析器、向量模型、Jev 都用假實作（不連外）；PostgreSQL（pgvector）與 RustFS 用 Testcontainers。
+ */
+@SpringBootTest(properties = {
+        "docrefinery.worker.enabled=false",
+        // 假金鑰只為了建立相關 Bean；向量模型與 Jev 由下方 @Primary 假實作取代
+        "docrefinery.ai.voyage.api-key=it-fake",
+        "docrefinery.ai.jev.api-key=it-fake",
+        "docrefinery.ai.llm.api-key="
+})
+@AutoConfigureMockMvc
+@Testcontainers
+class ClassifyFlowIT {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
+            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
+
+    @Container
+    static final GenericContainer<?> RUSTFS = new GenericContainer<>("rustfs/rustfs:1.0.4")
+            .withExposedPorts(9000)
+            .withEnv("RUSTFS_ACCESS_KEY", "it-access")
+            .withEnv("RUSTFS_SECRET_KEY", "it-secret-key")
+            .waitingFor(Wait.forHttp("/health").forPort(9000).forStatusCode(200));
+
+    @DynamicPropertySource
+    static void s3(DynamicPropertyRegistry r) {
+        r.add("docrefinery.s3.endpoint", () -> "http://" + RUSTFS.getHost() + ":" + RUSTFS.getMappedPort(9000));
+        r.add("docrefinery.s3.access-key", () -> "it-access");
+        r.add("docrefinery.s3.secret-key", () -> "it-secret-key");
+        r.add("docrefinery.s3.bucket", () -> "docrefinery-it");
+    }
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    ParseWorker parseWorker;
+    @Autowired
+    IndexWorker indexWorker;
+    @Autowired
+    ClassifyWorker classifyWorker;
+
+    @Test
+    void uploadedDocumentIsClassifiedIntoProjectTopics() throws Exception {
+        String projectId = json(mvc.perform(post("/api/v1/projects").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"歸類測試\",\"domain\":\"gov-statistics\"}")).andExpect(status().isCreated()))
+                .path("id").asString();
+        mvc.perform(put("/api/v1/projects/{id}/topics", projectId).contentType(MediaType.APPLICATION_JSON)
+                .content("[{\"name\":\"交通\",\"description\":\"道路、捷運\",\"source\":\"AI\"},"
+                        + "{\"name\":\"長期照顧\",\"source\":\"USER\"}]")).andExpect(status().isOk());
+        String docId = json(mvc.perform(multipart("/api/v1/documents")
+                .file(new MockMultipartFile("file", "r.pdf", "application/pdf", pdf()))
+                .param("projectId", projectId)).andExpect(status().isAccepted())).path("documentId").asString();
+
+        // 解析與建索引之前不會歸類
+        assertThat(classifyWorker.runOnce()).isFalse();
+        assertThat(parseWorker.runOnce()).isTrue();
+        assertThat(indexWorker.runOnce()).isTrue();
+        assertThat(classifyWorker.runOnce()).isTrue();
+        assertThat(classifyWorker.runOnce()).isFalse();
+
+        JsonNode topics = json(mvc.perform(get("/api/v1/documents/{id}/topics", docId)).andExpect(status().isOk()));
+        assertThat(topics.path("status").asString()).isEqualTo("CLASSIFIED");
+        assertThat(topics.path("counts").path("交通").asInt()).isEqualTo(1);
+        assertThat(topics.path("counts").path("其他").asInt()).isEqualTo(1);
+        assertThat(topics.path("chunks")).hasSize(3);
+        assertThat(topics.path("chunks").get(0).path("topic").asString()).isEqualTo("交通");
+        assertThat(topics.path("chunks").get(0).path("pageFrom").asInt()).isEqualTo(1);
+
+        // 待審：歸「其他」與信心低（0.4）的兩塊
+        JsonNode review = json(mvc.perform(get("/api/v1/projects/{id}/review", projectId)).andExpect(status().isOk()));
+        assertThat(review.findValuesAsString("topic")).containsExactly("其他", "長期照顧");
+        assertThat(review.get(0).path("documentId").asString()).isEqualTo(docId);
+
+        // 議題改變 → 舊結果清除、重新排入歸類
+        mvc.perform(put("/api/v1/projects/{id}/topics", projectId).contentType(MediaType.APPLICATION_JSON)
+                .content("[{\"name\":\"交通\",\"source\":\"AI\"}]")).andExpect(status().isOk());
+        JsonNode reset = json(mvc.perform(get("/api/v1/documents/{id}/topics", docId)).andExpect(status().isOk()));
+        assertThat(reset.path("status").asString()).isEqualTo("PENDING");
+        assertThat(reset.path("chunks")).isEmpty();
+        assertThat(classifyWorker.runOnce()).isTrue();
+    }
+
+    private static JsonNode json(ResultActions r) throws Exception {
+        return JSON.readTree(r.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private static byte[] pdf() throws IOException {
+        try (PDDocument d = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            for (int i = 0; i < 3; i++) {
+                d.addPage(new PDPage());
+            }
+            d.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    @TestConfiguration
+    static class Fakes {
+        @Bean
+        @Primary
+        ParserAdapter fakeParser() {
+            return new ParserAdapter() {
+                @Override
+                public String engineName() {
+                    return "docling-serve";
+                }
+
+                @Override
+                public UnifiedDoc parse(ParseSource source, ParseOptions options) {
+                    List<Page> pages = List.of(page(1, "捷運環狀線通車。"), page(2, "天氣晴。"), page(3, "長照據點與交通接送。"));
+                    return new UnifiedDoc(UnifiedDoc.CURRENT_SCHEMA_VERSION, source.fileName(), source.sha256(),
+                            new EngineInfo("docling-serve", "fake"), Instant.now(), pages);
+                }
+            };
+        }
+
+        @Bean
+        @Primary
+        TextEmbedder fakeEmbedder() {
+            return new TextEmbedder() {
+                @Override
+                public String modelId() {
+                    return "fake:const";
+                }
+
+                @Override
+                public int dimensions() {
+                    return DocumentChunkStore.DIMENSIONS;
+                }
+
+                @Override
+                public List<float[]> embedDocuments(List<String> texts) {
+                    return texts.stream().map(t -> vec()).toList();
+                }
+
+                @Override
+                public float[] embedQuery(String query) {
+                    return vec();
+                }
+            };
+        }
+
+        /** 依內容回固定答案的假 Jev：捷運→交通（高信心）、天氣→其他、長照→長期照顧（低信心 0.4）。 */
+        @Bean
+        @Primary
+        JevClient fakeJev() {
+            return new JevClient(RestClient.create(), new JevSettings("http://unused", "k", "jev-test", 4), r -> { },
+                    Maskers.none(), new AuditSettings("default", false), RetryPolicy.noRetry()) {
+                @Override
+                public Map<String, JevAnswer> ask(String purpose, Map<String, ?> state,
+                        Map<String, JevQuestion> questions, String correlationId) {
+                    String content = (String) state.get("content");
+                    String topic = content.startsWith("捷運") ? "交通" : content.startsWith("天氣") ? "其他" : "長期照顧";
+                    double confidence = content.startsWith("長照") ? 0.4 : 0.95;
+                    return Map.of("topic", new JevAnswer.Choice(topic, confidence, Map.of(topic, confidence)));
+                }
+            };
+        }
+
+        private static Page page(int no, String text) {
+            return new Page(no, 595.0, 842.0,
+                    List.of(new TextBlock("#/texts/0", no, null, false, TextRole.PARAGRAPH, text, null)));
+        }
+
+        private static float[] vec() {
+            float[] v = new float[DocumentChunkStore.DIMENSIONS];
+            v[0] = 1;
+            return v;
+        }
+    }
+}

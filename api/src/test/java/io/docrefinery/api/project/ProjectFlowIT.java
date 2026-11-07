@@ -133,6 +133,9 @@ class ProjectFlowIT {
                 .andExpect(status().isBadRequest());
         mvc.perform(put("/api/v1/projects/{id}/topics", id).contentType(MediaType.APPLICATION_JSON)
                 .content("[{\"name\":\"\",\"source\":\"USER\"}]")).andExpect(status().isBadRequest());
+        // 「其他」保留給不屬於任何議題的切塊
+        mvc.perform(put("/api/v1/projects/{id}/topics", id).contentType(MediaType.APPLICATION_JSON)
+                .content("[{\"name\":\"其他\",\"source\":\"USER\"}]")).andExpect(status().isBadRequest());
         String tooMany = IntStream.range(0, 255).mapToObj(i -> "{\"name\":\"議題" + i + "\",\"source\":\"USER\"}")
                 .collect(Collectors.joining(",", "[", "]"));
         mvc.perform(put("/api/v1/projects/{id}/topics", id).contentType(MediaType.APPLICATION_JSON).content(tooMany))

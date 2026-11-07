@@ -25,7 +25,8 @@ flowchart LR
     llm["llm：LLMGateway<br/>遮罩、稽核、重試"]
     credit["點數 Gateway（M2b）"]:::plan
     pipeline["清洗入庫 pipeline（M3）<br/>表格分類 → 對齊 → 驗證"]:::plan
-    classify["Jev 議題歸類／重排、摘要（M3.5）"]:::plan
+    classifier["議題歸類 worker<br/>每個切塊 Jev Choice（議題＋其他）<br/>低信心／其他 → 待審"]
+    classify["Jev 重排、報告×議題摘要（M3.5）"]:::plan
     graphsvc["graph（M3.5）<br/>JGraphT 記憶體圖譜"]:::plan
     mcp["MCP Server（M4）<br/>全局分析 agent"]:::plan
   end
@@ -36,7 +37,7 @@ flowchart LR
   end
 
   subgraph data["儲存"]
-    pg[("PostgreSQL 17 + pgvector（port 5433）<br/>project／project_topic／document<br/>parse_task／parsed_document<br/>document_chunk（vector 1024）／ai_call_log")]
+    pg[("PostgreSQL 17 + pgvector（port 5433）<br/>project／project_topic／document／chunk_topic<br/>parse_task／parsed_document<br/>document_chunk（vector 1024）／ai_call_log")]
     s3[("RustFS（S3 相容，port 9000）<br/>sources/ 原始檔、images/ 圖片")]
   end
 
@@ -63,6 +64,8 @@ flowchart LR
   indexer --> pg
   indexer --> llm
   search --> pg
+  classifier --> pg
+  classifier --> llm
   search --> llm
   llm --> muse
   llm --> voyage
@@ -85,9 +88,9 @@ flowchart LR
 flowchart BT
   core["core<br/>UnifiedDoc、ParserAdapter、ObjectStore、TaskStatus、<br/>MarkdownRenderer、TextEmbedder、DomainProfile"]
   adapters["adapters<br/>DoclingAdapter、MinerUAdapter、PdfPageCounter"]
-  storage["storage<br/>JPA + Flyway（V1～V6）、S3ObjectStore、DocumentChunkStore"]
+  storage["storage<br/>JPA + Flyway（V1～V7）、S3ObjectStore、<br/>DocumentChunkStore、ChunkTopicStore"]
   llm["llm<br/>AuditingChatModel、LlmGateway、JevClient、<br/>VoyageEmbedder、RetryPolicy"]
-  pipeline["pipeline<br/>StructuralChunker、ChunkIndexer、HybridSearch"]
+  pipeline["pipeline<br/>StructuralChunker、ChunkIndexer、<br/>ChunkClassifier、HybridSearch"]
   api["api<br/>Spring Boot 應用"]
   audit["audit（M3，Embabel）"]:::plan
   mcp["mcp（M4）"]:::plan

@@ -10,7 +10,8 @@ pipeline 是解析之後的**確定性**處理流程，由設定檔驅動，不�
 - `chunk`：`StructuralChunker` 依結構切塊並做覆蓋率檢查。相關型別有 `Chunk`、`ChunkerOptions`、`SkippedBlock`、`ChunkResult`、`ChunkCoverageException`。
 - `index`：`ChunkIndexer` 依序做切塊 → 向量化 → 透過 `DocumentChunkStore.replaceChunks` 整批寫入。
 - `search`：`HybridSearch` 合併兩軌檢索結果。兩軌都命中的排最前，其次只中向量的，最後只中關鍵字的。
-- 之後（M3）：表格分類、欄位對齊、正規化、驗證；Jev 議題歸類、Jev 重排、報告×議題摘要。
+- `classify`：`ChunkClassifier` 為每個切塊送一題 Jev Choice，選項是專案議題加「其他」；歸到「其他」或信心低於門檻的標為待審。
+- 之後（M3）：表格分類、欄位對齊、正規化、驗證；Jev 重排、報告×議題摘要。
 
 **不放這裡**
 - Spring 設定與排程。組裝在 api 的 `AiConfig`，背景建索引在 api 的 `IndexWorker`。
@@ -43,6 +44,16 @@ mvn -pl api -am clean verify "-Dtest=NoSuch*" "-Dsurefire.failIfNoSpecifiedTests
 - 有圖說的圖片自成一塊，內容為「圖：圖說」；沒有圖說的圖片會略過，因為沒有可檢索的文字。
 - **覆蓋率檢查**以「頁碼:Block id」比對：每個 Block 都必須在某個切塊或略過清單中，否則丟 `ChunkCoverageException`，該文件不入庫。
 - 送去向量化的是 `embeddingText()`，也就是「標題路徑 + 換行 + 內容」。
+
+## 議題歸類規則（ChunkClassifier）
+
+- 以**文件**為單位：同一份解析結果可能被不同專案的文件共用，而各專案的議題清單不同。結果存在 `chunk_topic`，以「文件 × 切塊」為單位。
+- 選項是專案議題，判斷依據用議題說明，沒有說明就用名稱；最後固定加「其他」。使用者議題不得命名為「其他」。
+- 送給 Jev 的資料是 `heading_path` 加 `content`。`content` 會截斷到 `docrefinery.classify.max-content-chars`（預設 2000），因為表格切塊不受切塊字數上限限制，太長會被 Jev 以不可重試的 400 拒絕。
+- 待審條件是歸到「其他」，或 confidence 低於 `review-threshold`（預設 0.6）。confidence 是分布集中度，不是正確率。
+  - 2026-11-07 以真實 Jev 測樣本 p16-17：4 個切塊歸到 12 個政府統計議題加「其他」，全部是「就業與勞動」、confidence 1.000。樣本太單純，門檻還沒校準，要等有混合議題的報告再調。
+- 任一切塊失敗（重試用盡）整份文件標 FAILED，不寫部分結果。
+- **成本**：專案議題一改，整個專案的文件都會重新歸類，每個切塊一次 Jev 呼叫。同專案內多份文件共用同一份解析結果時，每份都會各付一次。從同解析結果的文件複製結果是後續優化，尚未實作。
 
 ## 已知限制與陷阱
 

@@ -49,6 +49,11 @@ docrefinery:
     max-pdf-size: 200MB
     max-office-size: 50MB
     max-image-size: 20MB
+  classify:
+    # Jev 信心低於此值的切塊標為待審（分布集中度，需依實際資料調整）
+    review-threshold: 0.6
+    # 送給 Jev 的切塊內容上限（大表格截斷）
+    max-content-chars: 2000
   profiles:
     # 領域設定（*.yaml）目錄；空白時依序找 ./profiles、../profiles
     dir: ""
@@ -92,3 +97,5 @@ docrefinery:
     lease: 20m
     # 建索引（切塊＋向量化一份文件）的租約
     index-lease: 15m
+    # 議題歸類（一份文件所有切塊的 Jev 呼叫）的租約
+    classify-lease: 15m

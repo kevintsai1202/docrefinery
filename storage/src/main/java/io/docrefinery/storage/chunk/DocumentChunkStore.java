@@ -98,6 +98,23 @@ public class DocumentChunkStore {
                 UPDATE parsed_document SET index_status = 'INDEXED', index_error = NULL, indexed_at = :now
                 WHERE id = :doc
                 """).param("now", Timestamp.from(now)).param("doc", parsedDocumentId).update();
+        // 切塊 id 換了，舊的議題歸類已隨 FK 連帶刪除；共用這份解析結果的文件重新排入歸類
+        jdbc.sql("""
+                UPDATE document SET classify_status = 'PENDING', classify_error = NULL
+                WHERE task_id IN (SELECT id FROM parse_task WHERE document_id = ?)
+                """).param(parsedDocumentId).update();
+    }
+
+    /** 解析結果的切塊（不含向量），依序號排序；議題歸類用。 */
+    public List<StoredChunk> listChunks(UUID parsedDocumentId) {
+        return jdbc.sql("""
+                SELECT id, ordinal, kind, content, heading_path, page_from FROM document_chunk
+                WHERE document_id = ? ORDER BY ordinal
+                """).param(parsedDocumentId)
+                .query((rs, n) -> new StoredChunk(rs.getObject("id", UUID.class), rs.getInt("ordinal"),
+                        rs.getString("kind"), rs.getString("content"),
+                        json.readValue(rs.getString("heading_path"), STRING_LIST), rs.getInt("page_from")))
+                .list();
     }
 
     /** 標記建索引失敗（不自動重試；修正後可把狀態改回 PENDING 重跑）。 */

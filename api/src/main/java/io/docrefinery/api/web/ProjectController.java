@@ -7,6 +7,8 @@ import io.docrefinery.api.project.ProjectService.TopicView;
 import io.docrefinery.api.project.TopicSuggester;
 import io.docrefinery.core.profile.DomainProfile;
 import io.docrefinery.core.profile.TopicDefinition;
+import io.docrefinery.storage.chunk.ChunkTopicStore;
+import io.docrefinery.storage.chunk.ChunkTopicView;
 import io.docrefinery.storage.project.ProjectEntity;
 import java.util.List;
 import java.util.UUID;
@@ -35,8 +37,12 @@ public class ProjectController {
     private final ProfileCatalog profiles;
     /** 沒有 LLM 金鑰時不存在。 */
     private final ObjectProvider<TopicSuggester> suggester;
+    /** 切塊議題歸類結果。 */
+    private final ChunkTopicStore chunkTopics;
 
-    public ProjectController(ProjectService projects, ProfileCatalog profiles, ObjectProvider<TopicSuggester> suggester) {
+    public ProjectController(ProjectService projects, ProfileCatalog profiles, ObjectProvider<TopicSuggester> suggester,
+            ChunkTopicStore chunkTopics) {
+        this.chunkTopics = chunkTopics;
         this.projects = projects;
         this.profiles = profiles;
         this.suggester = suggester;
@@ -86,7 +92,16 @@ public class ProjectController {
         return new SuggestionsView(s.suggest(domain, id, p.getName()));
     }
 
-    /** 整批取代議題清單（順序即顯示順序）。 */
+    /** 待人工覆核的切塊（歸到「其他」或信心低於門檻），依文件與切塊順序。 */
+    @GetMapping("/projects/{id}/review")
+    public List<ChunkTopicView> review(@PathVariable UUID id) {
+        if (!projects.exists(id)) {
+            throw notFound(id);
+        }
+        return chunkTopics.reviewForProject(id);
+    }
+
+    /** 整批取代議題清單（順序即顯示順序）。專案內文件會重新排入歸類。 */
     @PutMapping("/projects/{id}/topics")
     public ProjectView replaceTopics(@PathVariable UUID id, @RequestBody List<TopicView> topics) {
         return projects.replaceTopics(id, topics).orElseThrow(() -> notFound(id));

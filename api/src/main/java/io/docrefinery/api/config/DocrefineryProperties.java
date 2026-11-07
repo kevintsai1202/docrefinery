@@ -15,6 +15,7 @@ import org.springframework.util.unit.DataSize;
  * @param upload  上傳檢查
  * @param ocr      OCR 後處理
  * @param profiles 領域設定（Industry Profile YAML）
+ * @param classify 切塊議題歸類
  */
 @ConfigurationProperties("docrefinery")
 public record DocrefineryProperties(
@@ -24,7 +25,17 @@ public record DocrefineryProperties(
         @DefaultValue Worker worker,
         @DefaultValue Upload upload,
         @DefaultValue Ocr ocr,
-        @DefaultValue Profiles profiles) {
+        @DefaultValue Profiles profiles,
+        @DefaultValue Classify classify) {
+
+    /**
+     * 切塊議題歸類（Jev）。
+     *
+     * @param reviewThreshold Jev 信心低於此值的切塊標為待審（分布集中度，需依實際資料調整）
+     * @param maxContentChars 送給 Jev 的切塊內容上限（大表格會截斷，避免不可重試的 400）
+     */
+    public record Classify(@DefaultValue("0.6") double reviewThreshold, @DefaultValue("2000") int maxContentChars) {
+    }
 
     /**
      * 領域設定目錄。
@@ -107,6 +118,7 @@ public record DocrefineryProperties(
      * @param maxAttempts  每個任務最多嘗試次數
      * @param lease        解析租約；每完成一批續租
      * @param indexLease   建索引租約（切塊＋向量化一份文件）；須大於大型文件的最壞耗時
+     * @param classifyLease 議題歸類租約（一份文件所有切塊的 Jev 呼叫）
      */
     public record Worker(
             @DefaultValue("true") boolean enabled,
@@ -114,6 +126,7 @@ public record DocrefineryProperties(
             @DefaultValue("5") int batchSize,
             @DefaultValue("3") int maxAttempts,
             @DefaultValue("20m") Duration lease,
-            @DefaultValue("15m") Duration indexLease) {
+            @DefaultValue("15m") Duration indexLease,
+            @DefaultValue("15m") Duration classifyLease) {
     }
 }

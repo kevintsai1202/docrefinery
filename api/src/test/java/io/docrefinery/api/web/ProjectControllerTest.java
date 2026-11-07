@@ -21,7 +21,8 @@ class ProjectControllerTest {
     @SuppressWarnings("unchecked")
     void suggestionsWithoutLlmReturn503() {
         ProjectController c = new ProjectController(mock(ProjectService.class), mock(ProfileCatalog.class),
-                (ObjectProvider<TopicSuggester>) mock(ObjectProvider.class));
+                (ObjectProvider<TopicSuggester>) mock(ObjectProvider.class),
+                mock(io.docrefinery.storage.chunk.ChunkTopicStore.class));
 
         assertThatThrownBy(() -> c.suggest(UUID.randomUUID()))
                 .isInstanceOfSatisfying(ResponseStatusException.class,

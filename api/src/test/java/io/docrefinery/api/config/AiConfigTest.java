@@ -7,6 +7,8 @@ import io.docrefinery.core.embedding.TextEmbedder;
 import io.docrefinery.llm.chat.AuditingChatModel;
 import io.docrefinery.llm.chat.LlmGateway;
 import io.docrefinery.llm.jev.JevClient;
+import io.docrefinery.api.index.ClassifyWorker;
+import io.docrefinery.api.index.ClassifyWorkerScheduler;
 import io.docrefinery.api.index.IndexWorker;
 import io.docrefinery.api.index.IndexWorkerScheduler;
 import io.docrefinery.api.project.TopicSuggester;
@@ -36,7 +38,11 @@ class AiConfigTest {
             .withBean(AiCallLogRepository.class, () -> mock(AiCallLogRepository.class))
             .withBean(DocumentChunkStore.class, () -> mock(DocumentChunkStore.class))
             .withBean(ParsedDocumentRepository.class, () -> mock(ParsedDocumentRepository.class))
-            .withBean(Clock.class, Clock::systemUTC);
+            .withBean(Clock.class, Clock::systemUTC)
+            .withBean(io.docrefinery.storage.chunk.ChunkTopicStore.class,
+                    () -> mock(io.docrefinery.storage.chunk.ChunkTopicStore.class))
+            .withBean(io.docrefinery.storage.project.ProjectTopicRepository.class,
+                    () -> mock(io.docrefinery.storage.project.ProjectTopicRepository.class));
 
     @Test
     void blankKeysCreateNoAiBeans() {
@@ -56,6 +62,16 @@ class AiConfigTest {
                 });
     }
 
+    /** 只有 Jev 沒有向量模型：沒有切塊可歸類，不建立歸類 worker。 */
+    @Test
+    void jevWithoutVoyageCreatesNoClassifyWorker() {
+        runner.withPropertyValues("docrefinery.ai.llm.api-key=", "docrefinery.ai.jev.api-key=k2",
+                "docrefinery.ai.voyage.api-key=").run(ctx -> {
+                    assertThat(ctx).hasSingleBean(JevClient.class);
+                    assertThat(ctx).doesNotHaveBean(ClassifyWorker.class);
+                });
+    }
+
     @Test
     void keysCreateAiBeans() {
         runner.withPropertyValues("docrefinery.ai.llm.api-key=k1", "docrefinery.ai.jev.api-key=k2",
@@ -68,6 +84,8 @@ class AiConfigTest {
                     assertThat(ctx).hasSingleBean(IndexWorkerScheduler.class);
                     assertThat(ctx).hasSingleBean(HybridSearch.class);
                     assertThat(ctx).hasSingleBean(TopicSuggester.class);
+                    assertThat(ctx).hasSingleBean(ClassifyWorker.class);
+                    assertThat(ctx).hasSingleBean(ClassifyWorkerScheduler.class);
                 });
     }
 }

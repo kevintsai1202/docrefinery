@@ -1,6 +1,8 @@
 package io.docrefinery.api.config;
 
 import io.docrefinery.api.ai.JpaAiCallRecorder;
+import io.docrefinery.api.index.ClassifyWorker;
+import io.docrefinery.api.index.ClassifyWorkerScheduler;
 import io.docrefinery.api.index.IndexWorker;
 import io.docrefinery.api.index.IndexWorkerScheduler;
 import io.docrefinery.api.project.TopicSuggester;
@@ -24,7 +26,10 @@ import io.docrefinery.pipeline.chunk.StructuralChunker;
 import io.docrefinery.pipeline.index.ChunkIndexer;
 import io.docrefinery.pipeline.search.HybridSearch;
 import io.docrefinery.storage.ai.AiCallLogRepository;
+import io.docrefinery.pipeline.classify.ChunkClassifier;
+import io.docrefinery.storage.chunk.ChunkTopicStore;
 import io.docrefinery.storage.chunk.DocumentChunkStore;
+import io.docrefinery.storage.project.ProjectTopicRepository;
 import io.docrefinery.storage.document.ParsedDocumentRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -117,6 +122,23 @@ public class AiConfig {
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
     TopicSuggester topicSuggester(LlmGateway gateway) {
         return new TopicSuggester(gateway);
+    }
+
+    /** 議題歸類 worker（Jev 與向量模型都有才建立：沒有向量就沒有切塊）。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    ClassifyWorker classifyWorker(ChunkTopicStore topics, DocumentChunkStore chunks,
+            ProjectTopicRepository projectTopics, JevClient jev, DocrefineryProperties props, Clock clock) {
+        DocrefineryProperties.Classify c = props.classify();
+        return new ClassifyWorker(topics, chunks, projectTopics,
+                new ChunkClassifier(jev, c.reviewThreshold(), c.maxContentChars()), clock,
+                props.worker().classifyLease());
+    }
+
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    ClassifyWorkerScheduler classifyWorkerScheduler(ClassifyWorker worker, DocrefineryProperties props) {
+        return new ClassifyWorkerScheduler(worker, props);
     }
 
     /** 切塊參數；表格附註前綴之後改由 Industry Profile 提供。 */
