@@ -110,6 +110,8 @@ public class SettingsRegistry {
                 "下次解析生效", SettingType.BOOLEAN, false, null, null, true);
         add("ocr.to-traditional", "背景處理", "OCR 簡轉繁", "掃描頁與圖片的 OCR 文字簡轉繁（台灣用字）", "下次解析生效",
                 SettingType.BOOLEAN, false, null, null, p.ocr().toTraditional());
+        add("worker.max-per-tick", "背景處理", "每輪處理上限", "每個背景工作每次輪詢最多處理幾筆，其餘下一輪再接，避免某一階段長時間獨佔",
+                now, SettingType.INT, false, 1.0, 1000.0, 10);
         add("worker.enabled", "背景處理", "背景處理開關", "關閉後暫停解析、建索引、歸類、摘要的背景處理", now, SettingType.BOOLEAN,
                 false, null, null, p.worker().enabled());
     }

@@ -7,6 +7,15 @@ server:
 spring:
   application:
     name: docrefinery
+  task:
+    scheduling:
+      # 背景工作（解析、建索引、歸類、摘要、表格入庫、對齊）各自一條執行緒，慢的不會擋住快的
+      thread-name-prefix: worker-
+      pool:
+        size: 6
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
   config:
     # 金鑰放專案根目錄 .env（不進版控）；從根目錄或 api/ 啟動都讀得到
     import: "optional:file:./.env[.properties],optional:file:../.env[.properties]"

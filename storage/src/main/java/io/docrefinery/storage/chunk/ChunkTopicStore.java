@@ -24,10 +24,13 @@ public class ChunkTopicStore {
     };
 
     private final JdbcClient jdbc;
+    /** 批次寫入用。 */
+    private final org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate named;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    public ChunkTopicStore(JdbcClient jdbc) {
+    public ChunkTopicStore(JdbcClient jdbc, org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate named) {
         this.jdbc = jdbc;
+        this.named = named;
     }
 
     /**
@@ -76,22 +79,20 @@ public class ChunkTopicStore {
             return false;
         }
         jdbc.sql("DELETE FROM chunk_topic WHERE document_id = ?").param(documentId).update();
-        for (ChunkTopicRow r : rows) {
-            jdbc.sql("""
-                    INSERT INTO chunk_topic (id, document_id, chunk_id, topic, ai_topic, confidence, probabilities,
-                        needs_review, created_at)
-                    VALUES (:id, :doc, :chunk, :topic, :topic, :confidence, CAST(:probs AS jsonb), :review, :now)
-                    """)
-                    .param("id", UUID.randomUUID())
-                    .param("doc", documentId)
-                    .param("chunk", r.chunkId())
-                    .param("topic", r.topic())
-                    .param("confidence", r.confidence())
-                    .param("probs", json.writeValueAsString(r.probabilities()))
-                    .param("review", r.needsReview())
-                    .param("now", Timestamp.from(now))
-                    .update();
-        }
+        io.docrefinery.storage.BatchWriter.run(named, """
+                INSERT INTO chunk_topic (id, document_id, chunk_id, topic, ai_topic, confidence, probabilities,
+                    needs_review, created_at)
+                VALUES (:id, :doc, :chunk, :topic, :topic, :confidence, CAST(:probs AS jsonb), :review, :now)
+                """, rows.stream().map(r -> new org.springframework.jdbc.core.namedparam.MapSqlParameterSource()
+                .addValue("id", UUID.randomUUID())
+                .addValue("doc", documentId)
+                .addValue("chunk", r.chunkId())
+                .addValue("topic", r.topic())
+                .addValue("confidence", r.confidence())
+                .addValue("probs", json.writeValueAsString(r.probabilities()))
+                .addValue("review", r.needsReview())
+                .addValue("now", Timestamp.from(now)))
+                .toArray(org.springframework.jdbc.core.namedparam.MapSqlParameterSource[]::new));
         jdbc.sql("UPDATE document SET classify_status = 'CLASSIFIED', classify_error = NULL,"
                 + " summary_status = 'PENDING', summary_error = NULL WHERE id = ?").param(documentId).update();
         return true;

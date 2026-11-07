@@ -28,8 +28,7 @@ public class ParseWorkerScheduler {
         if (!props.worker().enabled() || !settings.workerEnabled()) {
             return;
         }
-        while (worker.runOnce()) {
-            // 持續處理直到沒有可認領的任務
-        }
+        // 每輪最多處理 worker.max-per-tick 筆，其餘下一輪再接（不獨佔排程執行緒）
+        io.docrefinery.api.config.WorkerLoop.drain(worker::runOnce);
     }
 }

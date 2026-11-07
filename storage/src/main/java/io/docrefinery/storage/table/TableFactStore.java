@@ -238,21 +238,20 @@ public class TableFactStore {
 
     /** 累積對不到的標籤：新標籤新增；既有的更新次數（取較大值，重跑對齊不會重複累加）與樣本。已處理的不改狀態。 */
     public void upsertCandidates(UUID projectId, List<CandidateRow> rows, Instant now) {
-        for (CandidateRow c : rows) {
-            jdbc.sql("""
-                    INSERT INTO alignment_candidate (id, project_id, normalized_label, raw_samples, group_label,
-                        occurrences, status, updated_at)
-                    VALUES (:id, :project, :label, CAST(:samples AS jsonb), :group, :n, 'PENDING', :now)
-                    ON CONFLICT (project_id, normalized_label) DO UPDATE SET
-                        occurrences = GREATEST(alignment_candidate.occurrences, EXCLUDED.occurrences),
-                        raw_samples = EXCLUDED.raw_samples, updated_at = EXCLUDED.updated_at
-                    """)
-                    .param("id", UUID.randomUUID()).param("project", projectId)
-                    .param("label", truncate(c.normalizedLabel(), 200))
-                    .param("samples", json.writeValueAsString(c.rawSamples()))
-                    .param("group", truncate(c.groupLabel(), 200)).param("n", c.occurrences())
-                    .param("now", Timestamp.from(now)).update();
-        }
+        io.docrefinery.storage.BatchWriter.run(named, """
+                INSERT INTO alignment_candidate (id, project_id, normalized_label, raw_samples, group_label,
+                    occurrences, status, updated_at)
+                VALUES (:id, :project, :label, CAST(:samples AS jsonb), :group, :n, 'PENDING', :now)
+                ON CONFLICT (project_id, normalized_label) DO UPDATE SET
+                    occurrences = GREATEST(alignment_candidate.occurrences, EXCLUDED.occurrences),
+                    raw_samples = EXCLUDED.raw_samples, updated_at = EXCLUDED.updated_at
+                """, rows.stream().map(c -> new MapSqlParameterSource()
+                .addValue("id", UUID.randomUUID()).addValue("project", projectId)
+                .addValue("label", truncate(c.normalizedLabel(), 200))
+                .addValue("samples", json.writeValueAsString(c.rawSamples()))
+                .addValue("group", truncate(c.groupLabel(), 200)).addValue("n", c.occurrences())
+                .addValue("now", Timestamp.from(now)))
+                .toArray(MapSqlParameterSource[]::new));
     }
 
     /** 專案的待確認標籤，依次數多到少。 */

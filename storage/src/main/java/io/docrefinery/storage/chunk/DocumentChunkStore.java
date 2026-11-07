@@ -29,10 +29,14 @@ public class DocumentChunkStore {
     };
 
     private final JdbcClient jdbc;
+    /** 批次寫入用。 */
+    private final org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate named;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    public DocumentChunkStore(JdbcClient jdbc) {
+    public DocumentChunkStore(JdbcClient jdbc,
+                              org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate named) {
         this.jdbc = jdbc;
+        this.named = named;
     }
 
     /**
@@ -72,28 +76,27 @@ public class DocumentChunkStore {
             }
         }
         jdbc.sql("DELETE FROM document_chunk WHERE document_id = ?").param(parsedDocumentId).update();
-        for (ChunkRow r : rows) {
-            jdbc.sql("""
-                    INSERT INTO document_chunk (id, tenant_id, document_id, ordinal, kind, content, heading_path,
-                        page_from, page_to, block_ids, embedding, embedding_model, created_at)
-                    VALUES (:id, :tenant, :doc, :ordinal, :kind, :content, CAST(:heading AS jsonb),
-                        :pageFrom, :pageTo, CAST(:blocks AS jsonb), CAST(:embedding AS vector), :model, :now)
-                    """)
-                    .param("id", UUID.randomUUID())
-                    .param("tenant", tenantId)
-                    .param("doc", parsedDocumentId)
-                    .param("ordinal", r.ordinal())
-                    .param("kind", r.kind())
-                    .param("content", r.content())
-                    .param("heading", json.writeValueAsString(r.headingPath()))
-                    .param("pageFrom", r.pageFrom())
-                    .param("pageTo", r.pageTo())
-                    .param("blocks", json.writeValueAsString(r.blockIds()))
-                    .param("embedding", vectorLiteral(r.embedding()))
-                    .param("model", embeddingModel)
-                    .param("now", Timestamp.from(now))
-                    .update();
-        }
+        // 批次寫入（每批 500 筆），大型文件的上千個切塊不必逐筆往返
+        io.docrefinery.storage.BatchWriter.run(named, """
+                INSERT INTO document_chunk (id, tenant_id, document_id, ordinal, kind, content, heading_path,
+                    page_from, page_to, block_ids, embedding, embedding_model, created_at)
+                VALUES (:id, :tenant, :doc, :ordinal, :kind, :content, CAST(:heading AS jsonb),
+                    :pageFrom, :pageTo, CAST(:blocks AS jsonb), CAST(:embedding AS vector), :model, :now)
+                """, rows.stream().map(r -> new org.springframework.jdbc.core.namedparam.MapSqlParameterSource()
+                .addValue("id", UUID.randomUUID())
+                .addValue("tenant", tenantId)
+                .addValue("doc", parsedDocumentId)
+                .addValue("ordinal", r.ordinal())
+                .addValue("kind", r.kind())
+                .addValue("content", r.content())
+                .addValue("heading", json.writeValueAsString(r.headingPath()))
+                .addValue("pageFrom", r.pageFrom())
+                .addValue("pageTo", r.pageTo())
+                .addValue("blocks", json.writeValueAsString(r.blockIds()))
+                .addValue("embedding", vectorLiteral(r.embedding()))
+                .addValue("model", embeddingModel)
+                .addValue("now", Timestamp.from(now)))
+                .toArray(org.springframework.jdbc.core.namedparam.MapSqlParameterSource[]::new));
         jdbc.sql("""
                 UPDATE parsed_document SET index_status = 'INDEXED', index_error = NULL, indexed_at = :now
                 WHERE id = :doc
