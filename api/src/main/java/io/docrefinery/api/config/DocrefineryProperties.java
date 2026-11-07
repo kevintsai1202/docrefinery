@@ -61,7 +61,7 @@ public record DocrefineryProperties(
     public record Search(
             @DefaultValue("50") int candidates,
             @DefaultValue("3") int minHits,
-            @DefaultValue("0.5") double minScore,
+            @DefaultValue("0.35") double minScore,
             @DefaultValue("true") boolean rerank,
             @DefaultValue("20") int rerankCandidates) {
     }

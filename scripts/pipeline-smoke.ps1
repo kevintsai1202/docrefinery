@@ -1,14 +1,15 @@
 <#
 .SYNOPSIS
-  全流程煙霧測試（真實服務）：建專案與議題 → 上傳樣本 → 解析 → 建索引（Voyage）→ 議題歸類（Jev）→ 多層檢索。
+  全流程煙霧測試（真實服務）：建專案與議題 → 上傳樣本 → 解析 → 建索引（Voyage）→ 議題歸類（Jev）→
+  報告×議題摘要（LLM＋Jev 支持檢查）→ 多層檢索。
 
 .DESCRIPTION
   前置條件：
     - docker compose 服務（PostgreSQL、RustFS、docling-serve）執行中。
-    - 應用以正常設定執行中（worker 開啟、.env 有 VOYAGE_API_KEY 與 TYPESAFE_API_KEY）：
+    - 應用以正常設定執行中（worker 開啟、.env 有 API_KEY、VOYAGE_API_KEY 與 TYPESAFE_API_KEY）：
         mvn -pl api spring-boot:run
-  會產生雲端呼叫費用（Voyage 向量化、Jev 歸類與重排）。
-  結果（各文件歸類、待審清單、檢索結果）寫到 -OutFile 的 JSON，主控台印摘要。
+  會產生雲端呼叫費用（Voyage 向量化、Jev 歸類／支持檢查／重排、LLM 摘要）。
+  結果（各文件歸類、摘要、待審清單、檢索結果）寫到 -OutFile 的 JSON，主控台印重點。
 
 .EXAMPLE
   ./scripts/pipeline-smoke.ps1 2>&1 | Tee-Object -FilePath logs/pipeline-smoke.log
@@ -63,11 +64,33 @@ foreach ($d in $docs) {
     }
 }
 
-# 4. 待審清單
+# 4. 報告×議題摘要（歸類完成後由背景 worker 產生；待審切塊預設不納入）
+$summaries = @{}
+foreach ($d in $docs) {
+    do {
+        if ((Get-Date) -gt $deadline) { throw "等待摘要逾時：$($d.file)" }
+        Start-Sleep -Seconds 5
+        $s = Invoke-RestMethod "$BaseUrl/api/v1/documents/$($d.id)/summaries"
+    } while ($s.status -notin @('SUMMARIZED', 'FAILED'))
+    if ($s.status -eq 'FAILED') { throw "摘要失敗：$($d.file)" }
+    $summaries[$d.file] = $s
+    Write-Host "摘要完成 $($d.file)：$(@($s.summaries).Count) 個議題"
+    foreach ($t in $s.summaries) {
+        Write-Host "  【$($t.topic)】（未納入待審 $($t.excludedPendingReview) 筆）"
+        foreach ($p in $t.points) {
+            $pages = (@($p.sources) | ForEach-Object { $_.pageFrom } | Select-Object -Unique) -join ','
+            Write-Host ("    ・{0}（頁 {1}，支持 {2}{3}）" -f $p.text, $pages,
+                $(if ($null -ne $p.support) { '{0:N2}' -f $p.support } else { '-' }),
+                $(if ($p.needsReview) { '，待審' } else { '' }))
+        }
+    }
+}
+
+# 5. 待審清單
 $review = Invoke-RestMethod "$BaseUrl/api/v1/projects/$($project.id)/review"
 Write-Host "待審 $(@($review).Count) 筆"
 
-# 5. 多層檢索
+# 6. 多層檢索
 $searches = @()
 for ($i = 0; $i -lt $Queries.Count; $i++) {
     $q = $Queries[$i]
@@ -86,6 +109,6 @@ for ($i = 0; $i -lt $Queries.Count; $i++) {
 }
 
 New-Item -ItemType Directory -Force (Split-Path $OutFile) | Out-Null
-[pscustomobject]@{ project = $project; documents = $results; review = $review; searches = $searches } |
+[pscustomobject]@{ project = $project; documents = $results; summaries = $summaries; review = $review; searches = $searches } |
     ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 $OutFile
 Write-Host "完成，結果寫入 $OutFile"

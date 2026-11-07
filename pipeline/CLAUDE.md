@@ -73,7 +73,7 @@ mvn -pl api -am clean verify "-Dtest=NoSuch*" "-Dsurefire.failIfNoSpecifiedTests
 ## 多層檢索規則（TieredSearch）
 
 - 層級：有議題時先查 `PROJECT_TOPICS`，議題條件來自該文件在 `chunk_topic` 的歸類（含人工改判）；接著 `PROJECT`；最後 `TENANT`（全庫）。沒帶專案時只查全庫。
-- 結果足夠就停：累計筆數達 `docrefinery.search.min-hits`（預設 3），**且**向量軌道的最高相似度達 `min-score`（預設 0.5）。只看向量分數，因為關鍵字軌道的 trigram 分數尺度不同，不能拿來比。
+- 結果足夠就停：累計筆數達 `docrefinery.search.min-hits`（預設 3），**且**向量軌道的最高相似度達 `min-score`（預設 0.35）。2026-11-07 實測 voyage-4-large 中文查詢的最佳 cosine 只有 0.385～0.553，原本的 0.5 會讓一半查詢每次都擴大到全庫；0.35 只用 4 個查詢校準，資料多了再調。只看向量分數，因為關鍵字軌道的 trigram 分數尺度不同，不能拿來比。
 - 跨層以切塊 id 去重，先出現的層級優先。全庫結果帶 `projectId`，API 會標 `otherProject`。
 - 重排：前 `rerank-candidates` 筆（預設 20）送 Jev，每筆一次呼叫，每次查詢最多就是這麼多次。只在同層內依相關度排序，窄範圍永遠在寬範圍之前；沒有 Jev 金鑰時不重排，`relevance` 為 null。
 - 範圍查詢一律經 `document → parse_task → parsed_document` 對到文件。沒有任何文件指向的舊解析（例如結構版本更新前的解析）不會被搜到。
