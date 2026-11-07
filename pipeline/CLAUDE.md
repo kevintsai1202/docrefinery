@@ -89,3 +89,8 @@ mvn -pl api -am clean verify "-Dtest=NoSuch*" "-Dsurefire.failIfNoSpecifiedTests
 - 小資料量時，向量軌道會把所有切塊都撈回來（候選數 50），「只中關鍵字」的情況要等資料多了才會出現。
 - 表格不受 `maxChars` 限制，超大表格是單一切塊。Voyage 的輸入上限很高，目前沒問題；之後若要拆表，須保留表頭。
 - 建索引失敗會標記 `FAILED` 並保留原因，不會自動重試。修正後把 `index_status` 改回 `PENDING` 即可重跑。
+
+## 圖說（`figure/FigureCaptionEnricher`）
+
+- 從全文找圖式說明（「FIG. N is …」「圖N為…。」），依圖號配到圖片；圖號取自圖說、圖內文字或同頁短文字（含 OCR 倒序「20 FIG.」）。圖說格式：`FIG. N（類型）：說明　圖內標示：…`。內容全取自原文，不用視覺模型。
+- 須在分批合併後執行；重建 Page 用 `page.withBlocks`。

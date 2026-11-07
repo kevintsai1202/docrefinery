@@ -39,6 +39,8 @@
 
   /** MarkdownRenderer 輸出的頁碼標記。 */
   const PAGE_MARKER = /<!--\s*page\s+(\d+)\s*-->/g;
+  /** MarkdownRenderer 輸出的分欄標記：columns N／column i／/columns。 */
+  const COLUMN_MARKER = /<!--\s*(?:columns\s+(\d+)|column\s+(\d+)|\/columns)\s*-->/g;
 
   /** 解析結果 id 格式（UUID）。 */
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,6 +66,13 @@ pre code { padding: 0; background: none; }
 .page-break { margin: 2.6em 0 1.2em; padding: 6px 12px; border-radius: 6px; background: #eef2f7; color: #475569;
   font-size: 12px; font-weight: 600; letter-spacing: .06em; }
 .doc > .page-break:first-child { margin-top: 0; }
+.cols { display: grid; gap: 2em; margin: 0 0 1em; }
+.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.col { min-width: 0; }
+.col + .col { border-left: 1px dashed #cbd5e1; padding-left: 1em; }
+@media (max-width: 640px) { .cols { display: block; } .col + .col { border-left: 0; padding-left: 0; } }
 .table-wrap { overflow: auto; max-height: 75vh; margin: .8em 0 1.4em; border: 1px solid #d8dee4; border-radius: 8px; }
 table { border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 1.5; min-width: 100%; }
 th, td { padding: 6px 10px; border-right: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb;
@@ -123,7 +132,19 @@ p > em:only-child { display: block; text-align: center; color: #6b7280; font-siz
     if (type === 'html') return text;
     const withPages = text.replace(PAGE_MARKER, (_, n) =>
       `\n\n<div class="page-break" id="page-${n}" data-page="${n}">第 ${n} 頁</div>\n\n`);
-    return window.marked.parse(withPages, { gfm: true, breaks: false });
+    return window.marked.parse(withColumns(withPages), { gfm: true, breaks: false });
+  }
+
+  /**
+   * 分欄標記換成並排的 div（多欄頁大致還原原本版面）。div 標籤前後留空行，中間內容仍以 Markdown 解析。
+   * 欄號 1 開新欄；之後的欄先關上一欄。
+   */
+  function withColumns(text) {
+    return text.replace(COLUMN_MARKER, (_, count, col) => {
+      if (count) return `\n\n<div class="cols cols-${Math.min(Number(count), 4)}">\n\n`;
+      if (col) return `\n\n${Number(col) > 1 ? '</div>\n' : ''}<div class="col">\n\n`;
+      return '\n\n</div>\n</div>\n\n';
+    });
   }
 
   /** DOMPurify 淨化；每次建立新實例，hook 不殘留。 */

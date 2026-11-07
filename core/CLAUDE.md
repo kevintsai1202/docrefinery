@@ -81,3 +81,10 @@ mvn -pl adapters -am clean test 2>&1 | Tee-Object -FilePath logs/mvn-adapters.lo
 
 - `parse` 失敗只能丟 `ParserException(engine, message[, cause])`；不支援的選項（例如頁範圍）也用它，不用 `UnsupportedOperationException`。
 - `ParseSource.sha256()` 只依內容、與檔名無關，是解析快取的鍵。
+
+## UnifiedDoc 1.4：分欄版面
+
+- `Page.layout`（`ColumnLayout`）記錄多欄頁每欄的左右範圍；單欄頁為 null。區塊屬於哪一欄不另存，以 `ColumnLayout.columnOf(bbox)` 推得（0＝跨欄、-1＝欄間窄區塊或無 bbox）。
+- 偵測規則：左右並排且垂直重疊才算多欄；x 範圍須實際重疊才併成同一欄（專利兩欄之間夾著一排行號）。門檻 `layout.column-min-height` 在設定頁調整。
+- 重建 `Page` 一律用 `withBlocks`／`withLayout`，不要 `new Page(4 參數)`，否則會丟掉 layout。偵測在 ParseWorker 最後一步執行。
+- `MarkdownRenderer` 對多欄頁輸出 `<!-- columns N -->`、`<!-- column i -->`、`<!-- /columns -->` 註解，檢視工具換成並排 div；下載的 Markdown 仍是閱讀順序。

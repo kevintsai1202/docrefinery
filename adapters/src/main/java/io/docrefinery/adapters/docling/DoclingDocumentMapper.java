@@ -230,8 +230,22 @@ public final class DoclingDocumentMapper {
             if (caption == null && !childCaptions.isEmpty()) {
                 caption = String.join(" ", childCaptions);
             }
+            // 本地圖片分類（do_picture_classification）：取最高分的類別
+            String pictureClass = null;
+            Double pictureConfidence = null;
+            for (JsonNode a : node.path("annotations")) {
+                if ("classification".equals(a.path("kind").asString(""))) {
+                    for (JsonNode c : a.path("predicted_classes")) {
+                        double conf = c.path("confidence").asDouble(0);
+                        if (pictureConfidence == null || conf > pictureConfidence) {
+                            pictureClass = c.path("class_name").asString(null);
+                            pictureConfidence = conf;
+                        }
+                    }
+                }
+            }
             return new ImageBlock(ref, pageNo(node), bbox(node), isFurniture(node, null),
-                    mime, base64, sourceRef, caption, innerTexts);
+                    mime, base64, sourceRef, caption, innerTexts, pictureClass, pictureConfidence);
         }
 
         /** 把 captions 引用到的文字串接起來；沒有表名時回傳 null。 */

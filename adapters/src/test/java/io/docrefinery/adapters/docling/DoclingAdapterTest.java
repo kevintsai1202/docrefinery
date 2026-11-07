@@ -56,6 +56,7 @@ class DoclingAdapterTest {
                 .andExpect(formField("image_export_mode", "embedded"))
                 .andExpect(formField("table_mode", "accurate"))
                 .andExpect(formField("do_ocr", "true"))
+                .andExpect(formField("do_picture_classification", "true"))
                 .andExpect(formField("page_range", "16", "16"))
                 .andExpect(formField("files", "%PDF"))
                 .andRespond(withSuccess(TestResources.text("docling/convert-response-p16.json"),

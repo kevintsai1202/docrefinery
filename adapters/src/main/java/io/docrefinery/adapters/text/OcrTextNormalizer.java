@@ -49,7 +49,7 @@ public final class OcrTextNormalizer {
                 continue;
             }
             List<Block> blocks = page.blocks().stream().map(OcrTextNormalizer::convert).toList();
-            pages.add(new Page(page.pageNo(), page.width(), page.height(), blocks));
+            pages.add(page.withBlocks(blocks));
         }
         return new UnifiedDoc(doc.schemaVersion(), doc.sourceName(), doc.sourceSha256(), doc.engine(),
                 doc.parsedAt(), pages, doc.issues());
@@ -66,7 +66,8 @@ public final class OcrTextNormalizer {
                     text(t.caption()), t.html());
             case ImageBlock i -> new ImageBlock(i.id(), i.pageNo(), i.bbox(), i.furniture(), i.mimeType(),
                     i.dataBase64(), i.sourceRef(), text(i.caption()),
-                    i.innerTexts().stream().map(OcrTextNormalizer::text).toList());
+                    i.innerTexts().stream().map(OcrTextNormalizer::text).toList(), i.pictureClass(),
+                    i.pictureClassConfidence());
         };
     }
 

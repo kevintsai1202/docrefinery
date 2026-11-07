@@ -107,3 +107,10 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - e2e（`e2e/`，Playwright 1.58.2）：`viewer-local.spec.ts` 測貼上／本機檔案、合併儲存格 HTML 表格、惡意內容不執行；`viewer-document.spec.ts` 上傳 `samples/raw/p16-17.pdf` 走完解析後檢查檢視工具並截圖到 `logs/`；`projects.spec.ts` 測專案設定頁（AI 建議以 `page.route` 攔截，不呼叫 LLM）；`projects-review.spec.ts` 測待審區的改判與確認（待審與改判 API 以 `page.route` 攔截，後端由 `ClassifyFlowIT` 驗證）。跑 e2e 時若不想觸發 Voyage 補建索引，啟動前設 `$env:DOCREFINERY_AI_VOYAGE_API_KEY = ' '`（環境變數優先於 .env）。設定不負責啟動應用，位址可用 `DOCREFINERY_URL` 覆寫。
 - 取圖 API 的物件鍵由文件自己的 sha256 組成，不採用用戶端路徑；檔名白名單擋路徑穿越。
 - **抽出的圖片一律另存物件儲存，不進資料庫**（使用者決定，2026-11-06）：`ImageOffloader` 在每批寫入資料庫前把 `ImageBlock.dataBase64` 寫到 `images/{sha256}/p{頁碼}-{該頁序號}.{副檔名}`，區塊改存物件鍵（`sourceRef`）、base64 清為 null。批次暫存與最終結果都不含圖片內容。
+
+## 解析流程（ParseWorker，2026-11-07）
+
+- **逐頁 OCR 路由**：`PageLayoutProbe` 一次掃描；全頁影像且文字層字數 ≥ `parse.text-layer-min-chars` 的頁不 OCR（USPTO 掃描附隱藏文字層，OCR 會把雙欄拼錯），同一批依此拆成子段分別解析。
+- **文字層頁逐列還原**：`layout.restore-rows` 開啟時對不 OCR 的子段呼叫 `TextLayerRows`；失敗只記 warn，不讓任務失敗。
+- **合併後處理順序**：`UnifiedDocs.merge` → `FigureCaptionEnricher`（原文組圖說）→ `ColumnLayout.annotate`（分欄，門檻 `layout.column-min-height`）。分欄須最後做。
+- 開發時要讓同一檔重新解析：把 `parsed_document.schema_version` 改成非目前版本的值（唯一鍵含版本，不能重複）。重啟前確認 8090 沒有舊程序佔用，否則上傳會被舊碼處理。

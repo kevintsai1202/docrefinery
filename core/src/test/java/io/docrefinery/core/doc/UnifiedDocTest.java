@@ -113,9 +113,9 @@ class UnifiedDocTest {
     }
 
     @Test
-    void newDocumentsDefaultToNoIssuesAndCurrentVersion12() {
+    void newDocumentsDefaultToNoIssuesAndCurrentVersion13() {
         assertThat(sampleDoc().issues()).isEmpty();
-        assertThat(UnifiedDoc.CURRENT_SCHEMA_VERSION).isEqualTo("1.2");
+        assertThat(UnifiedDoc.CURRENT_SCHEMA_VERSION).isEqualTo("1.4");
     }
 
     /** 1.2 新增 ImageBlock.innerTexts（圖表內的標籤文字），要能 JSON 往返。 */

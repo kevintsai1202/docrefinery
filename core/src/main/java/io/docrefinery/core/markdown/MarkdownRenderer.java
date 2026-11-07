@@ -8,6 +8,7 @@ import io.docrefinery.core.doc.TableCell;
 import io.docrefinery.core.doc.TextBlock;
 import io.docrefinery.core.doc.TextRole;
 import io.docrefinery.core.doc.UnifiedDoc;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -71,18 +72,84 @@ public final class MarkdownRenderer {
             ensureBlankLine(md);
             md.append("<!-- page ").append(page.pageNo()).append(" -->\n\n");
             Set<String> captions = captionsOf(page);
-            for (Block block : page.blocks()) {
-                if (block.furniture()) {
-                    continue;
+            if (page.layout() == null) {
+                for (Block block : page.blocks()) {
+                    appendBlock(md, block, captions, linker);
                 }
-                switch (block) {
-                    case TextBlock text -> appendText(md, text, captions);
-                    case TableBlock table -> appendTable(md, table);
-                    case ImageBlock image -> appendImage(md, image, linker);
-                }
+            } else {
+                appendColumns(md, page, captions, linker);
             }
         }
         return md.toString();
+    }
+
+    private static void appendBlock(StringBuilder md, Block block, Set<String> captions, ImageLinker linker) {
+        if (block.furniture()) {
+            return;
+        }
+        switch (block) {
+            case TextBlock text -> appendText(md, text, captions);
+            case TableBlock table -> appendTable(md, table);
+            case ImageBlock image -> appendImage(md, image, linker);
+        }
+    }
+
+    /**
+     * 多欄頁：依閱讀順序把連續的欄內區塊收成一組分欄，跨欄區塊（標題、全寬表格）打斷分組並單獨輸出。
+     * 以 HTML 註解標示（{@code <!-- columns N -->}、{@code <!-- column i -->}、{@code <!-- /columns -->}），
+     * 下載的 Markdown 仍是閱讀順序，檢視工具再把標記換成並排版面。
+     */
+    private static void appendColumns(StringBuilder md, Page page, Set<String> captions, ImageLinker linker) {
+        int count = page.layout().columns().size();
+        /** 目前分組中各欄的區塊；null 表示沒有開啟中的分組。 */
+        List<List<Block>> group = null;
+        int current = 1;
+        for (Block block : page.blocks()) {
+            if (block.furniture()) {
+                continue;
+            }
+            int col = page.layout().columnOf(block.bbox());
+            if (col < 0 && block.bbox() != null) {
+                // 欄間的窄區塊（專利兩欄之間的行號）：檢視時略過，避免堆在欄尾
+                continue;
+            }
+            if (col < 0) {
+                col = group == null ? 0 : current;
+            }
+            if (col == 0) {
+                flushColumns(md, group, captions, linker);
+                group = null;
+                appendBlock(md, block, captions, linker);
+                continue;
+            }
+            if (group == null) {
+                group = new ArrayList<>();
+                for (int i = 0; i < count; i++) {
+                    group.add(new ArrayList<>());
+                }
+            }
+            current = col;
+            group.get(col - 1).add(block);
+        }
+        flushColumns(md, group, captions, linker);
+    }
+
+    private static void flushColumns(StringBuilder md, List<List<Block>> group, Set<String> captions,
+                                     ImageLinker linker) {
+        if (group == null) {
+            return;
+        }
+        ensureBlankLine(md);
+        md.append("<!-- columns ").append(group.size()).append(" -->\n\n");
+        for (int i = 0; i < group.size(); i++) {
+            ensureBlankLine(md);
+            md.append("<!-- column ").append(i + 1).append(" -->\n\n");
+            for (Block b : group.get(i)) {
+                appendBlock(md, b, captions, linker);
+            }
+        }
+        ensureBlankLine(md);
+        md.append("<!-- /columns -->\n\n");
     }
 
     /** 本頁表格與圖片的 caption，用來略過重複的 CAPTION 文字區塊。 */
@@ -117,7 +184,8 @@ public final class MarkdownRenderer {
             case LIST_ITEM -> md.append("- ").append(oneLine(text)).append('\n');
             case FORMULA -> md.append("$$\n").append(text).append("\n$$\n\n");
             case CODE -> md.append("```\n").append(text).append("\n```\n\n");
-            default -> md.append(text).append("\n\n");
+            // 段落內的換行（還原的逐列清單）用硬換行保留
+            default -> md.append(text.replace("\n", "  \n")).append("\n\n");
         }
     }
 

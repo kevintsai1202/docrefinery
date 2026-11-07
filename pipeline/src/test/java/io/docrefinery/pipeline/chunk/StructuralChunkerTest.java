@@ -132,6 +132,23 @@ class StructuralChunkerTest {
         assertThat(r.chunks()).singleElement().extracting(Chunk::blockIds).isEqualTo(List.of("p"));
     }
 
+    /** 孤立的短數字（雙欄專利的行號 5、20，圖式頁的圖號殘字）不成切塊，記為略過。 */
+    @Test
+    void standaloneNumbersAreSkipped() {
+        UnifiedDoc doc = doc(page(1,
+                text("p0", TextRole.PARAGRAPH, "The housing is adapted.", null),
+                text("n1", TextRole.PARAGRAPH, "25", null),
+                text("n2", TextRole.PARAGRAPH, " 5 ", null),
+                text("p1", TextRole.PARAGRAPH, "114 年失業率 3.4%。", null),
+                text("n3", TextRole.PARAGRAPH, "2024", null)));
+
+        ChunkResult r = chunker.chunk(doc);
+
+        assertThat(r.chunks()).flatExtracting(Chunk::blockIds).containsExactly("p0", "p1", "n3");
+        assertThat(r.skipped()).extracting(SkippedBlock::blockId).containsExactly("n1", "n2");
+        assertThat(r.skipped()).extracting(SkippedBlock::reason).containsOnly("孤立數字（頁碼／行號）");
+    }
+
     /** 結尾只剩標題、沒有內文時，標題仍自成一塊，不得遺漏。 */
     @Test
     void trailingHeadingIsNotDropped() {

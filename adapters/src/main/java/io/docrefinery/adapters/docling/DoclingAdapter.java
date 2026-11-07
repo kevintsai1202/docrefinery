@@ -127,6 +127,8 @@ public class DoclingAdapter implements ParserAdapter {
         form.add("image_export_mode", "embedded");
         form.add("table_mode", settings.tableMode());
         form.add("do_ocr", String.valueOf(options.ocr()));
+        // 本地圖片分類（工程圖、折線圖、長條圖、照片…），決定圖說與後續處理；實測每頁多幾秒
+        form.add("do_picture_classification", "true");
         form.add("document_timeout", String.valueOf(settings.documentTimeout().toSeconds()));
         if (options.hasPageRange()) {
             // page_range 為 (起, 迄) 兩個值，表單中重複同一欄位傳遞

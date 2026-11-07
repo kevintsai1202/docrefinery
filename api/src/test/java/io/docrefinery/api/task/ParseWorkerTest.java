@@ -173,6 +173,61 @@ class ParseWorkerTest {
         assertThat(worker.runOnce()).isFalse();
     }
 
+    /**
+     * 逐頁決定 OCR：全頁影像＋隱藏文字層的頁不 OCR（用文字層，雙欄順序才正確），只有影像的頁 OCR；
+     * 同一批內依旗標拆成連續的子段分別送引擎、分別存批次。
+     */
+    @Test
+    void routesOcrPerPageAndSplitsBatch() throws IOException {
+        claim(null, 0, scannedPdf(true, true, false));
+
+        assertThat(worker.runOnce()).isTrue();
+
+        assertThat(parser.ranges).containsExactly("1-2", "3-3");
+        assertThat(parser.ocrFlags).containsExactly(false, true);
+        verify(tx).saveBatch(eq(ID), eq(0), eq(new PageRange(1, 2)), anyString());
+        verify(tx).saveBatch(eq(ID), eq(1), eq(new PageRange(3, 3)), anyString());
+    }
+
+    /** 空白頁（沒有影像、沒有文字）照舊 OCR，批次不拆。 */
+    @Test
+    void blankPagesKeepOcrAndBatches() throws IOException {
+        claim(null, 0, pdf(7));
+
+        worker.runOnce();
+
+        assertThat(parser.ranges).containsExactly("1-5", "6-7");
+        assertThat(parser.ocrFlags).containsOnly(true);
+    }
+
+    /** 每頁都是全頁影像；hiddenText 為 true 的頁另有隱藏文字層（USPTO 專利掃描檔的樣子）。 */
+    private static byte[] scannedPdf(boolean... hiddenText) throws IOException {
+        try (PDDocument d = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject img =
+                    org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d,
+                            new java.awt.image.BufferedImage(100, 130, java.awt.image.BufferedImage.TYPE_INT_RGB));
+            for (boolean text : hiddenText) {
+                PDPage page = new PDPage();
+                d.addPage(page);
+                try (org.apache.pdfbox.pdmodel.PDPageContentStream cs =
+                        new org.apache.pdfbox.pdmodel.PDPageContentStream(d, page)) {
+                    cs.drawImage(img, 0, 0, page.getMediaBox().getWidth(), page.getMediaBox().getHeight());
+                    if (text) {
+                        cs.beginText();
+                        cs.setFont(new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                                org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA), 8);
+                        cs.setRenderingMode(org.apache.pdfbox.pdmodel.graphics.state.RenderingMode.NEITHER);
+                        cs.newLineAtOffset(20, 700);
+                        cs.showText("The monitoring of glucose is particularly important. ".repeat(8));
+                        cs.endText();
+                    }
+                }
+            }
+            d.save(out);
+            return out.toByteArray();
+        }
+    }
+
     private void claim(Integer totalPages, int pagesDone, byte[] content) {
         when(tx.claimNext()).thenReturn(Optional.of(claimed(totalPages, pagesDone)));
         when(store.get("sources/sha")).thenReturn(Optional.of(content));
@@ -202,6 +257,8 @@ class ParseWorkerTest {
     /** 假引擎：記錄每次呼叫的頁範圍，可指定在某範圍失敗。 */
     static final class RecordingParser implements ParserAdapter {
         final List<String> ranges = new ArrayList<>();
+        /** 每次呼叫的 OCR 旗標。 */
+        final List<Boolean> ocrFlags = new ArrayList<>();
         /** 假圖片內容的 base64（"PNG"）。 */
         static final String IMAGE_BASE64 = "UE5H";
         String failOn;
@@ -220,6 +277,7 @@ class ParseWorkerTest {
         public UnifiedDoc parse(ParseSource source, ParseOptions options) {
             String range = options.hasPageRange() ? options.firstPage() + "-" + options.lastPage() : "all";
             ranges.add(range);
+            ocrFlags.add(options.ocr());
             if (range.equals(failOn)) {
                 throw new ParserException("fake", "第 6 頁起逾時");
             }

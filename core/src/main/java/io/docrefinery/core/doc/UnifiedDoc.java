@@ -28,7 +28,7 @@ public record UnifiedDoc(
         List<ParseIssue> issues) {
 
     /** 目前的結構版本。 */
-    public static final String CURRENT_SCHEMA_VERSION = "1.2";
+    public static final String CURRENT_SCHEMA_VERSION = "1.4";
 
     public UnifiedDoc {
         pages = pages == null ? List.of() : List.copyOf(pages);

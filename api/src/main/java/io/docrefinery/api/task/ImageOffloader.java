@@ -57,7 +57,7 @@ public class ImageOffloader {
                     blocks.add(block);
                 }
             }
-            pages.add(new Page(page.pageNo(), page.width(), page.height(), blocks));
+            pages.add(page.withBlocks(blocks));
         }
         return new UnifiedDoc(doc.schemaVersion(), doc.sourceName(), doc.sourceSha256(), doc.engine(),
                 doc.parsedAt(), pages, doc.issues());
@@ -68,8 +68,7 @@ public class ImageOffloader {
         byte[] content = Base64.getDecoder().decode(image.dataBase64());
         String key = PREFIX + sha256 + "/p" + pageNo + "-" + index + "." + extensionOf(image.mimeType());
         store.put(key, content, image.mimeType());
-        return new ImageBlock(image.id(), image.pageNo(), image.bbox(), image.furniture(), image.mimeType(),
-                null, key, image.caption(), image.innerTexts());
+        return image.withSource(null, key);
     }
 
     /** MIME → 副檔名；未知為 bin。 */

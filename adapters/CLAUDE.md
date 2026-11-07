@@ -80,3 +80,9 @@ mvn -pl adapters -am clean test "-Dtest=DoclingLiveTest" "-Dsurefire.failIfNoSpe
 - 驗證 multipart 表單用測試內的 `formField(name, values...)` 自寫 matcher；**不要用** `MockRestRequestMatchers.content().multipartDataContains`，它需要 Tomcat 的 multipart 解析器且不接受重複欄位（List 值）。
 - 中文內容在 Git Bash 等 cp950 主控台會顯示成亂碼；判斷文字是否正確請檢查 code point（例如數 `一-鿿` 與 `�`），不要看主控台畫面。
 - 改了 core 後若出現「class file for ... not found」，是增量編譯被 IDE 干擾，加 `clean` 重跑。
+
+## 文字層逐列還原（`pdf/TextLayerRows`）
+
+- 只用在不 OCR、直接用文字層的頁（ParseWorker 依 `layout.restore-rows` 開關呼叫）。
+- 取段落 bbox 內每個字的 PDFBox 座標重組成列；列多且短才處理，重組字元與引擎文字相似度 < 0.9 則不動。多數列格數一致 → `TableBlock`，否則段落以換行分列（Markdown 輸出硬換行）。
+- 已知：USPTO 隱藏文字層本身的 OCR 錯誤（「10/1965」→「10, 1965」、類別碼「A」遺失）無法修正。

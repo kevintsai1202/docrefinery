@@ -88,6 +88,12 @@ public class SettingsRegistry {
         add("upload.max-image-size", "上傳", "圖片大小上限", "", now, SettingType.DATA_SIZE, false, null, null,
                 p.upload().maxImageSize());
         // 背景處理
+        add("parse.text-layer-min-chars", "背景處理", "文字層可信字數", "全頁影像（掃描）頁的隱藏文字層至少幾個字才直接使用、不 OCR；"
+                + "OCR 會把雙欄專利拼錯且慢 3.5 倍", "下次解析生效", SettingType.INT, false, 20.0, 10000.0, 300);
+        add("layout.column-min-height", "背景處理", "分欄判定高度（%）", "左右並排的內容每欄至少佔頁高幾 % 才視為多欄頁，"
+                + "檢視時依此並排顯示", "下次解析生效", SettingType.INT, false, 5.0, 90.0, 25);
+        add("layout.restore-rows", "背景處理", "還原逐列清單", "文字層頁依 PDF 文字座標把被拆散的清單（專利引用文獻等）還原成一列一筆",
+                "下次解析生效", SettingType.BOOLEAN, false, null, null, true);
         add("ocr.to-traditional", "背景處理", "OCR 簡轉繁", "掃描頁與圖片的 OCR 文字簡轉繁（台灣用字）", "下次解析生效",
                 SettingType.BOOLEAN, false, null, null, p.ocr().toTraditional());
         add("worker.enabled", "背景處理", "背景處理開關", "關閉後暫停解析、建索引、歸類、摘要的背景處理", now, SettingType.BOOLEAN,

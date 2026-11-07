@@ -166,6 +166,30 @@ class MarkdownRendererTest {
                 .contains("<script>alert(1)</script>");
     }
 
+    /** 多欄頁：跨欄標題在前，欄內區塊依欄分組並以註解標記包起來。 */
+    @Test
+    void multiColumnPageIsWrappedInColumnMarkers() {
+        io.docrefinery.core.doc.BBox wide = new io.docrefinery.core.doc.BBox(0.1, 0.0, 0.9, 0.05);
+        Page page = new Page(1, 612.0, 792.0, List.of(
+                new TextBlock("t", 1, wide, false, TextRole.SECTION_HEADER, "Title", null),
+                new TextBlock("l", 1, new io.docrefinery.core.doc.BBox(0.1, 0.1, 0.45, 0.9), false,
+                        TextRole.PARAGRAPH, "Left", null),
+                new TextBlock("r", 1, new io.docrefinery.core.doc.BBox(0.55, 0.1, 0.9, 0.9), false,
+                        TextRole.PARAGRAPH, "Right", null),
+                new TextBlock("n", 1, new io.docrefinery.core.doc.BBox(0.49, 0.3, 0.5, 0.31), false,
+                        TextRole.PARAGRAPH, "15", null)));
+        Page withLayout = page.withLayout(io.docrefinery.core.doc.ColumnLayout.detect(page, 0.25));
+
+        String md = render(withLayout);
+
+        assertThat(md).containsSubsequence("## Title", "<!-- columns 2 -->", "<!-- column 1 -->", "Left",
+                "<!-- column 2 -->", "Right", "<!-- /columns -->");
+        // 欄間行號略過
+        assertThat(md).doesNotContain("15");
+        // 單欄頁沒有標記
+        assertThat(render(page)).doesNotContain("<!-- columns");
+    }
+
     private static String render(Page page) {
         return MarkdownRenderer.render(doc(page));
     }

@@ -183,6 +183,21 @@ public class RuntimeSettings {
         return getBool("worker.enabled", null);
     }
 
+    /** 全頁影像頁的文字層至少幾字才不 OCR。 */
+    public int textLayerMinChars() {
+        return getInt("parse.text-layer-min-chars", null);
+    }
+
+    /** 分欄判定：每欄內容至少佔頁高的比例（0..1）。 */
+    public double columnMinHeight() {
+        return getInt("layout.column-min-height", null) / 100.0;
+    }
+
+    /** 文字層頁是否還原逐列清單。 */
+    public boolean restoreRows() {
+        return getBool("layout.restore-rows", null);
+    }
+
     public boolean ocrToTraditional() {
         return getBool("ocr.to-traditional", null);
     }

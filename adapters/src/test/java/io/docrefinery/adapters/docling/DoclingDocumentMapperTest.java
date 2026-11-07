@@ -136,6 +136,18 @@ class DoclingDocumentMapperTest {
         assertThat(image.dataBase64()).isEqualTo("iVBORw0KGgo=");
         assertThat(image.sourceRef()).isNull();
         assertThat(image.caption()).isEqualTo("圖 1 非典型工作者趨勢");
+        // docling 本地圖片分類（do_picture_classification）：取最高分的類別
+        assertThat(image.pictureClass()).isEqualTo("line_chart");
+        assertThat(image.pictureClassConfidence()).isEqualTo(0.91);
+    }
+
+    /** 沒有分類註記（未開分類或舊輸出）時為 null。 */
+    @Test
+    void pictureClassIsNullWithoutAnnotation() {
+        UnifiedDoc doc = DoclingDocumentMapper.map(TestResources.json("docling/convert-response-p16.json"),
+                "p16.pdf", "sha", ENGINE);
+
+        assertThat(doc.images()).allSatisfy(i -> assertThat(i.pictureClass()).isNull());
     }
 
     private static UnifiedDoc mapSynthetic() {

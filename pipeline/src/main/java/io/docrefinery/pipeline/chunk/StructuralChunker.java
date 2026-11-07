@@ -136,6 +136,11 @@ public class StructuralChunker {
                 skipped.add(new SkippedBlock(currentPage, t.id(), "空白文字"));
                 return;
             }
+            // 1～3 位的孤立數字：雙欄專利的行號（5、20、25）、頁碼、圖式頁的圖號殘字，不是內容
+            if (text.length() <= 3 && text.chars().allMatch(Character::isDigit)) {
+                skipped.add(new SkippedBlock(currentPage, t.id(), "孤立數字（頁碼／行號）"));
+                return;
+            }
             if (text.length() > options.maxChars()) {
                 flushText();
                 for (String piece : splitSentences(text, options.maxChars())) {
