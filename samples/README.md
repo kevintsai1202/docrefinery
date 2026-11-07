@@ -20,6 +20,8 @@ Invoke-WebRequest -Uri 'https://ws.dgbas.gov.tw/001/Upload/463/relfile/11091/236
 
 - `scan-p16.pdf`：第 16 頁轉成 150dpi 純影像 PDF（模擬掃描檔，無文字層），供 OCR 比較與簡轉繁驗證；產生方式見 `scripts/ocr-benchmark.py` 說明（pypdfium2 render）。
 
+- `gov-tables.pdf`：從上表報告取第 16、20、21、26、28、30、31、38、40、90、150、240 頁（摘要表、附表、歷年時間序列表、跨頁表右半、特性別交叉表），以 pypdf 擷取（2026-11-07），供 M3 表格入庫驗收；解析結果存為 `pipeline/src/test/resources/table/gov-tables.json`。
+
 - `US07948369-p1-2.pdf`：`US07948369.pdf`（美國專利，由公司專利部門從海外機構下載後提供，2026-11-06 放入 `samples/raw/`；同批的 US07869853、US07885699、US08030326、US08034926 亦同）的前 2 頁，以 pypdf 擷取（2026-11-07）。
 
 - `US07869853-excerpt.pdf`：`US07869853.pdf`（82 頁）的第 1、2、29、30、55、56、82 頁（首頁、引用文獻、圖式、說明書、請求項），以 pypdf 擷取（2026-11-07），供檢視雙欄專利的解析呈現（`e2e/scripts/viewer-pages.mjs` 逐頁截圖）。內容與政府統計無關，供 `scripts/pipeline-smoke.ps1` 驗證歸到「其他」與待審清單。
@@ -35,3 +37,20 @@ Invoke-WebRequest -Uri 'https://ws.dgbas.gov.tw/001/Upload/463/relfile/11091/236
 
 - 文字層為正常 Unicode（pypdf、Docling 皆可正確抽出中文）。若在 Git Bash 等 cp950 主控台印出看到亂碼，是主控台編碼問題，不是檔案問題。
 - docling-serve CPU 版每頁約 25～40 秒（本機 2026-11-06 實測）。
+
+## M3 多份報告驗收（`samples/raw/gov/`，2026-11-07 下載）
+
+每份取 6～8 頁統計表另存 `*-excerpt.pdf`（`excerpts.txt` 記錄挑選頁碼），全部上傳到同一個政府統計專案，以 `scripts/m3-table-report.py` 產生驗收報告。
+
+| 摘錄檔 | 報告 | 來源 |
+| --- | --- | --- |
+| `mol-112-occupation-wage` | 勞動部 職類別薪資調查（112 年 7 月） | https://statdb.mol.gov.tw/html/s3/svy12/1235all.pdf |
+| `mol-113-youth-employment` | 勞動部 113 年 15-29 歲青年勞工就業狀況調查 | https://statdb.mol.gov.tw/html/s1/svy13/1311all.pdf |
+| `mol-113-gender-labor` | 勞動部 113 年性別勞動統計 | https://statdb.mol.gov.tw/html/woman/113/113年性別勞動統計.pdf |
+| `mol-113-disabled-labor` | 勞動部 113 年身心障礙者勞動狀況調查 | https://srda.sinica.edu.tw/file/943a4b6a-6557-4f31-b00e-e7e35ebf5f25 |
+| `mol-113-worker-life` | 勞動部 113 年勞工生活及就業狀況調查 | https://srda.sinica.edu.tw/file/4dfd85a7-be12-42d8-8bf0-9847622c6adc |
+| `mol-112-worker-life` | 勞動部 112 年勞工生活及就業狀況調查 | https://srda.sinica.edu.tw/file/47523764-80f7-4084-b904-00d024933e89 |
+| `mol-113-migrant-worker` | 勞動部 移工管理及運用調查（113 年 6 月） | https://srda.sinica.edu.tw/file/537aa683-fac9-4ba7-a0b5-56c18e00be9d |
+| `dgbas-112-family-income` | 主計總處 112 年家庭收支調查報告 | https://srda.sinica.edu.tw/file/8a187054-b360-4d6f-b450-de8a7f493994 |
+| `taichung-111-family-income` | 臺中市 111 年家庭收支訪問調查報告 | 臺中市政府主計處（www.dbas.taichung.gov.tw/media/988723） |
+| `taichung-112-elderly` | 臺中市 112 年度老人生活狀況及福利需求調查（文字層僅 1 頁，近似掃描檔） | 臺中市政府研考會（rdnet.taichung.gov.tw/media/1024166） |

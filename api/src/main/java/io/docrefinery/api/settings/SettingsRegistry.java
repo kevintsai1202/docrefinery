@@ -43,6 +43,11 @@ public class SettingsRegistry {
                 now, SettingType.DOUBLE, true, 0.0, 1.0, p.classify().reviewThreshold());
         add("classify.max-content-chars", "議題歸類", "送 Jev 的內容上限（字）", "大表格切塊截斷，避免 Jev 拒絕過長輸入",
                 "下次歸類生效", SettingType.INT, true, 200.0, 20000.0, p.classify().maxContentChars());
+        // 表格入庫（M3）
+        add("table.rule-min-ratio", "表格入庫", "規則判定比例", "列／欄標籤符合領域設定規則的比例達此值，直接判定表格類型；"
+                + "未達的交給 Jev", "下次入庫生效", SettingType.DOUBLE, true, 0.1, 1.0, 0.5);
+        add("table.review-threshold", "表格入庫", "Jev 分類待審門檻", "Jev 判定表格類型的信心低於此值列入待審", "下次入庫生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, 0.6);
         // 檢索
         add("search.candidates", "檢索", "每層候選數", "每層向量與關鍵字各撈幾筆候選", now, SettingType.INT, false, 5.0, 500.0,
                 p.search().candidates());
@@ -156,6 +161,13 @@ public class SettingsRegistry {
                     }
                     yield joined;
                 }
+                case JSON -> {
+                    try {
+                        yield io.docrefinery.api.table.TableRulesJson.normalize(v);
+                    } catch (IllegalArgumentException e) {
+                        throw new InvalidSettingException(d.label() + "：" + e.getMessage());
+                    }
+                }
                 case ENUM -> {
                     if (!d.options().contains(v)) {
                         throw new InvalidSettingException(d.label() + " 須為 " + String.join("、", d.options()));
@@ -183,6 +195,23 @@ public class SettingsRegistry {
         };
         definitions.put(key, new Definition(key, group, label, description, effect, type, projectOverridable, min, max,
                 List.of(), def));
+    }
+
+    /**
+     * 登記一個領域的表格規則設定（table.rules.&lt;領域&gt;）：可依專案覆寫，預設為內建規則。
+     * 領域來自 profiles/，啟動時逐一登記。
+     */
+    public void addTableRules(String domainId, String domainName) {
+        String key = tableRulesKey(domainId);
+        definitions.put(key, new Definition(key, "表格入庫", "表格規則：" + domainName,
+                "表格類型（列／欄標籤規則、關鍵字）、單位樣式、標籤單位字、表名樣式（JSON）。規則判斷不了的表格交給 Jev 依類型說明選擇",
+                "下次入庫生效", SettingType.JSON, true, null, null, List.of(),
+                io.docrefinery.api.table.TableRulesJson.defaultFor(domainId)));
+    }
+
+    /** 領域表格規則的設定鍵。 */
+    public static String tableRulesKey(String domainId) {
+        return "table.rules." + domainId;
     }
 
     private void addEnum(String key, String label, String defaultValue) {

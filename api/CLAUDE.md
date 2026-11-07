@@ -114,3 +114,12 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - **文字層頁逐列還原**：`layout.restore-rows` 開啟時對不 OCR 的子段呼叫 `TextLayerRows`；失敗只記 warn，不讓任務失敗。
 - **合併後處理順序**：`UnifiedDocs.merge` → `FigureCaptionEnricher`（原文組圖說）→ `ColumnLayout.annotate`（分欄，門檻 `layout.column-min-height`）。分欄須最後做。
 - 開發時要讓同一檔重新解析：把 `parsed_document.schema_version` 改成非目前版本的值（唯一鍵含版本，不能重複）。重啟前確認 8090 沒有舊程序佔用，否則上傳會被舊碼處理。
+
+## 表格入庫（M3）
+
+- `TableWorker`（`TableConfig` 組裝，與解析 worker 共用開關）：專案領域的表格規則有類型才入庫，否則 SKIPPED。Jev 沒設金鑰時只用規則。
+- **表格規則存在設定頁**（DB，可隨時調整、有修改紀錄與還原、可依專案覆寫）：每個領域一個 JSON 設定 `table.rules.<領域>`（`SettingType.JSON`，`TableRulesJson` 驗證正規表示式）。內建預設在 `src/main/resources/table-rules/<領域>.json`，只在沒有設定值時使用；不寫在 profiles YAML。
+- 其他設定：`table.rule-min-ratio`、`table.review-threshold`（可依專案覆寫）。
+- 已知：所有 `@Scheduled` 共用一條排程執行緒，解析大檔時表格入庫會等解析完才跑。
+- API：`GET /api/v1/documents/{id}/tables`、`GET /api/v1/tables/{id}/facts`；跨檔彙總直接 SQL 查 `v_fact_gov_statistics`。
+- 整合測試 `TableFlowIT`。

@@ -1,0 +1,53 @@
+package io.docrefinery.api.config;
+
+import io.docrefinery.api.project.ProfileCatalog;
+import io.docrefinery.api.settings.RuntimeSettings;
+import io.docrefinery.api.table.TableWorker;
+import io.docrefinery.api.table.TableWorkerScheduler;
+import io.docrefinery.core.profile.DomainProfile;
+import io.docrefinery.llm.jev.JevClient;
+import io.docrefinery.pipeline.table.TableClassifier;
+import io.docrefinery.pipeline.table.TableExtractor;
+import io.docrefinery.storage.document.ParsedDocumentRepository;
+import io.docrefinery.storage.table.TableFactStore;
+import java.time.Clock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * M3 表格入庫的組裝：worker、排程、各領域的事實檢視。Jev 沒設定金鑰時只用規則分類（規則判斷不了的表格待審）。
+ */
+@Configuration
+public class TableConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(TableConfig.class);
+
+    @Bean
+    TableWorker tableWorker(TableFactStore store, ParsedDocumentRepository parsed,
+                            ObjectProvider<JevClient> jev, RuntimeSettings settings, DocrefineryProperties props,
+                            Clock clock) {
+        return new TableWorker(store, parsed, new TableExtractor(new TableClassifier(jev.getIfAvailable())),
+                settings, clock, props.worker().classifyLease());
+    }
+
+    @Bean
+    TableWorkerScheduler tableWorkerScheduler(TableWorker worker, RuntimeSettings settings,
+                                              DocrefineryProperties props) {
+        return new TableWorkerScheduler(worker, () -> props.worker().enabled() && settings.workerEnabled());
+    }
+
+    /** 啟動時為每個領域建立 v_fact_&lt;領域&gt; 檢視。 */
+    @Bean
+    ApplicationRunner tableDomainViews(ProfileCatalog profiles, TableFactStore store) {
+        return args -> {
+            // 每個領域都建（規則隨時可在設定頁開啟，檢視不必等重啟）
+            for (DomainProfile p : profiles.all()) {
+                log.info("建立領域事實檢視 {}", store.createDomainView(p.id()));
+            }
+        };
+    }
+}

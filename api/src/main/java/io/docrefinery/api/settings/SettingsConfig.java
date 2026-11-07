@@ -16,8 +16,12 @@ public class SettingsConfig {
 
     /** 設定清單；上傳上限的硬上限取自 spring.servlet.multipart.max-file-size。 */
     @Bean
-    SettingsRegistry settingsRegistry(DocrefineryProperties props, AiProperties ai, MultipartProperties multipart) {
-        return new SettingsRegistry(props, ai, multipart.getMaxFileSize());
+    SettingsRegistry settingsRegistry(DocrefineryProperties props, AiProperties ai, MultipartProperties multipart,
+            io.docrefinery.api.project.ProfileCatalog profiles) {
+        SettingsRegistry registry = new SettingsRegistry(props, ai, multipart.getMaxFileSize());
+        // 每個領域一組表格規則（設定頁可調整）
+        profiles.all().forEach(p -> registry.addTableRules(p.id(), p.name()));
+        return registry;
     }
 
     @Bean

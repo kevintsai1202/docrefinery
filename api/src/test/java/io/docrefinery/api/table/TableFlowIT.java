@@ -1,0 +1,204 @@
+package io.docrefinery.api.table;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import io.docrefinery.api.task.ParseWorker;
+import io.docrefinery.core.doc.BBox;
+import io.docrefinery.core.doc.EngineInfo;
+import io.docrefinery.core.doc.Page;
+import io.docrefinery.core.doc.TableBlock;
+import io.docrefinery.core.doc.TableCell;
+import io.docrefinery.core.doc.TextBlock;
+import io.docrefinery.core.doc.TextRole;
+import io.docrefinery.core.doc.UnifiedDoc;
+import io.docrefinery.core.parse.ParseOptions;
+import io.docrefinery.core.parse.ParseSource;
+import io.docrefinery.core.parse.ParserAdapter;
+import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 表格入庫全流程（M3）：政府統計專案上傳 → 解析 → 表格入庫（規則分類，不用 Jev）→ API 查表格與事實 →
+ * SQL 查領域檢視 v_fact_gov_statistics；預設專案（沒有領域）標記 SKIPPED。
+ * 解析器用假實作；PostgreSQL 與 RustFS 用 Testcontainers。
+ */
+@SpringBootTest(properties = {"docrefinery.worker.enabled=false", "docrefinery.ai.jev.api-key="})
+@AutoConfigureMockMvc
+@Testcontainers
+class TableFlowIT {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
+            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
+
+    @Container
+    static final GenericContainer<?> RUSTFS = new GenericContainer<>("rustfs/rustfs:1.0.4")
+            .withExposedPorts(9000)
+            .withEnv("RUSTFS_ACCESS_KEY", "it-access")
+            .withEnv("RUSTFS_SECRET_KEY", "it-secret-key")
+            .waitingFor(Wait.forHttp("/health").forPort(9000).forStatusCode(200));
+
+    @DynamicPropertySource
+    static void s3(DynamicPropertyRegistry r) {
+        r.add("docrefinery.s3.endpoint", () -> "http://" + RUSTFS.getHost() + ":" + RUSTFS.getMappedPort(9000));
+        r.add("docrefinery.s3.access-key", () -> "it-access");
+        r.add("docrefinery.s3.secret-key", () -> "it-secret-key");
+        r.add("docrefinery.s3.bucket", () -> "docrefinery-it");
+    }
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    ParseWorker parseWorker;
+    @Autowired
+    TableWorker tableWorker;
+    @Autowired
+    JdbcClient jdbc;
+
+    @Test
+    void statisticalTablesAreStoredAsFacts() throws Exception {
+        String projectId = json(mvc.perform(post("/api/v1/projects").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"統計表測試\",\"domain\":\"gov-statistics\"}")).andExpect(status().isCreated()))
+                .path("id").asString();
+        String docId = json(mvc.perform(multipart("/api/v1/documents")
+                .file(new MockMultipartFile("file", "r.pdf", "application/pdf", pdf(1)))
+                .param("projectId", projectId)).andExpect(status().isAccepted())).path("documentId").asString();
+
+        // 解析前不會入庫
+        assertThat(tableWorker.runOnce()).isFalse();
+        assertThat(parseWorker.runOnce()).isTrue();
+        assertThat(tableWorker.runOnce()).isTrue();
+        assertThat(tableWorker.runOnce()).isFalse();
+
+        JsonNode tables = json(mvc.perform(get("/api/v1/documents/{id}/tables", docId)).andExpect(status().isOk()));
+        assertThat(tables.path("status").asString()).isEqualTo("EXTRACTED");
+        JsonNode t = tables.path("tables").get(0);
+        assertThat(t.path("title").asString()).startsWith("表1");
+        assertThat(t.path("tableType").asString()).isEqualTo("indicator-trend");
+        assertThat(t.path("typeSource").asString()).isEqualTo("RULE");
+        assertThat(t.path("factCount").asInt()).isEqualTo(8);
+        assertThat(t.path("pageNo").asInt()).isEqualTo(1);
+
+        JsonNode facts = json(mvc.perform(get("/api/v1/tables/{id}/facts", t.path("id").asString()))
+                .andExpect(status().isOk()));
+        assertThat(facts).hasSize(8);
+
+        // 跨檔彙總用的領域檢視：「性別 / 男性 (千人)」在 2025 年
+        BigDecimal male2025 = jdbc.sql("""
+                SELECT value FROM v_fact_gov_statistics
+                WHERE row_label = '性別 / 男性 (千人)' AND period = '2025' AND document_id = CAST(? AS uuid)
+                """).param(docId).query(BigDecimal.class).single();
+        assertThat(male2025).isEqualByComparingTo("443");
+        assertThat(jdbc.sql("SELECT unit FROM v_table_fact WHERE row_item = '男性 (千人)' AND period = '2025'")
+                .query(String.class).single()).isEqualTo("千人");
+
+        // 表格規則在設定頁調整：正規表示式有誤會被拒絕（400），不會存進資料庫
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put("/api/v1/settings/{key}", "table.rules.gov-statistics").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"value\":\"{\\\"unitPatterns\\\":[\\\"([\\\"]}\",\"actor\":\"測試\"}"))
+                .andExpect(status().isBadRequest());
+
+        // 預設專案（沒有領域）：不入庫，標記 SKIPPED
+        String other = json(mvc.perform(multipart("/api/v1/documents")
+                .file(new MockMultipartFile("file", "o.pdf", "application/pdf", pdf(2))))
+                .andExpect(status().isAccepted())).path("documentId").asString();
+        assertThat(parseWorker.runOnce()).isTrue();
+        assertThat(tableWorker.runOnce()).isTrue();
+        assertThat(json(mvc.perform(get("/api/v1/documents/{id}/tables", other))).path("status").asString())
+                .isEqualTo("SKIPPED");
+    }
+
+    private static JsonNode json(ResultActions r) throws Exception {
+        return JSON.readTree(r.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    /** 產生指定頁數的 PDF（頁數不同，內容雜湊就不同）。 */
+    private static byte[] pdf(int pages) throws Exception {
+        try (PDDocument d = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            for (int i = 0; i < pages; i++) {
+                d.addPage(new PDPage());
+            }
+            d.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    @TestConfiguration
+    static class Fakes {
+        /** 每頁一個「表1」指標趨勢表：欄為年度，列有分組列「性別」。 */
+        @Bean
+        @Primary
+        ParserAdapter fakeParser() {
+            return new ParserAdapter() {
+                @Override
+                public String engineName() {
+                    return "docling-serve";
+                }
+
+                @Override
+                public UnifiedDoc parse(ParseSource source, ParseOptions options) {
+                    String[][] grid = {
+                            {"", "113年", "114年"},
+                            {"總就業人數(千人)", "11 580", "11 635"},
+                            {"年增率(%)", "0.63", "0.47"},
+                            {"性別", "", ""},
+                            {"男性 (千人)", "448", "443"},
+                            {"女性 (千人)", "356", "356"}};
+                    List<TableCell> cells = new ArrayList<>();
+                    for (int r = 0; r < grid.length; r++) {
+                        for (int c = 0; c < grid[r].length; c++) {
+                            cells.add(new TableCell(r, c, 1, 1, grid[r][c], r == 0, c == 0));
+                        }
+                    }
+                    int pages = options.lastPage() == null ? 1 : options.lastPage();
+                    List<Page> out = new ArrayList<>();
+                    for (int p = options.firstPage() == null ? 1 : options.firstPage(); p <= pages; p++) {
+                        out.add(new Page(p, 612.0, 792.0, List.of(
+                                new TextBlock("t" + p, p, null, false, TextRole.SECTION_HEADER,
+                                        "表1 非典型工作者人數", 1),
+                                new TableBlock("#/tables/" + p, p, new BBox(0.1, 0.2, 0.9, 0.6), false, grid.length,
+                                        3, cells, null, null))));
+                    }
+                    return new UnifiedDoc(UnifiedDoc.CURRENT_SCHEMA_VERSION, source.fileName(), source.sha256(),
+                            new EngineInfo("docling-serve", "fake"), Instant.now(), out);
+                }
+            };
+        }
+    }
+}

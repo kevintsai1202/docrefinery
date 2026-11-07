@@ -95,7 +95,7 @@
     badge.textContent = SOURCE[s.source] || s.source;
     src.append(badge);
     const def = document.createElement('td');
-    def.textContent = s.defaultValue;
+    def.textContent = s.type === 'JSON' ? '內建規則（還原即回到內建）' : s.defaultValue;
     // 動作：專案範圍下，只能全域的設定不能改
     const actions = document.createElement('td');
     actions.className = 'actions';
@@ -146,6 +146,16 @@
         sel.append(opt);
       }
       return sel;
+    }
+    if (s.type === 'JSON') {
+      // 結構化設定（表格規則）：多行文字框，存檔時由伺服器驗證格式與正規表示式
+      const ta = document.createElement('textarea');
+      ta.className = 'json';
+      ta.rows = 14;
+      ta.spellcheck = false;
+      ta.value = s.value;
+      ta.setAttribute('aria-label', s.label);
+      return ta;
     }
     const input = document.createElement('input');
     input.type = 'text';

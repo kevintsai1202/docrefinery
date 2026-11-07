@@ -188,6 +188,16 @@ public class RuntimeSettings {
         return getInt("parse.text-layer-min-chars", null);
     }
 
+    /**
+     * 領域的表格規則（專案覆寫 → 全域 → 內建預設）；領域為 null 或未登記時沒有規則。
+     */
+    public io.docrefinery.core.profile.TableRules tableRules(String domainId, UUID projectId) {
+        if (domainId == null || registry.find(SettingsRegistry.tableRulesKey(domainId)).isEmpty()) {
+            return io.docrefinery.core.profile.TableRules.NONE;
+        }
+        return io.docrefinery.api.table.TableRulesJson.parse(raw(SettingsRegistry.tableRulesKey(domainId), projectId));
+    }
+
     /** 分欄判定：每欄內容至少佔頁高的比例（0..1）。 */
     public double columnMinHeight() {
         return getInt("layout.column-min-height", null) / 100.0;

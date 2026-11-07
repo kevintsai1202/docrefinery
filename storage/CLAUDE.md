@@ -63,3 +63,9 @@ V4 也在 `parsed_document` 加了索引狀態：`index_status`（PENDING → IN
 - 不要把實體帶出交易、跨外部 HTTP 呼叫後再存回（`@Version` 衝突）；每次更新在短交易內依 id 重讀。
 - S3：`S3ObjectStore.create` 已設 path-style 與 checksum `WHEN_REQUIRED`（非 AWS 的 S3 相容服務需要）。不使用 MinIO。
 - Testcontainers 2.x：`org.testcontainers.postgresql.PostgreSQLContainer`（artifact `testcontainers-postgresql`）；RustFS 用 `GenericContainer` 等 `/health`。測試映像沿用 compose 的 `pgvector/pgvector:pg17`、`rustfs/rustfs:1.0.4`。
+
+## 表格事實（V11，M3）
+
+- `doc_table`（一表一筆，含溯源、分類、驗證）、`table_fact`（一格一筆，標籤為 JSONB 路徑）；`document.table_status` 狀態機 PENDING → EXTRACTING → EXTRACTED／SKIPPED／FAILED，`table_parsed_id` 與解析結果不同時會重新領取。
+- 查詢用 `v_table_fact`（標籤攤平成 `row_label`／`col_label`，帶 `row_group`、`row_item`）；`v_fact_<領域>` 由 api 啟動時依領域設定建立（`TableFactStore.createDomainView`，領域代號限小寫英數與連字號）。
+- 事實寫入用 `NamedParameterJdbcTemplate.batchUpdate`。

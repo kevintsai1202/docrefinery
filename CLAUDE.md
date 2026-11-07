@@ -26,10 +26,10 @@
 | --- | --- | --- | --- |
 | `core` | ✅ M1／M2a | `UnifiedDoc` 資料結構、`ParserAdapter`、`ObjectStore` 介面、`TaskStatus` 狀態轉移 | （無專案內相依；不得相依 Spring） |
 | `adapters` | ✅ M1／M2a | `ParserAdapter` 實作：Docling（主力）、MinerU（僅單元測試）；`PdfPageCounter` | core |
-| `pipeline` | 🟡 M3.5 切塊入庫 | 已完成：結構切塊、覆蓋率檢查、向量化入庫、雙軌檢索合併。規劃中（M3）：表格分類、欄位對齊、正規化、驗證 | core、llm、storage |
+| `pipeline` | 🟡 M3／M3.5 | 已完成：結構切塊、覆蓋率檢查、向量化入庫、雙軌檢索合併、議題歸類與摘要、表格入庫（分類、正規化、驗證）。規劃中：跨頁表格合併 | core、llm、storage |
 | `llm` | ✅ M2c | `LLMGateway`：可稽核的 Spring AI `ChatModel`（遮罩、用量紀錄）、Jev 用戶端（分類／重排）、Voyage 向量化 | core |
 | `audit` | 規劃中（M3） | Embabel 稽核 agent：跨表一致性、evaluator 迴圈、人工覆核 | core、llm、storage |
-| `storage` | ✅ M2a | PostgreSQL（JPA + Flyway）、pgvector、S3 物件儲存；DuckDB 選用，M3 再評估 | core |
+| `storage` | ✅ M3 | PostgreSQL（JPA + Flyway）、pgvector、S3 物件儲存、表格事實（doc_table／table_fact、v_fact 檢視）；DuckDB 暫不需要 | core |
 | `graph` | 規劃中（M3.5） | 輕量圖譜：縣市／議題／實體／摘要節點，PostgreSQL 持久化、JGraphT 記憶體查詢（GraphRAG，見 docs/plans/2026-11-06-GraphRAG-整合規劃.md） | core、storage |
 | `mcp` | 規劃中（M4） | Spring AI MCP Server（`@McpTool`）、查詢 agent（含跨文件全局分析） | core、storage、llm、graph |
 | `api` | ✅ M2a（點數 M2b） | Spring Boot 應用：REST 上傳、任務查詢、背景解析 worker；之後加點數 Gateway | 全部 |

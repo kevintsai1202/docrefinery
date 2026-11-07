@@ -14,3 +14,6 @@
 .settings .history li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .settings .history li span { flex: 1; }
 .settings .readonly td:first-child { width: 160px; color: var(--muted); }
+
+/* 結構化設定（表格規則 JSON） */
+.settings td.value textarea.json { width: 520px; max-width: 100%; font: 12px/1.5 ui-monospace, Consolas, monospace; }

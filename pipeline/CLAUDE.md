@@ -94,3 +94,12 @@ mvn -pl api -am clean verify "-Dtest=NoSuch*" "-Dsurefire.failIfNoSpecifiedTests
 
 - 從全文找圖式說明（「FIG. N is …」「圖N為…。」），依圖號配到圖片；圖號取自圖說、圖內文字或同頁短文字（含 OCR 倒序「20 FIG.」）。圖說格式：`FIG. N（類型）：說明　圖內標示：…`。內容全取自原文，不用視覺模型。
 - 須在分批合併後執行；重建 Page 用 `page.withBlocks`。
+
+## 表格入庫（`table/`，M3）
+
+- 規則（`TableRules`：單位樣式、標籤單位字、表名樣式、類型）全由呼叫端傳入（來自設定頁），pipeline 不寫死行業用字。
+- `TableExtractor`：逐表依規則的表名樣式找表名與附近文字 → `TableNormalizer` 轉一格一筆事實並驗證 → `TableClassifier` 分類（領域規則優先，判不了才問 Jev，Jev 可為 null）。
+- `TableNormalizer` 處理：多層表頭成欄標籤路徑、分組列（只有第一格有字）成上層列標籤、年度標籤欄（「６９年｜1980」）、空白千分位、全形數字、缺值記號、引擎把多列併成一格（依列標籤年份數拆，切法唯一才拆）。
+- 驗證：無法解析為單一數值、合併列拆不開、百分比超過 100 → `valid=false`；表格有問題或分類不確定 → `needsReview`。單位優先序：列標籤 → 欄標籤 → 表格「單位：」。
+- 曾試「數值遠大於同欄中位數視為合併」，總計列會大量誤判，已移除。
+- fixture：`src/test/resources/table/gov-tables.json`（`samples/raw/gov-tables.pdf` 的解析結果）。

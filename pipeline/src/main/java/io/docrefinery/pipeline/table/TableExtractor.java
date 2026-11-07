@@ -1,0 +1,138 @@
+package io.docrefinery.pipeline.table;
+
+import io.docrefinery.core.doc.BBox;
+import io.docrefinery.core.doc.Block;
+import io.docrefinery.core.doc.Page;
+import io.docrefinery.core.doc.TableBlock;
+import io.docrefinery.core.doc.TextBlock;
+import io.docrefinery.core.doc.UnifiedDoc;
+import io.docrefinery.core.profile.TableRules;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * M3 表格入庫的確定性主流程：逐一表格找表名與附近文字 → 正規化成一格一筆的事實並驗證 → 分類（規則優先、Jev 補）。
+ * 不寫資料庫；結果交給呼叫端寫入 doc_table／table_fact。
+ */
+public class TableExtractor {
+
+    /** 表格前後各取幾個文字區塊當上下文（表名、單位、註）。 */
+    private static final int CONTEXT_BEFORE = 3;
+    private static final int CONTEXT_AFTER = 2;
+    /** 給 Jev 看的前幾列。 */
+    private static final int SAMPLE_ROWS = 6;
+
+    private final TableClassifier classifier;
+
+    public TableExtractor(TableClassifier classifier) {
+        this.classifier = classifier;
+    }
+
+    /**
+     * 一個入庫表格。
+     *
+     * @param pageNo         頁碼
+     * @param blockId        引擎區塊 id（溯源）
+     * @param bbox           版面框（溯源）
+     * @param title          表名，找不到為 null
+     * @param table          正規化結果
+     * @param classification 分類結果
+     * @param needsReview    是否待人工確認（分類不確定或有驗證問題）
+     */
+    public record ExtractedTable(int pageNo, String blockId, BBox bbox, String title, NormalizedTable table,
+                                 TableClassifier.Result classification, boolean needsReview) {
+    }
+
+    /**
+     * 抽出整份文件的表格。
+     *
+     * @param doc             解析結果
+     * @param rules           領域的表格規則（沒有規則回傳空清單）
+     * @param ruleMinRatio    規則符合比例門檻
+     * @param reviewThreshold Jev 信心待審門檻
+     * @param correlationId   稽核關聯
+     */
+    public List<ExtractedTable> extract(UnifiedDoc doc, TableRules rules, double ruleMinRatio, double reviewThreshold,
+                                        String correlationId) {
+        if (!rules.enabled()) {
+            return List.of();
+        }
+        TableNormalizer normalizer = new TableNormalizer(rules);
+        /** 表名樣式（依序，前面優先），不分大小寫。 */
+        List<Pattern> titles = rules.titlePatterns().stream()
+                .map(p -> Pattern.compile(p, Pattern.CASE_INSENSITIVE)).toList();
+        List<ExtractedTable> out = new ArrayList<>();
+        for (Page page : doc.pages()) {
+            List<Block> blocks = page.blocks();
+            for (int i = 0; i < blocks.size(); i++) {
+                if (!(blocks.get(i) instanceof TableBlock t) || t.furniture()) {
+                    continue;
+                }
+                List<String> context = context(t, blocks, i);
+                String title = title(t, context, titles);
+                NormalizedTable normalized = normalizer.normalize(t, context);
+                TableClassifier.Result result = classifier.classify(rules,
+                        input(title, t, normalized), ruleMinRatio, reviewThreshold, correlationId);
+                boolean review = result.needsReview() || !normalized.issues().isEmpty();
+                out.add(new ExtractedTable(page.pageNo(), t.id(), t.bbox(), title, normalized, result, review));
+            }
+        }
+        return out;
+    }
+
+    /** 上下文：表名（caption）、表格前面的文字（近到遠）、後面的文字。 */
+    private static List<String> context(TableBlock t, List<Block> blocks, int i) {
+        List<String> out = new ArrayList<>();
+        if (t.caption() != null && !t.caption().isBlank()) {
+            out.add(t.caption().strip());
+        }
+        for (int j = i - 1, n = 0; j >= 0 && n < CONTEXT_BEFORE; j--) {
+            if (blocks.get(j) instanceof TextBlock tb && tb.text() != null && !tb.text().isBlank()) {
+                out.add(tb.text().strip());
+                n++;
+            } else if (blocks.get(j) instanceof TableBlock) {
+                break;
+            }
+        }
+        for (int j = i + 1, n = 0; j < blocks.size() && n < CONTEXT_AFTER; j++) {
+            if (blocks.get(j) instanceof TextBlock tb && tb.text() != null && !tb.text().isBlank()) {
+                out.add(tb.text().strip());
+                n++;
+            } else if (blocks.get(j) instanceof TableBlock) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    /** 表名：依規則的表名樣式順序，上下文中第一個符合的文字；都沒有就用 caption。 */
+    private static String title(TableBlock t, List<String> context, List<Pattern> titles) {
+        for (Pattern p : titles) {
+            for (String s : context) {
+                if (p.matcher(TableNumbers.halfWidth(s)).find()) {
+                    return s.length() <= 300 ? s : s.substring(0, 300);
+                }
+            }
+        }
+        return t.caption() == null || t.caption().isBlank() ? null : t.caption().strip();
+    }
+
+    /** 分類輸入：列標籤（含分組）、欄標籤（攤平去重）、前幾列文字。 */
+    private static TableClassifier.Input input(String title, TableBlock t, NormalizedTable n) {
+        Set<String> rows = new LinkedHashSet<>();
+        Set<String> cols = new LinkedHashSet<>();
+        for (NormalizedFact f : n.facts()) {
+            rows.addAll(f.rowLabels());
+            cols.addAll(f.colLabels());
+        }
+        String[][] grid = t.grid();
+        StringBuilder sample = new StringBuilder();
+        for (int r = 0; r < Math.min(SAMPLE_ROWS, grid.length); r++) {
+            sample.append(String.join(" | ", grid[r])).append('\n');
+        }
+        return new TableClassifier.Input(title, List.copyOf(rows), List.copyOf(cols), sample.toString().strip());
+    }
+}

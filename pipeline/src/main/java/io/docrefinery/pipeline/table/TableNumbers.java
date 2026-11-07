@@ -1,0 +1,174 @@
+package io.docrefinery.pipeline.table;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 統計表儲存格的數值解析。政府統計表的特性：
+ * <ul>
+ *   <li>千分位用空白（「11 462」）或逗號；全形數字（「６９年」）；</li>
+ *   <li>缺值記號「-」「—」「…」「x」；括號值「( 0.06)」為與上期差；</li>
+ *   <li>解析引擎偶爾把兩列併成一格（「11 580 11 635」），需依已知列數拆開。</li>
+ * </ul>
+ */
+public final class TableNumbers {
+
+    /** 單一數值：可帶負號、括號；千分位為空白或逗號（第一組 1～3 位、其後每組 3 位）；可有小數。 */
+    private static final Pattern SINGLE = Pattern.compile(
+            "^\\(?\\s*[-−]?\\s*(?:\\d{1,3}(?:[ ,]\\d{3})+|\\d+)(?:\\.\\d+)?\\s*\\)?$");
+    /** 缺值記號。 */
+    private static final Pattern MISSING = Pattern.compile("^(?:-|—|–|－|…|\\.\\.\\.|x|X|\\*)$");
+
+    private TableNumbers() {
+    }
+
+    /** 全形數字、符號轉半形，去頭尾空白。 */
+    public static String halfWidth(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(s.length());
+        for (char c : s.toCharArray()) {
+            if (c >= '０' && c <= '９') {
+                sb.append((char) (c - '０' + '0'));
+            } else if (c == '．') {
+                sb.append('.');
+            } else if (c == '－' || c == '−') {
+                sb.append('-');
+            } else if (c == '％') {
+                sb.append('%');
+            } else if (c == '，') {
+                sb.append(',');
+            } else if (c == '　') {
+                sb.append(' ');
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString().strip();
+    }
+
+    /** 是否為缺值記號。 */
+    public static boolean isMissing(String raw) {
+        return MISSING.matcher(halfWidth(raw)).matches();
+    }
+
+    /** 是否看起來是數值格（單一數值或缺值記號）。 */
+    public static boolean looksNumeric(String raw) {
+        String s = halfWidth(raw);
+        return !s.isEmpty() && (SINGLE.matcher(s).matches() || isMissing(s));
+    }
+
+    /**
+     * 解析單一數值；不是單一數值（含多個數值、文字）回傳 null。
+     */
+    public static BigDecimal parse(String raw) {
+        String s = halfWidth(raw);
+        if (!SINGLE.matcher(s).matches()) {
+            return null;
+        }
+        String digits = s.replaceAll("[()\\s,]", "");
+        try {
+            return new BigDecimal(digits);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 把一格拆成恰好 k 個數值（引擎把 k 列併成一格時用）。以空白切成片段，列舉所有切成 k 段的方式，
+     * 每段都須是合法的單一數值；恰好只有一種切法時才採用，否則回傳 null（有歧義就不猜）。
+     *
+     * <p>例：「11 580 11 635」k=2 只能切成「11 580」「11 635」；「888 844」k=2 切成「888」「844」。
+     */
+    public static List<BigDecimal> split(String raw, int k) {
+        String s = halfWidth(raw);
+        String[] parts = s.split("\\s+");
+        if (k < 1 || parts.length < k) {
+            return null;
+        }
+        List<List<BigDecimal>> solutions = new ArrayList<>();
+        partition(parts, 0, k, new ArrayList<>(), solutions);
+        return solutions.size() == 1 ? solutions.getFirst() : null;
+    }
+
+    private static void partition(String[] parts, int from, int k, List<BigDecimal> acc,
+                                  List<List<BigDecimal>> out) {
+        if (out.size() > 1) {
+            return;
+        }
+        if (k == 0) {
+            if (from == parts.length) {
+                out.add(List.copyOf(acc));
+            }
+            return;
+        }
+        for (int end = from + 1; end <= parts.length - (k - 1); end++) {
+            BigDecimal v = parse(String.join(" ", java.util.Arrays.copyOfRange(parts, from, end)));
+            if (v != null) {
+                acc.add(v);
+                partition(parts, end, k - 1, acc, out);
+                acc.removeLast();
+            }
+        }
+    }
+
+    /** 年份格式（西元 1900～2100 的四位數）。 */
+    private static final Pattern WESTERN_YEAR = Pattern.compile("(?<!\\d)(19\\d{2}|20\\d{2}|2100)(?!\\d)");
+    /** 民國年「69年」「114 年」。 */
+    private static final Pattern ROC_YEAR = Pattern.compile("(?<!\\d)(\\d{2,3})\\s*年");
+    /** 月份「10月」。 */
+    private static final Pattern MONTH = Pattern.compile("(?<!\\d)(\\d{1,2})\\s*月");
+
+    /**
+     * 從標籤找期間：西元年優先，否則民國年＋1911；有月份時為 YYYY-MM。找不到回傳 null。
+     */
+    public static String period(String label) {
+        String s = halfWidth(label);
+        Integer year = null;
+        Matcher w = WESTERN_YEAR.matcher(s);
+        if (w.find()) {
+            year = Integer.parseInt(w.group(1));
+        } else {
+            Matcher r = ROC_YEAR.matcher(s);
+            if (r.find()) {
+                year = Integer.parseInt(r.group(1)) + 1911;
+            }
+        }
+        if (year == null) {
+            return null;
+        }
+        Matcher m = MONTH.matcher(s);
+        if (m.find()) {
+            int month = Integer.parseInt(m.group(1));
+            if (month >= 1 && month <= 12) {
+                return "%d-%02d".formatted(year, month);
+            }
+        }
+        return String.valueOf(year);
+    }
+
+    /** 標籤中年份的個數，取民國年與西元年較多者（判斷併列：「113年 114年」「96年 2007 2008」皆為 2）。 */
+    public static int yearCount(String label) {
+        String s = halfWidth(label);
+        int roc = 0;
+        Matcher r = ROC_YEAR.matcher(s);
+        while (r.find()) {
+            roc++;
+        }
+        int western = 0;
+        Matcher w = WESTERN_YEAR.matcher(s);
+        while (w.find()) {
+            western++;
+        }
+        return Math.max(roc, western);
+    }
+
+    /** 是否只是西元年份（年度標籤欄，例如時間序列表的「1980」）。 */
+    public static boolean isYearOnly(String raw) {
+        return halfWidth(raw).matches("(19|20)\\d{2}(\\s+(19|20)\\d{2})*");
+    }
+}
