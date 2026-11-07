@@ -1,0 +1,16 @@
+/* 設定頁（共用 projects.css 的配色與元件） */
+.settings { display: grid; gap: 16px; padding: 16px; max-width: 1200px; }
+.settings .toolbar label { display: inline-flex; gap: 6px; align-items: center; margin: 0 16px 0 0; }
+.settings .toolbar select, .settings .toolbar input { width: auto; min-width: 200px; }
+.settings table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+.settings th, .settings td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.settings th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.settings td.value input[type=text], .settings td.value select { width: 160px; }
+.settings .desc { font-size: 12px; color: var(--muted); }
+.settings .source { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); white-space: nowrap; }
+.settings .actions { white-space: nowrap; }
+.settings .actions .btn { margin-right: 4px; }
+.settings .history { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; }
+.settings .history li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.settings .history li span { flex: 1; }
+.settings .readonly td:first-child { width: 160px; color: var(--muted); }

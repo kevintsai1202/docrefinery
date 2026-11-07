@@ -1,0 +1,28 @@
+package io.docrefinery.api.settings;
+
+import io.docrefinery.api.config.AiProperties;
+import io.docrefinery.api.config.DocrefineryProperties;
+import io.docrefinery.storage.setting.SettingStore;
+import java.time.Clock;
+import org.springframework.boot.servlet.autoconfigure.MultipartProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * 執行期設定的 Bean 組裝。
+ */
+@Configuration(proxyBeanMethods = false)
+public class SettingsConfig {
+
+    /** 設定清單；上傳上限的硬上限取自 spring.servlet.multipart.max-file-size。 */
+    @Bean
+    SettingsRegistry settingsRegistry(DocrefineryProperties props, AiProperties ai, MultipartProperties multipart) {
+        return new SettingsRegistry(props, ai, multipart.getMaxFileSize());
+    }
+
+    @Bean
+    RuntimeSettings runtimeSettings(SettingsRegistry registry, SettingStore store, Clock clock,
+            DocrefineryProperties props) {
+        return new RuntimeSettings(registry, store, clock, props.tenant());
+    }
+}

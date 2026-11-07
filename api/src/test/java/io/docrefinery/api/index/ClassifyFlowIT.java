@@ -137,6 +137,16 @@ class ClassifyFlowIT {
         assertThat(review.findValuesAsString("topic")).containsExactly("其他", "長期照顧");
         assertThat(review.get(0).path("documentId").asString()).isEqualTo(docId);
 
+        // 設定頁調低此專案的待審門檻（0.3）→ 信心 0.4 的長照切塊立即離開待審，不必重新歸類
+        mvc.perform(put("/api/v1/settings/{key}", "classify.review-threshold").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"value\":\"0.3\",\"projectId\":\"" + projectId + "\",\"actor\":\"王小明\"}"))
+                .andExpect(status().isOk());
+        assertThat(json(mvc.perform(get("/api/v1/projects/{id}/review", projectId))).findValuesAsString("topic"))
+                .containsExactly("其他");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/api/v1/settings/{key}", "classify.review-threshold").param("projectId", projectId))
+                .andExpect(status().isOk());
+
         // 多層檢索：專案＋議題 → 專案 → 全庫（另一專案的文件，標示來自其他專案）
         String otherProject = json(mvc.perform(post("/api/v1/projects").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"另一專案\",\"domain\":\"gov-statistics\"}")).andExpect(status().isCreated()))

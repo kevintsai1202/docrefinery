@@ -55,6 +55,9 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 | GET | `/api/v1/projects/{id}` | 專案與議題清單 |
 | POST | `/api/v1/projects/{id}/topic-suggestions` | 依領域取 AI 建議議題（不存檔；沒有 LLM 金鑰 503） |
 | GET | `/api/v1/search?q=&projectId=&topics=&k=` | 多層檢索（專案＋議題 → 專案 → 全庫），每筆帶 `tier`、`otherProject`、溯源（文件、頁碼、Block id、標題路徑）、`vectorScore`、`relevance`（Jev）。議題須搭配專案（400）、專案不存在 404、沒有向量金鑰 503 |
+| GET | `/api/v1/settings?projectId=` | 設定頁資料：可調參數生效值（來源 DEFAULT／GLOBAL／PROJECT）與唯讀資訊（金鑰只顯示前後各 4 碼） |
+| PUT／DELETE | `/api/v1/settings/{key}` | 設定（`{value, projectId?, actor}`）／重設為上一層；型別、範圍、只能全域者做專案覆寫 → 400，未知鍵 404 |
+| GET／POST | `/api/v1/settings/history`、`/api/v1/settings/audit/{id}/revert` | 修改紀錄與還原 |
 | GET | `/api/v1/documents/{id}/summaries` | 文件的報告×議題摘要：狀態與各議題重點（含來源切塊、頁碼、Jev 支持機率、是否待審）。摘要是導覽用，數字以原文為準 |
 | GET | `/api/v1/projects/{id}/summaries?topic=` | 專案內某議題的跨文件摘要 |
 | GET | `/api/v1/projects/{id}/review` | 待覆核的切塊（歸到「其他」或信心低） |
@@ -68,6 +71,8 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 | GET | `/api/v1/documents/{id}/images/{file}` | 抽出的圖片；`file` 須符合 `p{頁}-{序號}.{副檔名}`，否則 400 |
 
 背景 worker 有四個：解析、建索引（需 Voyage 金鑰）、議題歸類（需 Jev 與 Voyage 金鑰）、報告×議題摘要（需 LLM、Jev、Voyage 金鑰），共用 `docrefinery.worker.enabled` 與輪詢間隔。議題歸類只處理「專案有議題、解析結果已建索引」的文件；專案議題一改，專案內文件會重新排入。
+
+**執行期設定**（設定頁 `/settings/index.html`）：門檻、上限、開關存在 DB（V10 `setting_value`、`setting_audit`），取值順序是專案覆寫 → 全域 → application.yml 預設，元件每次處理時讀 `RuntimeSettings`，改了立即生效。清單在 `SettingsRegistry`（唯一來源）；切塊與 AI 呼叫參數只能全域。啟動才讀的基礎設定與金鑰只唯讀顯示（`ReadOnlySettings` 明確白名單，不以反射傾印）。application.yml 的 `worker.enabled` 是總開關：false 時排程完全不查 DB（測試用），true 時再看設定頁的開關。
 
 上傳可帶 `projectId`（multipart 參數），未指定放預設專案 `00000000-0000-0000-0000-000000000001`。專案設定頁：`http://localhost:8090/projects/index.html`。領域設定目錄依序找 `docrefinery.profiles.dir`、`./profiles`、`../profiles`，設定檔有誤啟動即失敗。
 

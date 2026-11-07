@@ -3,6 +3,7 @@ package io.docrefinery.llm.chat;
 import io.docrefinery.llm.audit.AiCallException;
 import io.docrefinery.llm.audit.CallAuditor;
 import io.docrefinery.llm.audit.RetryPolicy;
+import java.util.function.Supplier;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.converter.BeanOutputConverter;
@@ -17,16 +18,22 @@ public class LlmGateway {
 
     /** 已包好稽核的 ChatModel。 */
     private final ChatModel chatModel;
-    private final LlmSettings settings;
+    /** 模型、推理強度、逾時（每次呼叫讀取，推理強度可在設定頁調整）。 */
+    private final Supplier<LlmSettings> settingsSupplier;
     /** 重試政策（空回應、壞 JSON、429／5xx）。 */
-    private final RetryPolicy retry;
+    private final Supplier<RetryPolicy> retrySupplier;
     /** 記錄「輸出不合格」；null 表示不記（測試用）。 */
     private final CallAuditor rejections;
 
     public LlmGateway(ChatModel chatModel, LlmSettings settings, RetryPolicy retry, CallAuditor rejections) {
+        this(chatModel, () -> settings, () -> retry, rejections);
+    }
+
+    public LlmGateway(ChatModel chatModel, Supplier<LlmSettings> settings, Supplier<RetryPolicy> retry,
+            CallAuditor rejections) {
         this.chatModel = chatModel;
-        this.settings = settings;
-        this.retry = retry;
+        this.settingsSupplier = settings;
+        this.retrySupplier = retry;
         this.rejections = rejections;
     }
 
@@ -45,7 +52,7 @@ public class LlmGateway {
                 .strict(true)
                 .build();
         Prompt request = new Prompt(prompt, options(role).responseFormat(format).build());
-        return AiCallContext.call(purpose, correlationId, () -> retry.execute(() -> {
+        return AiCallContext.call(purpose, correlationId, () -> retrySupplier.get().execute(() -> {
             String text = chatModel.call(request).getResult().getOutput().getText();
             T value;
             try {
@@ -71,17 +78,18 @@ public class LlmGateway {
     public String text(ModelRole role, String purpose, String prompt, String correlationId) {
         Prompt request = new Prompt(prompt, options(role).build());
         return AiCallContext.call(purpose, correlationId,
-                () -> retry.execute(() -> chatModel.call(request).getResult().getOutput().getText()));
+                () -> retrySupplier.get().execute(() -> chatModel.call(request).getResult().getOutput().getText()));
     }
 
     private void reject(String purpose, String correlationId, String output, String reason) {
         if (rejections != null) {
-            rejections.recordRejected(settings.model(), purpose, correlationId, output, reason);
+            rejections.recordRejected(settingsSupplier.get().model(), purpose, correlationId, output, reason);
         }
     }
 
     /** 依用途建立選項：模型、推理強度、逾時。 */
     private OpenAiChatOptions.Builder options(ModelRole role) {
+        LlmSettings settings = settingsSupplier.get();
         OpenAiChatOptions.Builder b = OpenAiChatOptions.builder().model(settings.model());
         String effort = settings.reasoningEffort() == null ? null : settings.reasoningEffort().get(role);
         if (effort != null && !effort.isBlank()) {

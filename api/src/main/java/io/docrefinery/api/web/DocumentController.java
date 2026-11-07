@@ -62,9 +62,13 @@ public class DocumentController {
     private final Clock clock;
     /** 報告×議題摘要。 */
     private final TopicSummaryStore summaryStore;
+    /** 執行期設定（待審門檻依專案取值）。 */
+    private final io.docrefinery.api.settings.RuntimeSettings settings;
 
     public DocumentController(DocumentIntakeService intake, TaskTransactions tx, DocumentViewService views,
-            ProjectService projects, ChunkTopicStore chunkTopics, Clock clock, TopicSummaryStore summaryStore) {
+            ProjectService projects, ChunkTopicStore chunkTopics, Clock clock, TopicSummaryStore summaryStore,
+            io.docrefinery.api.settings.RuntimeSettings settings) {
+        this.settings = settings;
         this.summaryStore = summaryStore;
         this.chunkTopics = chunkTopics;
         this.clock = clock;
@@ -158,7 +162,8 @@ public class DocumentController {
     @GetMapping("/{id}/topics")
     public DocumentTopics topics(@PathVariable UUID id) {
         views.ref(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到文件：" + id));
-        List<ChunkTopicView> list = chunkTopics.forDocument(id);
+        DocumentRef ref = views.ref(id).orElseThrow();
+        List<ChunkTopicView> list = chunkTopics.forDocument(id, settings.reviewThreshold(ref.projectId()));
         Map<String, Long> counts = new LinkedHashMap<>();
         list.forEach(v -> counts.merge(v.topic(), 1L, Long::sum));
         return new DocumentTopics(chunkTopics.classifyStatus(id).orElse("PENDING"), counts, list);
@@ -225,7 +230,8 @@ public class DocumentController {
         if (!chunkTopics.review(id, chunkId, topic, reviewer, clock.instant())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此文件的切塊歸類：" + chunkId);
         }
-        return chunkTopics.forDocument(id).stream().filter(v -> v.chunkId().equals(chunkId)).findFirst()
+        return chunkTopics.forDocument(id, settings.reviewThreshold(ref.projectId())).stream()
+                .filter(v -> v.chunkId().equals(chunkId)).findFirst()
                 .orElseThrow();
     }
 

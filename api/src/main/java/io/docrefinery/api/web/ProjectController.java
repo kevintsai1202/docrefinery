@@ -41,9 +41,13 @@ public class ProjectController {
     private final ChunkTopicStore chunkTopics;
     /** 報告×議題摘要。 */
     private final io.docrefinery.storage.summary.TopicSummaryStore summaryStore;
+    /** 執行期設定（待審門檻依專案取值）。 */
+    private final io.docrefinery.api.settings.RuntimeSettings settings;
 
     public ProjectController(ProjectService projects, ProfileCatalog profiles, ObjectProvider<TopicSuggester> suggester,
-            ChunkTopicStore chunkTopics, io.docrefinery.storage.summary.TopicSummaryStore summaryStore) {
+            ChunkTopicStore chunkTopics, io.docrefinery.storage.summary.TopicSummaryStore summaryStore,
+            io.docrefinery.api.settings.RuntimeSettings settings) {
+        this.settings = settings;
         this.summaryStore = summaryStore;
         this.chunkTopics = chunkTopics;
         this.projects = projects;
@@ -105,13 +109,13 @@ public class ProjectController {
         return summaryStore.forProjectTopic(id, topic).stream().map(DocumentController.SummaryView::of).toList();
     }
 
-    /** 待人工覆核的切塊（歸到「其他」或信心低於門檻），依文件與切塊順序。 */
+    /** 待人工覆核的切塊（歸到「其他」或信心低於專案的待審門檻；門檻改了立即生效），依文件與切塊順序。 */
     @GetMapping("/projects/{id}/review")
     public List<ChunkTopicView> review(@PathVariable UUID id) {
         if (!projects.exists(id)) {
             throw notFound(id);
         }
-        return chunkTopics.reviewForProject(id);
+        return chunkTopics.reviewForProject(id, settings.reviewThreshold(id));
     }
 
     /** 整批取代議題清單（順序即顯示順序）。專案內文件會重新排入歸類。 */

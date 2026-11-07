@@ -37,17 +37,23 @@ public class ParseWorker {
     /** 內嵌圖片改存物件儲存，確保圖片不進資料庫。 */
     private final ImageOffloader images;
     /** 是否把掃描頁的 OCR 簡體字轉成繁體。 */
-    private final boolean ocrToTraditional;
+    /** OCR 簡轉繁開關（每次解析讀取，可在設定頁調整）。 */
+    private final java.util.function.BooleanSupplier ocrToTraditional;
 
     /** Spring 使用：OCR 轉繁設定取自 {@code docrefinery.ocr.to-traditional}。 */
     @Autowired
     public ParseWorker(TaskTransactions tx, ObjectStore store, ParserAdapter parser, ImageOffloader images,
-                       DocrefineryProperties props) {
-        this(tx, store, parser, images, props.ocr().toTraditional());
+                       io.docrefinery.api.settings.RuntimeSettings settings) {
+        this(tx, store, parser, images, (java.util.function.BooleanSupplier) settings::ocrToTraditional);
     }
 
     public ParseWorker(TaskTransactions tx, ObjectStore store, ParserAdapter parser, ImageOffloader images,
                        boolean ocrToTraditional) {
+        this(tx, store, parser, images, (java.util.function.BooleanSupplier) () -> ocrToTraditional);
+    }
+
+    public ParseWorker(TaskTransactions tx, ObjectStore store, ParserAdapter parser, ImageOffloader images,
+                       java.util.function.BooleanSupplier ocrToTraditional) {
         this.tx = tx;
         this.store = store;
         this.parser = parser;
@@ -69,7 +75,7 @@ public class ParseWorker {
 
     /** 引擎結果的後處理：掃描頁 OCR 簡轉繁、圖片移到物件儲存。 */
     private UnifiedDoc postProcess(UnifiedDoc doc, Set<Integer> scanned, ClaimedTask task) {
-        Set<Integer> pages = isImage(task) && ocrToTraditional
+        Set<Integer> pages = isImage(task) && ocrToTraditional.getAsBoolean()
                 ? doc.pages().stream().map(p -> p.pageNo()).collect(Collectors.toSet())
                 : scanned;
         return images.offload(OcrTextNormalizer.toTraditional(doc, pages));
@@ -101,7 +107,7 @@ public class ParseWorker {
             }
 
             // OCR 後處理只套用在掃描頁（沒有文字層）；圖片檔整份都是 OCR；Office 檔是原生文字，不轉
-            Set<Integer> scanned = ocrToTraditional ? scannedPages(task, content) : Set.of();
+            Set<Integer> scanned = ocrToTraditional.getAsBoolean() ? scannedPages(task, content) : Set.of();
 
             int batchNo = tx.batchCount(task.id());
             if (totalPages == null) {

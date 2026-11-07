@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    設定頁：可調參數（全域／專案覆寫、重設、修改紀錄與還原）與唯讀資訊（基礎設定、金鑰遮罩）。
+    CSP 與其他頁一致：只允許同源腳本；文字一律以 textContent 寫入。
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>設定 — Docrefinery</title>
+  <link rel="stylesheet" href="../projects/projects.css">
+  <link rel="stylesheet" href="settings.css">
+  <script src="settings.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">文煉 <span>設定</span></div>
+</header>
+<main class="settings">
+  <section class="panel">
+    <div class="toolbar">
+      <label>套用範圍
+        <select id="scope" aria-label="套用範圍"><option value="">全域（所有專案）</option></select>
+      </label>
+      <label>修改者 <input id="actor" type="text" maxlength="100" placeholder="您的名字" aria-label="修改者"></label>
+    </div>
+    <p class="muted" id="scopeHint">全域值套用到所有專案；專案可覆寫部分參數。「重設」回到上一層（專案 → 全域 → 設定檔預設）。</p>
+    <div id="groups"></div>
+  </section>
+  <section class="panel">
+    <h2>修改紀錄</h2>
+    <ul id="history" class="history" aria-label="修改紀錄"></ul>
+  </section>
+  <section class="panel">
+    <h2>唯讀資訊</h2>
+    <p class="muted">以下是啟動時讀取的基礎設定與金鑰狀態，要改請修改 .env 或 application.yml 後重啟。金鑰只顯示前後各 4 碼。</p>
+    <table id="readOnly" class="readonly"></table>
+  </section>
+</main>
+<footer class="status" id="status" role="status" aria-live="polite"></footer>
+</body>
+</html>

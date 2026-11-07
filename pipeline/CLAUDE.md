@@ -79,6 +79,8 @@ mvn -pl api -am clean verify "-Dtest=NoSuch*" "-Dsurefire.failIfNoSpecifiedTests
 - 範圍查詢一律經 `document → parse_task → parsed_document` 對到文件。沒有任何文件指向的舊解析（例如結構版本更新前的解析）不會被搜到。
 - pgvector 0.8.6（2026-11-07 查本機 compose）：HNSW 先取 `ef_search` 個候選再套 WHERE，範圍條件嚴格時可能被濾光。`DocumentChunkStore.searchVector` 在交易內 `SET LOCAL hnsw.iterative_scan = relaxed_order` 並調高 `ef_search`，外層再依距離排序；`DocumentChunkStoreIT` 有「其他專案 60 筆更相近時，仍取回目標專案切塊」的測試。
 - 尚未做：結構化數字查詢（M3 fact table）、圖譜軌道（M3.5／M4）。
+- 參數（門檻、上限）由呼叫端每次傳入（`classify(…, threshold, maxChars)`、`search(…, options)`、`summarize(…, options)`、`ChunkIndexer(Supplier<StructuralChunker>)`），值來自 api 的執行期設定；pipeline 不相依 api。
+- 待審在查詢時依門檻判斷（`reviewed_at IS NULL AND (topic='其他' OR confidence < 門檻)`），調門檻不必重新歸類；但會改變摘要納入的切塊，下次摘要會重做受影響議題（Muse 費用）。
 
 ## 已知限制與陷阱
 

@@ -36,6 +36,12 @@ public class TieredSearch {
      * @param k         回傳筆數上限，也是每層撈的筆數
      */
     public List<TieredResult> search(String tenantId, String query, UUID projectId, List<String> topics, int k) {
+        return search(tenantId, query, projectId, topics, k, options);
+    }
+
+    /** 查詢（選項由呼叫端依專案設定傳入）。 */
+    public List<TieredResult> search(String tenantId, String query, UUID projectId, List<String> topics, int k,
+            SearchOptions options) {
         List<Level> levels = new ArrayList<>();
         if (projectId != null && topics != null && !topics.isEmpty()) {
             levels.add(new Level(Tier.PROJECT_TOPICS, SearchScope.topics(tenantId, projectId, topics)));
@@ -53,23 +59,23 @@ public class TieredSearch {
                     collected.add(new TieredResult(r, level.tier(), null));
                 }
             }
-            if (enough(collected)) {
+            if (enough(collected, options)) {
                 break;
             }
         }
-        List<TieredResult> ranked = rerank(query, projectId, collected);
+        List<TieredResult> ranked = rerank(query, projectId, collected, options);
         return ranked.size() <= k ? ranked : List.copyOf(ranked.subList(0, k));
     }
 
     /** 足夠：筆數達 minHits，且向量軌道的最高相似度達 minScore。 */
-    private boolean enough(List<TieredResult> collected) {
+    private static boolean enough(List<TieredResult> collected, SearchOptions options) {
         double bestVector = collected.stream().filter(t -> t.result().vectorHit())
                 .mapToDouble(t -> t.result().hit().score()).max().orElse(0);
         return collected.size() >= options.minHits() && bestVector >= options.minScore();
     }
 
     /** 前 rerankCandidates 筆送 Jev（一次批次）；只在同層內依相關度排序，層級順序不變。 */
-    private List<TieredResult> rerank(String query, UUID projectId, List<TieredResult> list) {
+    private List<TieredResult> rerank(String query, UUID projectId, List<TieredResult> list, SearchOptions options) {
         if (jev == null || !options.rerank() || list.isEmpty()) {
             return list;
         }

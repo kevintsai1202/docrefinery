@@ -176,6 +176,22 @@ class ChunkTopicStoreIT {
         assertThat(topics.forDocument(docId)).isEmpty();
     }
 
+    /** 待審依查詢時的門檻判斷：調低門檻，低信心的切塊立即離開待審（「其他」仍待審），不必重新歸類。 */
+    @Test
+    void reviewUsesThresholdAtQueryTime() {
+        UUID projectId = project("p", true);
+        UUID parsedId = indexedParsed("a");
+        UUID docId = document(projectId, parsedId);
+        topics.claimPending(NOW, LEASE);
+        List<StoredChunk> stored = chunks.listChunks(parsedId);
+        topics.replace(docId, List.of(new ChunkTopicRow(stored.get(0).id(), "交通", 0.55, Map.of(), true),
+                new ChunkTopicRow(stored.get(1).id(), "其他", 0.9, Map.of(), true)), NOW);
+
+        assertThat(topics.reviewForProject(projectId, 0.6)).extracting(ChunkTopicView::topic).containsExactly("交通", "其他");
+        assertThat(topics.reviewForProject(projectId, 0.5)).extracting(ChunkTopicView::topic).containsExactly("其他");
+        assertThat(topics.forDocument(docId, 0.5)).extracting(ChunkTopicView::needsReview).containsExactly(false, true);
+    }
+
     /** 人工改判：議題改成人工指定、不再待審、保留 AI 原判與覆核者；其他文件的切塊不受影響。 */
     @Test
     void reviewOverridesTopicAndClearsReviewFlag() {

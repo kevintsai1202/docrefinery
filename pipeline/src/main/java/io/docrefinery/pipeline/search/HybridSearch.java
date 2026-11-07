@@ -20,9 +20,14 @@ public class HybridSearch {
     private final TextEmbedder embedder;
     private final DocumentChunkStore store;
     /** 每一軌撈的候選數。 */
-    private final int candidates;
+    private final java.util.function.IntSupplier candidates;
 
     public HybridSearch(TextEmbedder embedder, DocumentChunkStore store, int candidates) {
+        this(embedder, store, () -> candidates);
+    }
+
+    /** 候選數每次查詢時讀取（可在設定頁調整）。 */
+    public HybridSearch(TextEmbedder embedder, DocumentChunkStore store, java.util.function.IntSupplier candidates) {
         this.embedder = embedder;
         this.store = store;
         this.candidates = candidates;
@@ -36,8 +41,9 @@ public class HybridSearch {
             return List.of();
         }
         String q = query.strip();
-        List<ChunkHit> vector = store.searchVector(scope, embedder.embedQuery(q), candidates);
-        List<ChunkHit> keyword = store.searchKeyword(scope, q, candidates);
+        int n = candidates.getAsInt();
+        List<ChunkHit> vector = store.searchVector(scope, embedder.embedQuery(q), n);
+        List<ChunkHit> keyword = store.searchKeyword(scope, q, n);
 
         Map<UUID, ChunkHit> keywordById = new LinkedHashMap<>();
         keyword.forEach(h -> keywordById.putIfAbsent(h.id(), h));

@@ -31,6 +31,14 @@ public class AuditingChatModel implements ChatModel {
     /** 設定的模型 ID；供應商回應未帶模型名時使用。 */
     private final String model;
 
+    public AuditingChatModel(ChatModel delegate, AiCallRecorder recorder, Masker masker,
+            java.util.function.Supplier<AuditSettings> settings, String provider, String model) {
+        this.delegate = delegate;
+        this.masker = masker;
+        this.auditor = new CallAuditor(recorder, settings, provider);
+        this.model = model;
+    }
+
     public AuditingChatModel(ChatModel delegate, AiCallRecorder recorder, Masker masker, AuditSettings settings,
             String provider, String model) {
         this.delegate = delegate;

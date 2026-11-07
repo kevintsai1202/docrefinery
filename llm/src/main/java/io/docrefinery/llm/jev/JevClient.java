@@ -40,10 +40,16 @@ public class JevClient {
     /** 限制同時送出的請求數，避免重排大量候選時撞到限速。 */
     private final Semaphore permits;
     /** 重試政策（429、5xx、連線錯誤）。 */
-    private final RetryPolicy retry;
+    private final java.util.function.Supplier<RetryPolicy> retry;
 
     public JevClient(RestClient restClient, JevSettings settings, AiCallRecorder recorder, Masker masker,
             AuditSettings audit, RetryPolicy retry) {
+        this(restClient, settings, recorder, masker, () -> audit, () -> retry);
+    }
+
+    /** 稽核設定與重試政策每次呼叫時讀取（可在設定頁即時調整）。 */
+    public JevClient(RestClient restClient, JevSettings settings, AiCallRecorder recorder, Masker masker,
+            java.util.function.Supplier<AuditSettings> audit, java.util.function.Supplier<RetryPolicy> retry) {
         this.retry = retry;
         this.restClient = restClient;
         this.settings = settings;
@@ -73,7 +79,7 @@ public class JevClient {
 
         permits.acquireUninterruptibly();
         try {
-            return retry.execute(() -> send(purpose, correlationId, requestJson));
+            return retry.get().execute(() -> send(purpose, correlationId, requestJson));
         } finally {
             permits.release();
         }

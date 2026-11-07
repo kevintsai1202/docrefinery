@@ -64,6 +64,24 @@ public class TopicSummarizer {
      * @param chunks 歸到此議題、要納入摘要的切塊（依順序）
      */
     public TopicSummaryResult summarize(UUID documentId, String topic, List<SummaryInput> chunks) {
+        return summarize(documentId, topic, chunks, options);
+    }
+
+    /** 摘要一個議題（選項由呼叫端依專案設定傳入）。 */
+    public TopicSummaryResult summarize(UUID documentId, String topic, List<SummaryInput> chunks,
+            SummaryOptions options) {
+        return new Run(options).summarize(documentId, topic, chunks);
+    }
+
+    /** 一次摘要（固定一組選項）。 */
+    private final class Run {
+        private final SummaryOptions options;
+
+        Run(SummaryOptions options) {
+            this.options = options;
+        }
+
+    TopicSummaryResult summarize(UUID documentId, String topic, List<SummaryInput> chunks) {
         List<UUID> ids = chunks.stream().map(SummaryInput::chunkId).toList();
         if (chunks.isEmpty()) {
             return new TopicSummaryResult(topic, List.of(), ids);
@@ -87,10 +105,6 @@ public class TopicSummarizer {
         return new TopicSummaryResult(topic, check(points, chunks, correlationId), ids);
     }
 
-    /** 輸入指紋：切塊 id 排序後的 SHA-256（輸入沒變就不重做）。 */
-    public static String fingerprint(List<UUID> chunkIds) {
-        return AiCallRecord.sha256(String.join(",", chunkIds.stream().map(UUID::toString).sorted().toList()));
-    }
 
     /** 摘要一組切塊；編號從 offset+1 起（全文件統一編號，合成時才能引用）。 */
     private List<RawPoint> map(String topic, List<SummaryInput> group, int offset, String correlationId) {
@@ -205,6 +219,13 @@ public class TopicSummarizer {
             groups.add(cur);
         }
         return groups;
+    }
+
+    }
+
+    /** 輸入指紋：切塊 id 排序後的 SHA-256（輸入沒變就不重做）。 */
+    public static String fingerprint(List<UUID> chunkIds) {
+        return AiCallRecord.sha256(String.join(",", chunkIds.stream().map(UUID::toString).sorted().toList()));
     }
 
     private static int totalChars(List<SummaryInput> chunks) {

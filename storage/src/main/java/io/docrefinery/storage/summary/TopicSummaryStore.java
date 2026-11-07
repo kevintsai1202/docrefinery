@@ -55,19 +55,35 @@ public class TopicSummaryStore {
                 .query(UUID.class).optional();
     }
 
-    /** 摘要輸入：文件已歸類到議題（不含「其他」）的切塊，依議題、切塊順序。 */
+    /** 摘要輸入：依歸類當下記錄的待審狀態。 */
     public List<SummaryInput> inputs(UUID documentId) {
+        return inputs(documentId, null);
+    }
+
+    /**
+     * 摘要輸入：文件已歸類到議題（不含「其他」）的切塊，依議題、切塊順序。
+     *
+     * @param threshold 待審門檻（查詢時判斷：未覆核且信心低於門檻）；null 用歸類當下記錄的狀態
+     */
+    public List<SummaryInput> inputs(UUID documentId, Double threshold) {
+        String review = threshold == null ? "ct.needs_review"
+                : "(ct.reviewed_at IS NULL AND ct.confidence < " + threshold + ")";
         return jdbc.sql("""
-                SELECT ct.topic, c.id, c.ordinal, c.page_from, c.heading_path, c.content, ct.needs_review
+                SELECT ct.topic, c.id, c.ordinal, c.page_from, c.heading_path, c.content, %s AS needs_review
                 FROM chunk_topic ct JOIN document_chunk c ON c.id = ct.chunk_id
                 WHERE ct.document_id = ? AND ct.topic <> '其他'
                 ORDER BY ct.topic, c.ordinal
-                """).param(documentId)
+                """.formatted(review)).param(documentId)
                 .query((rs, n) -> new SummaryInput(rs.getString("topic"), rs.getObject("id", UUID.class),
                         rs.getInt("ordinal"), rs.getInt("page_from"),
                         json.readValue(rs.getString("heading_path"), STRING_LIST), rs.getString("content"),
                         rs.getBoolean("needs_review")))
                 .list();
+    }
+
+    /** 文件所屬專案（取專案層級的設定）。 */
+    public Optional<UUID> projectOf(UUID documentId) {
+        return jdbc.sql("SELECT project_id FROM document WHERE id = ?").param(documentId).query(UUID.class).optional();
     }
 
     /** 既有摘要的輸入指紋（議題 → 指紋）。 */

@@ -1,0 +1,205 @@
+package io.docrefinery.api.settings;
+
+import io.docrefinery.llm.audit.RetryPolicy;
+import io.docrefinery.llm.chat.ModelRole;
+import io.docrefinery.pipeline.chunk.ChunkerOptions;
+import io.docrefinery.pipeline.search.SearchOptions;
+import io.docrefinery.pipeline.summary.SummaryOptions;
+import io.docrefinery.storage.setting.SettingAudit;
+import io.docrefinery.storage.setting.SettingStore;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.boot.convert.DurationStyle;
+import org.springframework.util.unit.DataSize;
+
+/**
+ * 執行期設定：取值順序為專案覆寫 → 全域（介面設定）→ 設定檔預設。每次讀取都查資料庫，改了立即生效。
+ * 背景 worker 與 API 在每次處理時向這裡取值，不在建立元件時固定。
+ */
+public class RuntimeSettings {
+
+    private final SettingsRegistry registry;
+    private final SettingStore store;
+    private final Clock clock;
+    private final String tenant;
+
+    public RuntimeSettings(SettingsRegistry registry, SettingStore store, Clock clock, String tenant) {
+        this.registry = registry;
+        this.store = store;
+        this.clock = clock;
+        this.tenant = tenant;
+    }
+
+    // ---- 讀取 ----
+
+    /** 生效值（字串）。 */
+    public String raw(String key, UUID projectId) {
+        SettingsRegistry.Definition d = definition(key);
+        if (projectId != null && d.projectOverridable()) {
+            String v = store.values(tenant, projectId).get(key);
+            if (v != null) {
+                return v;
+            }
+        }
+        String g = store.values(tenant, null).get(key);
+        return g != null ? g : d.defaultValue();
+    }
+
+    /** 生效值的來源。 */
+    public SettingSource source(String key, UUID projectId) {
+        SettingsRegistry.Definition d = definition(key);
+        if (projectId != null && d.projectOverridable() && store.values(tenant, projectId).containsKey(key)) {
+            return SettingSource.PROJECT;
+        }
+        return store.values(tenant, null).containsKey(key) ? SettingSource.GLOBAL : SettingSource.DEFAULT;
+    }
+
+    public double getDouble(String key, UUID projectId) {
+        return Double.parseDouble(raw(key, projectId));
+    }
+
+    public int getInt(String key, UUID projectId) {
+        return Integer.parseInt(raw(key, projectId));
+    }
+
+    public boolean getBool(String key, UUID projectId) {
+        return Boolean.parseBoolean(raw(key, projectId));
+    }
+
+    /** 某範圍內所有設定的生效值（設定頁用）；projectId 為 null 表示全域。 */
+    public List<EffectiveSetting> effective(UUID projectId) {
+        Map<String, String> global = store.values(tenant, null);
+        Map<String, String> project = projectId == null ? Map.of() : store.values(tenant, projectId);
+        List<EffectiveSetting> out = new ArrayList<>();
+        for (SettingsRegistry.Definition d : registry.all()) {
+            String value;
+            SettingSource src;
+            if (projectId != null && d.projectOverridable() && project.containsKey(d.key())) {
+                value = project.get(d.key());
+                src = SettingSource.PROJECT;
+            } else if (global.containsKey(d.key())) {
+                value = global.get(d.key());
+                src = SettingSource.GLOBAL;
+            } else {
+                value = d.defaultValue();
+                src = SettingSource.DEFAULT;
+            }
+            out.add(new EffectiveSetting(d.key(), d.group(), d.label(), d.description(), d.effect(), d.type(), value,
+                    d.defaultValue(), src, d.projectOverridable(), d.min(), d.max(), d.options()));
+        }
+        return out;
+    }
+
+    // ---- 修改 ----
+
+    /**
+     * 設定值（全域或專案覆寫），留稽核。
+     *
+     * @throws UnknownSettingException 沒有這個鍵
+     * @throws InvalidSettingException 型別、範圍不符，或對只能全域的設定做專案覆寫
+     */
+    public void set(String key, UUID projectId, String value, String actor) {
+        SettingsRegistry.Definition d = definition(key);
+        if (projectId != null && !d.projectOverridable()) {
+            throw new InvalidSettingException(d.label() + " 只能設定全域值（" + d.description() + "）");
+        }
+        store.upsert(tenant, projectId, key, registry.normalize(d, value), actor(actor), clock.instant());
+    }
+
+    /** 重設為上一層的值（專案 → 全域；全域 → 設定檔預設），留稽核。 */
+    public void reset(String key, UUID projectId, String actor) {
+        definition(key);
+        store.reset(tenant, projectId, key, actor(actor), clock.instant());
+    }
+
+    /** 還原某筆修改：把該筆的舊值寫回同一範圍（舊值是預設則重設）。 */
+    public void revert(UUID auditId, String actor) {
+        SettingAudit a = store.audit(auditId).orElseThrow(() -> new UnknownSettingException("修改紀錄 " + auditId));
+        if (a.oldValue() == null) {
+            reset(a.key(), a.projectId(), actor);
+        } else {
+            set(a.key(), a.projectId(), a.oldValue(), actor);
+        }
+    }
+
+    public List<SettingAudit> history(String key) {
+        definition(key);
+        return store.history(tenant, key);
+    }
+
+    public List<SettingAudit> recent(int limit) {
+        return store.recent(tenant, limit);
+    }
+
+    public List<SettingsRegistry.Definition> definitions() {
+        return registry.all();
+    }
+
+    // ---- 給各元件的選項 ----
+
+    public ChunkerOptions chunkerOptions() {
+        return new ChunkerOptions(getInt("chunk.max-chars", null),
+                Arrays.asList(raw("chunk.table-note-prefixes", null).split(",")));
+    }
+
+    public SearchOptions searchOptions(UUID projectId) {
+        return new SearchOptions(getInt("search.min-hits", projectId), getDouble("search.min-score", projectId),
+                getBool("search.rerank", projectId), getInt("search.rerank-candidates", projectId));
+    }
+
+    public int searchCandidates() {
+        return getInt("search.candidates", null);
+    }
+
+    public SummaryOptions summaryOptions(UUID projectId) {
+        return new SummaryOptions(getInt("summary.max-input-chars", projectId), getInt("summary.max-points", projectId),
+                getInt("summary.max-source-chars-support", projectId), getDouble("summary.support-threshold", projectId));
+    }
+
+    public double reviewThreshold(UUID projectId) {
+        return getDouble("classify.review-threshold", projectId);
+    }
+
+    public RetryPolicy retryPolicy() {
+        return RetryPolicy.of(getInt("ai.max-retries", null), DurationStyle.detectAndParse(raw("ai.retry-backoff", null)));
+    }
+
+    public Map<ModelRole, String> efforts() {
+        return Map.of(ModelRole.EXTRACTION, raw("ai.llm.extraction-effort", null),
+                ModelRole.SUMMARY, raw("ai.llm.summary-effort", null),
+                ModelRole.SYNTHESIS, raw("ai.llm.synthesis-effort", null));
+    }
+
+    public boolean storeContent() {
+        return getBool("ai.store-content", null);
+    }
+
+    public boolean workerEnabled() {
+        return getBool("worker.enabled", null);
+    }
+
+    public boolean ocrToTraditional() {
+        return getBool("ocr.to-traditional", null);
+    }
+
+    public DataSize uploadLimit(String key) {
+        return DataSize.parse(raw(key, null));
+    }
+
+    public Duration retryBackoff() {
+        return DurationStyle.detectAndParse(raw("ai.retry-backoff", null));
+    }
+
+    private SettingsRegistry.Definition definition(String key) {
+        return registry.find(key).orElseThrow(() -> new UnknownSettingException(key));
+    }
+
+    private static String actor(String actor) {
+        return actor == null || actor.isBlank() ? "未具名" : actor.strip();
+    }
+}

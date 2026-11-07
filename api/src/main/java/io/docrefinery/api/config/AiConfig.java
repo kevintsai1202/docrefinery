@@ -4,6 +4,8 @@ import io.docrefinery.api.ai.JpaAiCallRecorder;
 import io.docrefinery.api.index.ClassifyWorker;
 import io.docrefinery.api.index.ClassifyWorkerScheduler;
 import io.docrefinery.api.index.IndexWorker;
+import io.docrefinery.api.settings.RuntimeSettings;
+import java.util.function.Supplier;
 import io.docrefinery.api.index.SummarizeWorker;
 import io.docrefinery.api.index.SummarizeWorkerScheduler;
 import io.docrefinery.api.index.IndexWorkerScheduler;
@@ -23,7 +25,6 @@ import io.docrefinery.llm.embedding.VoyageEmbedder;
 import io.docrefinery.llm.embedding.VoyageSettings;
 import io.docrefinery.llm.jev.JevClient;
 import io.docrefinery.llm.jev.JevSettings;
-import io.docrefinery.pipeline.chunk.ChunkerOptions;
 import io.docrefinery.pipeline.chunk.StructuralChunker;
 import io.docrefinery.pipeline.index.ChunkIndexer;
 import io.docrefinery.pipeline.search.HybridSearch;
@@ -67,22 +68,23 @@ public class AiConfig {
         return Maskers.taiwanNationalId();
     }
 
-    /** 對外 AI 呼叫共用的重試政策。 */
+    /** 對外 AI 呼叫共用的重試政策（每次呼叫讀取，可在設定頁調整）。 */
     @Bean
-    RetryPolicy aiRetryPolicy(AiProperties ai) {
-        return RetryPolicy.of(ai.maxRetries(), ai.retryBackoff());
+    Supplier<RetryPolicy> aiRetryPolicy(RuntimeSettings settings) {
+        return settings::retryPolicy;
     }
 
+    /** 稽核設定（是否保存原文可在設定頁調整）。 */
     @Bean
-    AuditSettings auditSettings(DocrefineryProperties props, AiProperties ai) {
-        return new AuditSettings(props.tenant(), ai.storeContent());
+    Supplier<AuditSettings> auditSettings(DocrefineryProperties props, RuntimeSettings settings) {
+        return () -> new AuditSettings(props.tenant(), settings.storeContent());
     }
 
     /** 可稽核的 ChatModel（也是之後 Embabel 使用的 ChatModel）。 */
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
     AuditingChatModel auditingChatModel(AiProperties ai, AiCallRecorder recorder, Masker masker,
-            AuditSettings audit) {
+            Supplier<AuditSettings> audit) {
         AiProperties.Llm l = ai.llm();
         org.springframework.ai.openai.OpenAiChatModel raw = org.springframework.ai.openai.OpenAiChatModel.builder()
                 .options(org.springframework.ai.openai.OpenAiChatOptions.builder()
@@ -96,21 +98,19 @@ public class AiConfig {
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
-    LlmGateway llmGateway(AuditingChatModel chatModel, AiProperties ai, RetryPolicy retry, AiCallRecorder recorder,
-            AuditSettings audit) {
+    LlmGateway llmGateway(AuditingChatModel chatModel, AiProperties ai, Supplier<RetryPolicy> retry,
+            AiCallRecorder recorder, Supplier<AuditSettings> audit, RuntimeSettings settings) {
         AiProperties.Llm l = ai.llm();
-        return new LlmGateway(chatModel, new LlmSettings(l.model(), Map.of(
-                ModelRole.EXTRACTION, l.extractionEffort(),
-                ModelRole.SUMMARY, l.summaryEffort(),
-                ModelRole.SYNTHESIS, l.synthesisEffort()), l.timeout()), retry,
+        // 推理強度每次呼叫讀取（可在設定頁調整）
+        return new LlmGateway(chatModel, () -> new LlmSettings(l.model(), settings.efforts(), l.timeout()), retry,
                 // 被閘道拒收的輸出（壞 JSON）補記 REJECTED
                 new CallAuditor(recorder, audit, "meta"));
     }
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.jev.api-key:}'.isBlank()")
-    JevClient jevClient(AiProperties ai, AiCallRecorder recorder, Masker masker, AuditSettings audit,
-            RetryPolicy retry) {
+    JevClient jevClient(AiProperties ai, AiCallRecorder recorder, Masker masker, Supplier<AuditSettings> audit,
+            Supplier<RetryPolicy> retry) {
         AiProperties.Jev j = ai.jev();
         return new JevClient(restClient(j.timeout()), new JevSettings(j.baseUrl(), j.apiKey(), j.model(),
                 j.maxConcurrency()), recorder, masker, audit, retry);
@@ -118,8 +118,8 @@ public class AiConfig {
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
-    TextEmbedder textEmbedder(AiProperties ai, AiCallRecorder recorder, Masker masker, AuditSettings audit,
-            RetryPolicy retry) {
+    TextEmbedder textEmbedder(AiProperties ai, AiCallRecorder recorder, Masker masker, Supplier<AuditSettings> audit,
+            Supplier<RetryPolicy> retry) {
         AiProperties.Voyage v = ai.voyage();
         return new VoyageEmbedder(restClient(v.timeout()), new VoyageSettings(v.baseUrl(), v.apiKey(), v.model(),
                 v.dimensions(), v.batchSize()), recorder, masker, audit, retry);
@@ -136,63 +136,59 @@ public class AiConfig {
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     ClassifyWorker classifyWorker(ChunkTopicStore topics, DocumentChunkStore chunks,
-            ProjectTopicRepository projectTopics, JevClient jev, DocrefineryProperties props, Clock clock) {
+            ProjectTopicRepository projectTopics, JevClient jev, DocrefineryProperties props, Clock clock,
+            RuntimeSettings settings) {
         DocrefineryProperties.Classify c = props.classify();
         return new ClassifyWorker(topics, chunks, projectTopics,
                 new ChunkClassifier(jev, c.reviewThreshold(), c.maxContentChars()), clock,
-                props.worker().classifyLease());
+                props.worker().classifyLease(), settings);
     }
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
-    ClassifyWorkerScheduler classifyWorkerScheduler(ClassifyWorker worker, DocrefineryProperties props) {
-        return new ClassifyWorkerScheduler(worker, props);
+    ClassifyWorkerScheduler classifyWorkerScheduler(ClassifyWorker worker, RuntimeSettings settings, DocrefineryProperties props) {
+        return new ClassifyWorkerScheduler(worker, () -> props.worker().enabled() && settings.workerEnabled());
     }
 
     /** 報告×議題摘要 worker（LLM、Jev、向量模型都有才建立）。 */
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank() && !'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     SummarizeWorker summarizeWorker(TopicSummaryStore store, LlmGateway gateway, JevClient jev,
-            DocrefineryProperties props, AiProperties ai, Clock clock) {
+            DocrefineryProperties props, AiProperties ai, Clock clock, RuntimeSettings settings) {
         DocrefineryProperties.Summary s = props.summary();
         return new SummarizeWorker(store, new TopicSummarizer(gateway, jev, new SummaryOptions(s.maxInputChars(),
                 s.maxPoints(), s.maxSourceCharsSupport(), s.supportThreshold())), clock, props.worker().summaryLease(),
-                s.includePendingReview(), ai.llm().model());
+                s.includePendingReview(), ai.llm().model(), settings);
     }
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank() && !'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
-    SummarizeWorkerScheduler summarizeWorkerScheduler(SummarizeWorker worker, DocrefineryProperties props) {
-        return new SummarizeWorkerScheduler(worker, props);
-    }
-
-    /** 切塊參數；表格附註前綴之後改由 Industry Profile 提供。 */
-    @Bean
-    ChunkerOptions chunkerOptions() {
-        return ChunkerOptions.defaults();
+    SummarizeWorkerScheduler summarizeWorkerScheduler(SummarizeWorker worker, RuntimeSettings settings, DocrefineryProperties props) {
+        return new SummarizeWorkerScheduler(worker, () -> props.worker().enabled() && settings.workerEnabled());
     }
 
     /** 背景建索引（只在有向量模型時建立）。 */
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     IndexWorker indexWorker(DocumentChunkStore store, ParsedDocumentRepository documents, TextEmbedder embedder,
-            ChunkerOptions chunkerOptions, Clock clock, DocrefineryProperties props) {
+            RuntimeSettings settings, Clock clock, DocrefineryProperties props) {
+        // 切塊參數每次建索引時讀取（設定頁調整後，新建的索引套用）
         return new IndexWorker(store, documents,
-                new ChunkIndexer(new StructuralChunker(chunkerOptions), embedder, store), clock,
+                new ChunkIndexer(() -> new StructuralChunker(settings.chunkerOptions()), embedder, store), clock,
                 props.worker().indexLease());
     }
 
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
-    IndexWorkerScheduler indexWorkerScheduler(IndexWorker worker, DocrefineryProperties props) {
-        return new IndexWorkerScheduler(worker, props);
+    IndexWorkerScheduler indexWorkerScheduler(IndexWorker worker, RuntimeSettings settings, DocrefineryProperties props) {
+        return new IndexWorkerScheduler(worker, () -> props.worker().enabled() && settings.workerEnabled());
     }
 
     /** 雙軌檢索（向量＋關鍵字）。 */
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
-    HybridSearch hybridSearch(TextEmbedder embedder, DocumentChunkStore store, DocrefineryProperties props) {
-        return new HybridSearch(embedder, store, props.search().candidates());
+    HybridSearch hybridSearch(TextEmbedder embedder, DocumentChunkStore store, RuntimeSettings settings) {
+        return new HybridSearch(embedder, store, settings::searchCandidates);
     }
 
     /** 多層檢索；有 Jev 時重排（沒有就不重排）。 */

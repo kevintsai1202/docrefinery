@@ -1,7 +1,6 @@
 package io.docrefinery.api.intake;
 
 import java.util.UUID;
-import io.docrefinery.api.config.DocrefineryProperties;
 import io.docrefinery.api.task.TaskTransactions;
 import io.docrefinery.api.task.UploadOutcome;
 import io.docrefinery.core.parse.ParseSource;
@@ -19,16 +18,15 @@ public class DocumentIntakeService {
     private final ObjectStore store;
     private final TaskTransactions tx;
     private final ParserAdapter parser;
-    /** 格式與大小檢查。 */
-    private final UploadPolicy policy;
+    /** 執行期設定（大小上限每次上傳時讀取，可在設定頁調整）。 */
+    private final io.docrefinery.api.settings.RuntimeSettings settings;
 
     public DocumentIntakeService(ObjectStore store, TaskTransactions tx, ParserAdapter parser,
-                                 DocrefineryProperties props) {
+                                 io.docrefinery.api.settings.RuntimeSettings settings) {
         this.store = store;
         this.tx = tx;
         this.parser = parser;
-        DocrefineryProperties.Upload u = props.upload();
-        this.policy = new UploadPolicy(u.maxPdfSize(), u.maxOfficeSize(), u.maxImageSize());
+        this.settings = settings;
     }
 
     /**
@@ -48,6 +46,8 @@ public class DocumentIntakeService {
         }
         String name = fileName == null || fileName.isBlank() ? "upload" : fileName;
         // 依內容判斷格式；存檔與任務一律用判斷出的 MIME，不採用用戶端的 Content-Type
+        UploadPolicy policy = new UploadPolicy(settings.uploadLimit("upload.max-pdf-size"),
+                settings.uploadLimit("upload.max-office-size"), settings.uploadLimit("upload.max-image-size"));
         UploadPolicy.Accepted accepted = policy.check(name, content);
         String sha256 = new ParseSource(name, content).sha256();
         String key = "sources/" + sha256;

@@ -2,6 +2,7 @@ package io.docrefinery.llm.audit;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,12 +15,17 @@ public final class CallAuditor {
     private static final Logger log = LoggerFactory.getLogger(CallAuditor.class);
 
     private final AiCallRecorder recorder;
-    private final AuditSettings settings;
+    /** 稽核設定（每次記錄時讀取：是否保存原文可在設定頁即時調整）。 */
+    private final Supplier<AuditSettings> settingsSupplier;
     private final String provider;
 
     public CallAuditor(AiCallRecorder recorder, AuditSettings settings, String provider) {
+        this(recorder, () -> settings, provider);
+    }
+
+    public CallAuditor(AiCallRecorder recorder, Supplier<AuditSettings> settings, String provider) {
         this.recorder = recorder;
-        this.settings = settings;
+        this.settingsSupplier = settings;
         this.provider = provider;
     }
 
@@ -32,6 +38,7 @@ public final class CallAuditor {
      */
     public void recordRejected(String model, String purpose, String correlationId, String output, String reason) {
         Instant now = Instant.now();
+        AuditSettings settings = settingsSupplier.get();
         AiCallRecord r = new AiCallRecord(settings.tenant(), provider, model, purpose, correlationId,
                 AiCallRecord.sha256(""), 0, output == null ? 0 : output.length(), null,
                 settings.storeContent() ? output : null, null, null, null, AiCallRecord.Status.REJECTED, reason, 0L,
@@ -53,6 +60,7 @@ public final class CallAuditor {
     public void record(String model, String purpose, String correlationId, String maskedInput, String output,
             Integer promptTokens, Integer completionTokens, String finishReason, String error, Instant start) {
         boolean ok = error == null;
+        AuditSettings settings = settingsSupplier.get();
         AiCallRecord r = new AiCallRecord(settings.tenant(), provider, model, purpose, correlationId,
                 AiCallRecord.sha256(maskedInput), maskedInput == null ? 0 : maskedInput.length(),
                 output == null ? 0 : output.length(),

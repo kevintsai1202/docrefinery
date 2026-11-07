@@ -9,16 +9,21 @@ import org.springframework.scheduling.annotation.Scheduled;
 public class SummarizeWorkerScheduler {
 
     private final SummarizeWorker worker;
-    private final DocrefineryProperties props;
+    /** 背景處理開關（每次輪詢讀取，可在設定頁即時暫停）。 */
+    private final java.util.function.BooleanSupplier enabled;
 
     public SummarizeWorkerScheduler(SummarizeWorker worker, DocrefineryProperties props) {
+        this(worker, () -> props.worker().enabled());
+    }
+
+    public SummarizeWorkerScheduler(SummarizeWorker worker, java.util.function.BooleanSupplier enabled) {
         this.worker = worker;
-        this.props = props;
+        this.enabled = enabled;
     }
 
     @Scheduled(fixedDelayString = "${docrefinery.worker.poll-interval:5s}")
     public void poll() {
-        if (!props.worker().enabled()) {
+        if (!enabled.getAsBoolean()) {
             return;
         }
         while (worker.runOnce()) {

@@ -20,11 +20,17 @@ import java.util.UUID;
  */
 public class ChunkIndexer {
 
-    private final StructuralChunker chunker;
+    /** 切塊器（每次建索引時取得：切塊參數可在設定頁調整）。 */
+    private final java.util.function.Supplier<StructuralChunker> chunker;
     private final TextEmbedder embedder;
     private final DocumentChunkStore store;
 
     public ChunkIndexer(StructuralChunker chunker, TextEmbedder embedder, DocumentChunkStore store) {
+        this(() -> chunker, embedder, store);
+    }
+
+    public ChunkIndexer(java.util.function.Supplier<StructuralChunker> chunker, TextEmbedder embedder,
+            DocumentChunkStore store) {
         this.chunker = chunker;
         this.embedder = embedder;
         this.store = store;
@@ -41,7 +47,7 @@ public class ChunkIndexer {
             throw new IllegalStateException("向量模型 " + embedder.modelId() + " 維度 " + embedder.dimensions()
                     + " 與資料表 vector(" + DocumentChunkStore.DIMENSIONS + ") 不符");
         }
-        ChunkResult result = chunker.chunk(doc);
+        ChunkResult result = chunker.get().chunk(doc);
         List<Chunk> chunks = result.chunks();
         // 在「index／解析結果 id」情境下呼叫向量 API，稽核紀錄才查得到是哪份文件
         List<float[]> vectors = chunks.isEmpty() ? List.of()

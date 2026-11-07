@@ -29,11 +29,15 @@ public class SearchController {
     private final ObjectProvider<TieredSearch> search;
     private final ProjectService projects;
     private final DocrefineryProperties props;
+    /** 執行期設定（檢索門檻、重排等依專案取值）。 */
+    private final io.docrefinery.api.settings.RuntimeSettings settings;
 
-    public SearchController(ObjectProvider<TieredSearch> search, ProjectService projects, DocrefineryProperties props) {
+    public SearchController(ObjectProvider<TieredSearch> search, ProjectService projects, DocrefineryProperties props,
+            io.docrefinery.api.settings.RuntimeSettings settings) {
         this.search = search;
         this.projects = projects;
         this.props = props;
+        this.settings = settings;
     }
 
     /**
@@ -77,7 +81,8 @@ public class SearchController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到專案：" + projectId);
         }
         int size = Math.max(1, Math.min(MAX_K, k));
-        return s.search(props.tenant(), q, projectId, t, size).stream().map(r -> hit(r, projectId)).toList();
+        return s.search(props.tenant(), q, projectId, t, size, settings.searchOptions(projectId)).stream()
+                .map(r -> hit(r, projectId)).toList();
     }
 
     private static Hit hit(TieredResult r, UUID queryProject) {

@@ -36,10 +36,16 @@ public class VoyageEmbedder implements TextEmbedder {
     private final CallAuditor auditor;
     private final JsonMapper json = JsonMapper.builder().build();
     /** 重試政策（429、5xx、連線錯誤）。 */
-    private final RetryPolicy retry;
+    private final java.util.function.Supplier<RetryPolicy> retry;
 
     public VoyageEmbedder(RestClient restClient, VoyageSettings settings, AiCallRecorder recorder, Masker masker,
             AuditSettings audit, RetryPolicy retry) {
+        this(restClient, settings, recorder, masker, () -> audit, () -> retry);
+    }
+
+    /** 稽核設定與重試政策每次呼叫時讀取（可在設定頁即時調整）。 */
+    public VoyageEmbedder(RestClient restClient, VoyageSettings settings, AiCallRecorder recorder, Masker masker,
+            java.util.function.Supplier<AuditSettings> audit, java.util.function.Supplier<RetryPolicy> retry) {
         this.retry = retry;
         this.restClient = restClient;
         this.settings = settings;
@@ -75,7 +81,7 @@ public class VoyageEmbedder implements TextEmbedder {
 
     /** 送一批（依重試政策）；回應依 index 排回輸入順序。 */
     private List<float[]> embed(List<String> batch, String inputType) {
-        return retry.execute(() -> embedOnce(batch, inputType));
+        return retry.get().execute(() -> embedOnce(batch, inputType));
     }
 
     /** 送一次請求並寫稽核紀錄；暫時性錯誤標為可重試。 */

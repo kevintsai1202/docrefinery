@@ -31,9 +31,18 @@ public class ClassifyWorker {
     private final Clock clock;
     /** 單份文件歸類的租約。 */
     private final Duration lease;
+    /** 執行期設定（依專案取門檻與內容上限）；null 用分類器建立時的固定值。 */
+    private final io.docrefinery.api.settings.RuntimeSettings settings;
 
     public ClassifyWorker(ChunkTopicStore topics, DocumentChunkStore chunks, ProjectTopicRepository projectTopics,
             ChunkClassifier classifier, Clock clock, Duration lease) {
+        this(topics, chunks, projectTopics, classifier, clock, lease, null);
+    }
+
+    public ClassifyWorker(ChunkTopicStore topics, DocumentChunkStore chunks, ProjectTopicRepository projectTopics,
+            ChunkClassifier classifier, Clock clock, Duration lease,
+            io.docrefinery.api.settings.RuntimeSettings settings) {
+        this.settings = settings;
         this.topics = topics;
         this.chunks = chunks;
         this.projectTopics = projectTopics;
@@ -57,7 +66,9 @@ public class ClassifyWorker {
             List<StoredChunk> list = chunks.listChunks(c.parsedDocumentId());
             List<TopicDefinition> defs = projectTopics.findByProjectIdOrderByOrdinalAsc(c.projectId()).stream()
                     .map(t -> new TopicDefinition(t.getName(), t.getDescription())).toList();
-            List<ChunkTopicRow> rows = classifier.classify(c.documentId(), list, defs);
+            List<ChunkTopicRow> rows = settings == null ? classifier.classify(c.documentId(), list, defs)
+                    : classifier.classify(c.documentId(), list, defs, settings.reviewThreshold(c.projectId()),
+                            settings.getInt("classify.max-content-chars", c.projectId()));
             if (!topics.replace(c.documentId(), rows, clock.instant())) {
                 // 歸類途中議題被改或重建索引：結果過期捨棄，文件已在 PENDING 等下一輪
                 log.info("議題歸類結果過期捨棄 document={}", c.documentId());

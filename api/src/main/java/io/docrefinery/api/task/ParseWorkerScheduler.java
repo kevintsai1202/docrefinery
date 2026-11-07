@@ -1,6 +1,5 @@
 package io.docrefinery.api.task;
 
-import io.docrefinery.api.config.DocrefineryProperties;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -12,16 +11,21 @@ import org.springframework.stereotype.Component;
 public class ParseWorkerScheduler {
 
     private final ParseWorker worker;
-    private final DocrefineryProperties props;
+    /** 執行期設定（背景處理開關可在設定頁即時暫停）。 */
+    private final io.docrefinery.api.settings.RuntimeSettings settings;
+    private final io.docrefinery.api.config.DocrefineryProperties props;
 
-    public ParseWorkerScheduler(ParseWorker worker, DocrefineryProperties props) {
+    public ParseWorkerScheduler(ParseWorker worker, io.docrefinery.api.settings.RuntimeSettings settings,
+            io.docrefinery.api.config.DocrefineryProperties props) {
         this.worker = worker;
+        this.settings = settings;
         this.props = props;
     }
 
     @Scheduled(fixedDelayString = "${docrefinery.worker.poll-interval:5s}")
     public void poll() {
-        if (!props.worker().enabled()) {
+        // 設定檔的 worker.enabled 是總開關（false 時完全不查資料庫，測試用）；開啟時再看設定頁的開關
+        if (!props.worker().enabled() || !settings.workerEnabled()) {
             return;
         }
         while (worker.runOnce()) {

@@ -1,0 +1,197 @@
+package io.docrefinery.api.settings;
+
+import io.docrefinery.api.config.AiProperties;
+import io.docrefinery.api.config.DocrefineryProperties;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import org.springframework.boot.convert.DurationStyle;
+import org.springframework.util.unit.DataSize;
+
+/**
+ * 介面可調整的設定清單（唯一來源）：鍵、型別、可否依專案覆寫、範圍、預設值（取自設定檔）、說明。
+ * 啟動才讀的基礎設定（資料庫、物件儲存、docling、租約、輪詢）與金鑰不在這裡，只在設定頁唯讀顯示。
+ */
+public class SettingsRegistry {
+
+    /** 推理強度的可選值。 */
+    private static final List<String> EFFORTS = List.of("minimal", "low", "medium", "high");
+
+    /**
+     * 一個設定的定義。
+     *
+     * @param defaultValue 設定檔預設值（已正規化的字串）
+     */
+    public record Definition(String key, String group, String label, String description, String effect,
+            SettingType type, boolean projectOverridable, Double min, Double max, List<String> options,
+            String defaultValue) {
+    }
+
+    private final Map<String, Definition> definitions = new LinkedHashMap<>();
+    /** multipart 整體硬上限：上傳上限不得超過它。 */
+    private final DataSize multipartMax;
+
+    public SettingsRegistry(DocrefineryProperties p, AiProperties ai, DataSize multipartMax) {
+        this.multipartMax = multipartMax;
+        String now = "立即生效";
+        // 議題歸類
+        add("classify.review-threshold", "議題歸類", "待審門檻", "Jev 信心低於此值的切塊列入待審（另有歸到「其他」者）。調整後待審清單立即變動，摘要會依新的待審狀態重做受影響議題",
+                now, SettingType.DOUBLE, true, 0.0, 1.0, p.classify().reviewThreshold());
+        add("classify.max-content-chars", "議題歸類", "送 Jev 的內容上限（字）", "大表格切塊截斷，避免 Jev 拒絕過長輸入",
+                "下次歸類生效", SettingType.INT, true, 200.0, 20000.0, p.classify().maxContentChars());
+        // 檢索
+        add("search.candidates", "檢索", "每層候選數", "每層向量與關鍵字各撈幾筆候選", now, SettingType.INT, false, 5.0, 500.0,
+                p.search().candidates());
+        add("search.min-hits", "檢索", "足夠筆數", "累計至少幾筆才不再擴大範圍", now, SettingType.INT, true, 1.0, 50.0,
+                p.search().minHits());
+        add("search.min-score", "檢索", "向量相似度門檻", "最佳向量相似度低於此值就擴大範圍（專案＋議題 → 專案 → 全庫）", now,
+                SettingType.DOUBLE, true, 0.0, 1.0, p.search().minScore());
+        add("search.rerank", "檢索", "Jev 重排", "合併後以 Jev 重排前幾筆", now, SettingType.BOOLEAN, true, null, null,
+                p.search().rerank());
+        add("search.rerank-candidates", "檢索", "重排筆數", "送 Jev 重排的筆數上限（每筆一次 Jev 呼叫）", now, SettingType.INT,
+                true, 0.0, 100.0, p.search().rerankCandidates());
+        // 摘要
+        add("summary.max-input-chars", "報告×議題摘要", "單次摘要字數上限", "超過就分組摘要再合成", "下次摘要生效",
+                SettingType.INT, true, 1000.0, 50000.0, p.summary().maxInputChars());
+        add("summary.max-points", "報告×議題摘要", "重點數上限", "每個議題最多幾個重點", "下次摘要生效", SettingType.INT, true,
+                1.0, 30.0, p.summary().maxPoints());
+        add("summary.max-source-chars-support", "報告×議題摘要", "支持檢查來源字數上限", "每個重點送 Jev 檢查時的來源字數；太短會把大表格截掉而誤判",
+                "下次摘要生效", SettingType.INT, true, 500.0, 20000.0, p.summary().maxSourceCharsSupport());
+        add("summary.support-threshold", "報告×議題摘要", "支持門檻", "Jev 判斷有來源支持的機率低於此值的重點標記待審", "下次摘要生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, p.summary().supportThreshold());
+        add("summary.include-pending-review", "報告×議題摘要", "納入待審切塊", "待審（未確認）的切塊是否納入摘要", "下次摘要生效",
+                SettingType.BOOLEAN, true, null, null, p.summary().includePendingReview());
+        // 切塊（只能全域：切塊依內容在專案間共用）
+        add("chunk.max-chars", "切塊", "正文切塊字數上限", "影響所有專案；已建索引的文件要重建索引才會套用", "重建索引後生效",
+                SettingType.INT, false, 200.0, 4000.0, 800);
+        add("chunk.table-note-prefixes", "切塊", "表格附註開頭", "緊接表格、以這些字開頭的段落併入表格切塊（逗號分隔）",
+                "重建索引後生效", SettingType.STRING_LIST, false, null, null, "資料來源,說明,附註,註,單位");
+        // AI 呼叫（只能全域：llm 層沒有專案資訊）
+        add("ai.max-retries", "AI 呼叫", "重試次數", "暫時性錯誤（429、5xx、逾時、空回應、壞 JSON）最多重試次數", now,
+                SettingType.INT, false, 0.0, 10.0, ai.maxRetries());
+        add("ai.retry-backoff", "AI 呼叫", "重試等待", "第一次重試前的等待，之後每次加倍", now, SettingType.DURATION, false,
+                null, null, ai.retryBackoff());
+        add("ai.store-content", "AI 呼叫", "稽核保存原文", "稽核紀錄是否保存遮罩後原文（預設只存雜湊與長度）", now,
+                SettingType.BOOLEAN, false, null, null, ai.storeContent());
+        addEnum("ai.llm.extraction-effort", "抽取推理強度", ai.llm().extractionEffort());
+        addEnum("ai.llm.summary-effort", "分段摘要推理強度", ai.llm().summaryEffort());
+        addEnum("ai.llm.synthesis-effort", "綜合分析推理強度", ai.llm().synthesisEffort());
+        // 上傳
+        add("upload.max-pdf-size", "上傳", "PDF 大小上限", "不得超過 multipart 硬上限 " + multipartMax.toMegabytes() + "MB", now,
+                SettingType.DATA_SIZE, false, null, null, p.upload().maxPdfSize());
+        add("upload.max-office-size", "上傳", "Office 大小上限", "整份一次解析，過大會超過引擎時限", now, SettingType.DATA_SIZE,
+                false, null, null, p.upload().maxOfficeSize());
+        add("upload.max-image-size", "上傳", "圖片大小上限", "", now, SettingType.DATA_SIZE, false, null, null,
+                p.upload().maxImageSize());
+        // 背景處理
+        add("ocr.to-traditional", "背景處理", "OCR 簡轉繁", "掃描頁與圖片的 OCR 文字簡轉繁（台灣用字）", "下次解析生效",
+                SettingType.BOOLEAN, false, null, null, p.ocr().toTraditional());
+        add("worker.enabled", "背景處理", "背景處理開關", "關閉後暫停解析、建索引、歸類、摘要的背景處理", now, SettingType.BOOLEAN,
+                false, null, null, p.worker().enabled());
+    }
+
+    public List<Definition> all() {
+        return List.copyOf(definitions.values());
+    }
+
+    public Optional<Definition> find(String key) {
+        return Optional.ofNullable(definitions.get(key));
+    }
+
+    /**
+     * 檢查並正規化值。
+     *
+     * @throws InvalidSettingException 型別或範圍不符
+     */
+    public String normalize(Definition d, String raw) {
+        String v = raw == null ? "" : raw.strip();
+        try {
+            return switch (d.type()) {
+                case INT -> {
+                    int n = Integer.parseInt(v);
+                    checkRange(d, n);
+                    yield Integer.toString(n);
+                }
+                case DOUBLE -> {
+                    double x = Double.parseDouble(v);
+                    checkRange(d, x);
+                    yield stripZeros(x);
+                }
+                case BOOLEAN -> {
+                    if (!v.equalsIgnoreCase("true") && !v.equalsIgnoreCase("false")) {
+                        throw new InvalidSettingException(d.label() + " 須為 true 或 false");
+                    }
+                    yield v.toLowerCase();
+                }
+                case DURATION -> {
+                    Duration du = DurationStyle.detectAndParse(v);
+                    if (du.isNegative() || du.compareTo(Duration.ofMinutes(5)) > 0) {
+                        throw new InvalidSettingException(d.label() + " 須介於 0 到 5 分鐘");
+                    }
+                    yield v;
+                }
+                case DATA_SIZE -> {
+                    DataSize ds = DataSize.parse(v);
+                    if (ds.toBytes() <= 0 || ds.toBytes() > multipartMax.toBytes()) {
+                        throw new InvalidSettingException(d.label() + " 須大於 0 且不超過 multipart 硬上限 "
+                                + multipartMax.toMegabytes() + "MB");
+                    }
+                    yield v.toUpperCase();
+                }
+                case STRING_LIST -> {
+                    String joined = Arrays.stream(v.split("[,，]")).map(String::strip).filter(s -> !s.isEmpty())
+                            .collect(Collectors.joining(","));
+                    if (joined.isEmpty()) {
+                        throw new InvalidSettingException(d.label() + " 至少要有一項");
+                    }
+                    yield joined;
+                }
+                case ENUM -> {
+                    if (!d.options().contains(v)) {
+                        throw new InvalidSettingException(d.label() + " 須為 " + String.join("、", d.options()));
+                    }
+                    yield v;
+                }
+            };
+        } catch (NumberFormatException | IllegalStateException e) {
+            throw new InvalidSettingException(d.label() + " 格式不符：" + raw);
+        } catch (IllegalArgumentException e) {
+            if (e instanceof InvalidSettingException ise) {
+                throw ise;
+            }
+            throw new InvalidSettingException(d.label() + " 格式不符：" + raw);
+        }
+    }
+
+    private void add(String key, String group, String label, String description, String effect, SettingType type,
+            boolean projectOverridable, Double min, Double max, Object defaultValue) {
+        String def = switch (defaultValue) {
+            case Double x -> stripZeros(x);
+            case Duration du -> du.toMillis() % 1000 == 0 ? (du.toMillis() / 1000) + "s" : du.toMillis() + "ms";
+            case DataSize ds -> ds.toMegabytes() + "MB";
+            default -> String.valueOf(defaultValue);
+        };
+        definitions.put(key, new Definition(key, group, label, description, effect, type, projectOverridable, min, max,
+                List.of(), def));
+    }
+
+    private void addEnum(String key, String label, String defaultValue) {
+        definitions.put(key, new Definition(key, "AI 呼叫", label, "Muse 推理強度：越高越慢、token 越多（minimal 約 3 秒，high 約 10 秒）",
+                "立即生效", SettingType.ENUM, false, null, null, EFFORTS, defaultValue));
+    }
+
+    private static void checkRange(Definition d, double x) {
+        if ((d.min() != null && x < d.min()) || (d.max() != null && x > d.max())) {
+            throw new InvalidSettingException(d.label() + " 須介於 " + stripZeros(d.min()) + " 到 " + stripZeros(d.max()));
+        }
+    }
+
+    private static String stripZeros(double x) {
+        return x == Math.rint(x) && Math.abs(x) < 1e9 ? Long.toString((long) x)
+                : java.math.BigDecimal.valueOf(x).stripTrailingZeros().toPlainString();
+    }
+}

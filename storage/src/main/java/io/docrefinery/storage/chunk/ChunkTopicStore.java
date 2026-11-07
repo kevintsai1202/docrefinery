@@ -145,10 +145,33 @@ public class ChunkTopicStore {
                 .query(this::view).list();
     }
 
-    /** 專案內待覆核的切塊（歸到「其他」或信心低），依文件建立時間、切塊順序。 */
+    /**
+     * 待審條件（查詢時判斷）：尚未人工覆核，且歸到「其他」或信心低於門檻。
+     * 門檻在設定頁調整後立即生效，不必重新歸類；needs_review 欄位只記歸類當下的判斷。
+     */
+    private static final String NEEDS_REVIEW = "(ct.reviewed_at IS NULL AND (ct.topic = '其他' OR ct.confidence < :th))";
+
+    /** 文件的歸類結果（待審依 threshold 判斷），依切塊順序。 */
+    public List<ChunkTopicView> forDocument(UUID documentId, double threshold) {
+        return jdbc.sql(selectView(NEEDS_REVIEW) + " WHERE ct.document_id = :doc ORDER BY c.ordinal")
+                .param("doc", documentId).param("th", threshold).query(this::view).list();
+    }
+
+    /** 專案內待覆核的切塊（依 threshold 判斷），依文件建立時間、切塊順序。 */
+    public List<ChunkTopicView> reviewForProject(UUID projectId, double threshold) {
+        return jdbc.sql(selectView(NEEDS_REVIEW) + " WHERE d.project_id = :p AND " + NEEDS_REVIEW
+                + " ORDER BY d.created_at, c.ordinal").param("p", projectId).param("th", threshold)
+                .query(this::view).list();
+    }
+
+    /** 專案內待覆核的切塊（依歸類當下記錄的 needs_review），依文件建立時間、切塊順序。 */
     public List<ChunkTopicView> reviewForProject(UUID projectId) {
         return jdbc.sql(SELECT_VIEW + " WHERE d.project_id = ? AND ct.needs_review ORDER BY d.created_at, c.ordinal")
                 .param(projectId).query(this::view).list();
+    }
+
+    private static String selectView(String needsReviewExpr) {
+        return SELECT_VIEW.replace("ct.needs_review,", needsReviewExpr + " AS needs_review,");
     }
 
     private static final String SELECT_VIEW = """

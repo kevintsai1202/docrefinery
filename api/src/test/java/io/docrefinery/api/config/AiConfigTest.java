@@ -44,6 +44,8 @@ class AiConfigTest {
                     () -> mock(io.docrefinery.storage.chunk.ChunkTopicStore.class))
             .withBean(io.docrefinery.storage.project.ProjectTopicRepository.class,
                     () -> mock(io.docrefinery.storage.project.ProjectTopicRepository.class))
+            .withBean(io.docrefinery.api.settings.RuntimeSettings.class,
+                    () -> mock(io.docrefinery.api.settings.RuntimeSettings.class))
             .withBean(io.docrefinery.storage.summary.TopicSummaryStore.class,
                     () -> mock(io.docrefinery.storage.summary.TopicSummaryStore.class));
 

@@ -36,9 +36,17 @@ public class SummarizeWorker {
     /** 寫進摘要紀錄的模型名稱。 */
     private final String model;
     private final JsonMapper json = JsonMapper.builder().build();
+    /** 執行期設定（依專案取摘要選項、待審門檻）；null 用建立時的固定值。 */
+    private final io.docrefinery.api.settings.RuntimeSettings settings;
 
     public SummarizeWorker(TopicSummaryStore store, TopicSummarizer summarizer, Clock clock, Duration lease,
             boolean includePendingReview, String model) {
+        this(store, summarizer, clock, lease, includePendingReview, model, null);
+    }
+
+    public SummarizeWorker(TopicSummaryStore store, TopicSummarizer summarizer, Clock clock, Duration lease,
+            boolean includePendingReview, String model, io.docrefinery.api.settings.RuntimeSettings settings) {
+        this.settings = settings;
         this.store = store;
         this.summarizer = summarizer;
         this.clock = clock;
@@ -59,10 +67,15 @@ public class SummarizeWorker {
         }
         UUID doc = claimed.get();
         try {
+            UUID project = settings == null ? null : store.projectOf(doc).orElse(null);
+            boolean includePending = settings == null ? includePendingReview
+                    : settings.getBool("summary.include-pending-review", project);
+            List<SummaryInput> inputs = settings == null ? store.inputs(doc)
+                    : store.inputs(doc, settings.reviewThreshold(project));
             Map<String, List<SummaryInput>> included = new LinkedHashMap<>();
             Map<String, Integer> excluded = new LinkedHashMap<>();
-            for (SummaryInput in : store.inputs(doc)) {
-                if (in.needsReview() && !includePendingReview) {
+            for (SummaryInput in : inputs) {
+                if (in.needsReview() && !includePending) {
                     excluded.merge(in.topic(), 1, Integer::sum);
                 } else {
                     included.computeIfAbsent(in.topic(), k -> new ArrayList<>()).add(in);
@@ -76,7 +89,8 @@ public class SummarizeWorker {
                 if (fingerprint.equals(existing.get(e.getKey()))) {
                     continue;
                 }
-                TopicSummaryResult r = summarizer.summarize(doc, e.getKey(), e.getValue());
+                TopicSummaryResult r = settings == null ? summarizer.summarize(doc, e.getKey(), e.getValue())
+                        : summarizer.summarize(doc, e.getKey(), e.getValue(), settings.summaryOptions(project));
                 upserts.add(new TopicSummaryRow(e.getKey(), json.writeValueAsString(r.points()), ids, fingerprint,
                         excluded.getOrDefault(e.getKey(), 0), model));
             }

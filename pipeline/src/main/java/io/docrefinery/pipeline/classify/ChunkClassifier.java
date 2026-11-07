@@ -50,6 +50,14 @@ public class ChunkClassifier {
      * @throws AiCallException 任一切塊呼叫失敗
      */
     public List<ChunkTopicRow> classify(UUID documentId, List<StoredChunk> chunks, List<TopicDefinition> topics) {
+        return classify(documentId, chunks, topics, reviewThreshold, maxContentChars);
+    }
+
+    /**
+     * 歸類一份文件的切塊（門檻與內容上限由呼叫端依專案設定傳入）。
+     */
+    public List<ChunkTopicRow> classify(UUID documentId, List<StoredChunk> chunks, List<TopicDefinition> topics,
+            double reviewThreshold, int maxContentChars) {
         if (chunks.isEmpty()) {
             return List.of();
         }
@@ -58,7 +66,7 @@ public class ChunkClassifier {
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<ChunkTopicRow>> futures = new ArrayList<>();
             for (StoredChunk c : chunks) {
-                futures.add(pool.submit(() -> classifyOne(c, question, correlationId)));
+                futures.add(pool.submit(() -> classifyOne(c, question, correlationId, reviewThreshold, maxContentChars)));
             }
             List<ChunkTopicRow> rows = new ArrayList<>(chunks.size());
             for (Future<ChunkTopicRow> f : futures) {
@@ -74,7 +82,8 @@ public class ChunkClassifier {
         }
     }
 
-    private ChunkTopicRow classifyOne(StoredChunk c, JevQuestion question, String correlationId) {
+    private ChunkTopicRow classifyOne(StoredChunk c, JevQuestion question, String correlationId,
+            double reviewThreshold, int maxContentChars) {
         String content = c.content().length() <= maxContentChars ? c.content()
                 : c.content().substring(0, maxContentChars);
         Map<String, Object> state = new LinkedHashMap<>();
