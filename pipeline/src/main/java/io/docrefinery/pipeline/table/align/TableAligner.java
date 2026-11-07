@@ -140,7 +140,11 @@ public final class TableAligner {
                 Entry e = pick(key, hint);
                 if (e == null) {
                     unmatched(key, label, group);
-                    indicator.add(label.strip().replaceAll("\\s+", " "));
+                    // 指標名稱清掉英文對照、單位說明、期間、彙總字樣與拆字空白
+                    String name = IndicatorName.clean(label, totals, units);
+                    if (!name.isEmpty() && !indicator.contains(name)) {
+                        indicator.add(name);
+                    }
                     continue;
                 }
                 if (!dims.containsKey(e.code())) {
@@ -170,6 +174,26 @@ public final class TableAligner {
         if (list == null) {
             // 「男性(千人)」去掉括號後是「男性」；「男性千人」這種單位黏在後面的再試一次
             list = dictionary.get(stripUnitWords(key));
+        }
+        if (list == null) {
+            // 維度名稱黏在值前面（表頭合併：「性 女 Female」→「性女」）：去掉維度名稱的前綴再試一次，
+            // 並限定在該維度，避免「性」字剛好開頭的其他詞誤配
+            for (Map.Entry<String, String> name : dimensionNames.entrySet()) {
+                String n = name.getKey();
+                for (int len = n.length(); len >= 1; len--) {
+                    String prefix = n.substring(0, len);
+                    if (key.length() > len && key.startsWith(prefix)) {
+                        List<Entry> rest = dictionary.get(key.substring(len));
+                        if (rest != null) {
+                            for (Entry e : rest) {
+                                if (e.code().equals(name.getValue())) {
+                                    return e;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         if (list == null || list.isEmpty()) {
             return null;

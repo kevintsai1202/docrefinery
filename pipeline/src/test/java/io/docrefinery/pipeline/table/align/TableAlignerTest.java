@@ -60,6 +60,16 @@ class TableAlignerTest {
                 .containsEntry("region", "新北市").containsEntry("region_published", "臺北縣");
     }
 
+    /** 表頭合併讓維度名稱黏在值前面：「性 女 Female」→ 性別＝女；指標名稱清掉英文與單位。 */
+    @Test
+    void dimensionNamePrefixAndCleanIndicator() {
+        TableAligner a = new TableAligner(DIMS, RULES);
+        TableAligner.FactResult r = a.align(fact(List.of("６９年"), List.of("性 女 Female", "Labor force （千人） 勞 動 力"),
+                "千人", "1"));
+        assertThat(r.dimensions()).containsEntry("sex", "女");
+        assertThat(r.indicator()).isEqualTo("勞動力");
+    }
+
     @Test
     void unmatchedLabelsAreCollected() {
         TableAligner a = new TableAligner(DIMS, RULES);
