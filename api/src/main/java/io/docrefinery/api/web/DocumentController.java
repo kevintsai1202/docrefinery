@@ -11,6 +11,8 @@ import io.docrefinery.api.task.UploadOutcome;
 import io.docrefinery.storage.chunk.ChunkTopicStore;
 import io.docrefinery.storage.chunk.ChunkTopicView;
 import io.docrefinery.storage.document.DocumentEntity;
+import io.docrefinery.storage.summary.TopicSummaryStore;
+import io.docrefinery.storage.summary.TopicSummaryView;
 import io.docrefinery.storage.document.DocumentRef;
 import java.io.IOException;
 import java.net.URI;
@@ -58,9 +60,12 @@ public class DocumentController {
     /** 切塊議題歸類結果。 */
     private final ChunkTopicStore chunkTopics;
     private final Clock clock;
+    /** 報告×議題摘要。 */
+    private final TopicSummaryStore summaryStore;
 
     public DocumentController(DocumentIntakeService intake, TaskTransactions tx, DocumentViewService views,
-            ProjectService projects, ChunkTopicStore chunkTopics, Clock clock) {
+            ProjectService projects, ChunkTopicStore chunkTopics, Clock clock, TopicSummaryStore summaryStore) {
+        this.summaryStore = summaryStore;
         this.chunkTopics = chunkTopics;
         this.clock = clock;
         this.projects = projects;
@@ -157,6 +162,41 @@ public class DocumentController {
         Map<String, Long> counts = new LinkedHashMap<>();
         list.forEach(v -> counts.merge(v.topic(), 1L, Long::sum));
         return new DocumentTopics(chunkTopics.classifyStatus(id).orElse("PENDING"), counts, list);
+    }
+
+    /**
+     * 文件的議題摘要。
+     *
+     * @param status    摘要狀態 PENDING／SUMMARIZING／SUMMARIZED／FAILED
+     * @param summaries 各議題摘要（points 為重點陣列，摘要是導覽用，數字以來源切塊原文為準）
+     */
+    public record DocumentSummaries(String status, List<SummaryView> summaries) {
+    }
+
+    /**
+     * 一個議題的摘要。
+     *
+     * @param points                重點：[{text, sources:[{chunkId, ordinal, pageFrom}], support, needsReview}]
+     * @param excludedPendingReview 因待審未納入的切塊數
+     */
+    public record SummaryView(UUID documentId, String sourceName, String topic, tools.jackson.databind.JsonNode points,
+            int excludedPendingReview, String model, java.time.Instant createdAt) {
+
+        static SummaryView of(TopicSummaryView v) {
+            return new SummaryView(v.documentId(), v.sourceName(), v.topic(), POINTS_JSON.readTree(v.pointsJson()),
+                    v.excludedPendingReview(), v.model(), v.createdAt());
+        }
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper POINTS_JSON =
+            tools.jackson.databind.json.JsonMapper.builder().build();
+
+    /** 文件的報告×議題摘要。 */
+    @GetMapping("/{id}/summaries")
+    public DocumentSummaries summaries(@PathVariable UUID id) {
+        views.ref(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到文件：" + id));
+        return new DocumentSummaries(summaryStore.summaryStatus(id).orElse("PENDING"),
+                summaryStore.forDocument(id).stream().map(SummaryView::of).toList());
     }
 
     /**

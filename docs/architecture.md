@@ -26,7 +26,8 @@ flowchart LR
     credit["點數 Gateway（M2b）"]:::plan
     pipeline["清洗入庫 pipeline（M3）<br/>表格分類 → 對齊 → 驗證"]:::plan
     classifier["議題歸類 worker<br/>每個切塊 Jev Choice（議題＋其他）<br/>低信心／其他 → 待審"]
-    classify["報告×議題摘要（M3.5）"]:::plan
+    summarizer["摘要 worker<br/>報告×議題分段摘要＋引用白名單<br/>Jev 支持檢查"]
+    classify["實體抽取、圖譜（M3.5）"]:::plan
     graphsvc["graph（M3.5）<br/>JGraphT 記憶體圖譜"]:::plan
     mcp["MCP Server（M4）<br/>全局分析 agent"]:::plan
   end
@@ -66,6 +67,8 @@ flowchart LR
   search --> pg
   classifier --> pg
   classifier --> llm
+  summarizer --> pg
+  summarizer --> llm
   search --> llm
   llm --> muse
   llm --> voyage
@@ -88,9 +91,9 @@ flowchart LR
 flowchart BT
   core["core<br/>UnifiedDoc、ParserAdapter、ObjectStore、TaskStatus、<br/>MarkdownRenderer、TextEmbedder、DomainProfile"]
   adapters["adapters<br/>DoclingAdapter、MinerUAdapter、PdfPageCounter"]
-  storage["storage<br/>JPA + Flyway（V1～V8）、S3ObjectStore、<br/>DocumentChunkStore、ChunkTopicStore"]
+  storage["storage<br/>JPA + Flyway（V1～V9）、S3ObjectStore、<br/>DocumentChunkStore、ChunkTopicStore、TopicSummaryStore"]
   llm["llm<br/>AuditingChatModel、LlmGateway、JevClient、<br/>VoyageEmbedder、RetryPolicy"]
-  pipeline["pipeline<br/>StructuralChunker、ChunkIndexer、<br/>ChunkClassifier、HybridSearch、TieredSearch"]
+  pipeline["pipeline<br/>StructuralChunker、ChunkIndexer、ChunkClassifier、<br/>TopicSummarizer、HybridSearch、TieredSearch"]
   api["api<br/>Spring Boot 應用"]
   audit["audit（M3，Embabel）"]:::plan
   mcp["mcp（M4）"]:::plan

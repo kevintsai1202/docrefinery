@@ -10,6 +10,7 @@ import io.docrefinery.llm.jev.JevClient;
 import io.docrefinery.api.index.ClassifyWorker;
 import io.docrefinery.api.index.ClassifyWorkerScheduler;
 import io.docrefinery.api.index.IndexWorker;
+import io.docrefinery.api.index.SummarizeWorker;
 import io.docrefinery.api.index.IndexWorkerScheduler;
 import io.docrefinery.api.project.TopicSuggester;
 import io.docrefinery.pipeline.search.HybridSearch;
@@ -42,7 +43,9 @@ class AiConfigTest {
             .withBean(io.docrefinery.storage.chunk.ChunkTopicStore.class,
                     () -> mock(io.docrefinery.storage.chunk.ChunkTopicStore.class))
             .withBean(io.docrefinery.storage.project.ProjectTopicRepository.class,
-                    () -> mock(io.docrefinery.storage.project.ProjectTopicRepository.class));
+                    () -> mock(io.docrefinery.storage.project.ProjectTopicRepository.class))
+            .withBean(io.docrefinery.storage.summary.TopicSummaryStore.class,
+                    () -> mock(io.docrefinery.storage.summary.TopicSummaryStore.class));
 
     @Test
     void blankKeysCreateNoAiBeans() {
@@ -70,6 +73,17 @@ class AiConfigTest {
                 "docrefinery.ai.voyage.api-key=").run(ctx -> {
                     assertThat(ctx).hasSingleBean(JevClient.class);
                     assertThat(ctx).doesNotHaveBean(ClassifyWorker.class);
+                    assertThat(ctx).doesNotHaveBean(SummarizeWorker.class);
+                });
+    }
+
+    /** 沒有 LLM：不摘要。 */
+    @Test
+    void withoutLlmCreatesNoSummarizeWorker() {
+        runner.withPropertyValues("docrefinery.ai.llm.api-key=", "docrefinery.ai.jev.api-key=k2",
+                "docrefinery.ai.voyage.api-key=k3").run(ctx -> {
+                    assertThat(ctx).hasSingleBean(ClassifyWorker.class);
+                    assertThat(ctx).doesNotHaveBean(SummarizeWorker.class);
                 });
     }
 
@@ -88,6 +102,7 @@ class AiConfigTest {
                     assertThat(ctx).hasSingleBean(TopicSuggester.class);
                     assertThat(ctx).hasSingleBean(ClassifyWorker.class);
                     assertThat(ctx).hasSingleBean(ClassifyWorkerScheduler.class);
+                    assertThat(ctx).hasSingleBean(SummarizeWorker.class);
                 });
     }
 }

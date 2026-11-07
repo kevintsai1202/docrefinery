@@ -39,9 +39,12 @@ public class ProjectController {
     private final ObjectProvider<TopicSuggester> suggester;
     /** 切塊議題歸類結果。 */
     private final ChunkTopicStore chunkTopics;
+    /** 報告×議題摘要。 */
+    private final io.docrefinery.storage.summary.TopicSummaryStore summaryStore;
 
     public ProjectController(ProjectService projects, ProfileCatalog profiles, ObjectProvider<TopicSuggester> suggester,
-            ChunkTopicStore chunkTopics) {
+            ChunkTopicStore chunkTopics, io.docrefinery.storage.summary.TopicSummaryStore summaryStore) {
+        this.summaryStore = summaryStore;
         this.chunkTopics = chunkTopics;
         this.projects = projects;
         this.profiles = profiles;
@@ -90,6 +93,16 @@ public class ProjectController {
         DomainProfile domain = profiles.find(p.getDomain()).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "專案沒有領域或領域設定已移除：" + p.getDomain()));
         return new SuggestionsView(s.suggest(domain, id, p.getName()));
+    }
+
+    /** 專案內某議題的跨文件摘要（之後跨縣市比較用）。 */
+    @GetMapping("/projects/{id}/summaries")
+    public List<DocumentController.SummaryView> summaries(@PathVariable UUID id,
+            @org.springframework.web.bind.annotation.RequestParam("topic") String topic) {
+        if (!projects.exists(id)) {
+            throw notFound(id);
+        }
+        return summaryStore.forProjectTopic(id, topic).stream().map(DocumentController.SummaryView::of).toList();
     }
 
     /** 待人工覆核的切塊（歸到「其他」或信心低於門檻），依文件與切塊順序。 */

@@ -20,6 +20,8 @@ Invoke-WebRequest -Uri 'https://ws.dgbas.gov.tw/001/Upload/463/relfile/11091/236
 
 - `scan-p16.pdf`：第 16 頁轉成 150dpi 純影像 PDF（模擬掃描檔，無文字層），供 OCR 比較與簡轉繁驗證；產生方式見 `scripts/ocr-benchmark.py` 說明（pypdfium2 render）。
 
+- `US07948369-p1-2.pdf`：`US07948369.pdf`（美國專利，2026-11-06 已放在 `samples/raw/`，來源未記錄）的前 2 頁，以 pypdf 擷取（2026-11-07）。內容與政府統計無關，供 `scripts/pipeline-smoke.ps1` 驗證歸到「其他」與待審清單。
+
 ## 測試用頁面
 
 | 頁 | 內容 | 用途 |

@@ -17,6 +17,7 @@ import org.springframework.util.unit.DataSize;
  * @param profiles 領域設定（Industry Profile YAML）
  * @param classify 切塊議題歸類
  * @param search   多層檢索
+ * @param summary  報告×議題摘要
  */
 @ConfigurationProperties("docrefinery")
 public record DocrefineryProperties(
@@ -28,7 +29,25 @@ public record DocrefineryProperties(
         @DefaultValue Ocr ocr,
         @DefaultValue Profiles profiles,
         @DefaultValue Classify classify,
-        @DefaultValue Search search) {
+        @DefaultValue Search search,
+        @DefaultValue Summary summary) {
+
+    /**
+     * 報告×議題摘要。
+     *
+     * @param maxInputChars         單次摘要輸入字數上限；超過就分組摘要再合成
+     * @param maxPoints             每個議題最多幾個重點
+     * @param maxSourceCharsSupport 支持檢查時每個重點送 Jev 的來源字數上限（大表格過短會誤判為不支持）
+     * @param supportThreshold      Jev 支持機率低於此值的重點標記待審
+     * @param includePendingReview  待審切塊是否納入摘要（預設否）
+     */
+    public record Summary(
+            @DefaultValue("6000") int maxInputChars,
+            @DefaultValue("8") int maxPoints,
+            @DefaultValue("3000") int maxSourceCharsSupport,
+            @DefaultValue("0.5") double supportThreshold,
+            @DefaultValue("false") boolean includePendingReview) {
+    }
 
     /**
      * 多層檢索（專案＋議題 → 專案 → 全庫）。
@@ -138,6 +157,7 @@ public record DocrefineryProperties(
      * @param lease        解析租約；每完成一批續租
      * @param indexLease   建索引租約（切塊＋向量化一份文件）；須大於大型文件的最壞耗時
      * @param classifyLease 議題歸類租約（一份文件所有切塊的 Jev 呼叫）
+     * @param summaryLease 摘要租約（一份文件所有議題的 LLM 與 Jev 呼叫）
      */
     public record Worker(
             @DefaultValue("true") boolean enabled,
@@ -146,6 +166,7 @@ public record DocrefineryProperties(
             @DefaultValue("3") int maxAttempts,
             @DefaultValue("20m") Duration lease,
             @DefaultValue("15m") Duration indexLease,
-            @DefaultValue("15m") Duration classifyLease) {
+            @DefaultValue("15m") Duration classifyLease,
+            @DefaultValue("30m") Duration summaryLease) {
     }
 }

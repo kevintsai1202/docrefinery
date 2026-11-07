@@ -49,6 +49,14 @@ docrefinery:
     max-pdf-size: 200MB
     max-office-size: 50MB
     max-image-size: 20MB
+  summary:
+    # 報告×議題摘要：超過 max-input-chars 分組摘要再合成；待審切塊預設不納入
+    max-input-chars: 6000
+    max-points: 8
+    # 支持檢查送 Jev 的來源字數上限（太短會把大表格截掉而誤判不支持）
+    max-source-chars-support: 3000
+    support-threshold: 0.5
+    include-pending-review: false
   search:
     # 多層檢索：專案＋議題 → 專案 → 全庫；累計不足 min-hits 筆或最高向量相似度低於 min-score 才擴大範圍
     candidates: 50
@@ -107,3 +115,5 @@ docrefinery:
     index-lease: 15m
     # 議題歸類（一份文件所有切塊的 Jev 呼叫）的租約
     classify-lease: 15m
+    # 摘要（一份文件所有議題的 LLM 與 Jev 呼叫）的租約
+    summary-lease: 30m

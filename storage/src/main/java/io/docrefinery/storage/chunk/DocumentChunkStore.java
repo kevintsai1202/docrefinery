@@ -100,8 +100,14 @@ public class DocumentChunkStore {
                 """).param("now", Timestamp.from(now)).param("doc", parsedDocumentId).update();
         // 切塊 id 換了，舊的議題歸類已隨 FK 連帶刪除；共用這份解析結果的文件重新排入歸類
         jdbc.sql("""
-                UPDATE document SET classify_status = 'PENDING', classify_error = NULL
+                UPDATE document SET classify_status = 'PENDING', classify_error = NULL,
+                    summary_status = 'PENDING', summary_error = NULL
                 WHERE task_id IN (SELECT id FROM parse_task WHERE document_id = ?)
+                """).param(parsedDocumentId).update();
+        // 摘要引用的切塊已換掉：刪除共用這份解析結果的文件的摘要
+        jdbc.sql("""
+                DELETE FROM topic_summary WHERE document_id IN (
+                    SELECT d.id FROM document d JOIN parse_task t ON t.id = d.task_id WHERE t.document_id = ?)
                 """).param(parsedDocumentId).update();
     }
 

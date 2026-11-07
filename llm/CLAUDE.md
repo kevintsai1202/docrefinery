@@ -48,6 +48,7 @@ mvn -pl llm -am clean test "-Dtest=ProvidersLiveTest" "-Dsurefire.failIfNoSpecif
   - 重試只在這一層做，所以 OpenAiChatModel 設 `maxRetries(0)`，避免重試次數疊加。
   - 每次嘗試都是一次出境，各寫一筆 `ai_call_log`，失敗的嘗試也查得到。
   - 稽核狀態有三種：`SUCCESS`、`FAILED`、`REJECTED`。`REJECTED` 表示 HTTP 已成功，該次另有一筆 SUCCESS 記下 token，但輸出被閘道拒收，例如壞 JSON；這筆不重複計 token，`error` 欄寫拒收原因。統計用量時只加總 SUCCESS 與 FAILED。
+- **Muse 的 strict JSON schema 不接受 `format: int32`**：Spring AI 為 `Integer`／`int` 欄位產生的 schema 帶這個格式，Muse 會回 400（2026-11-07 實測）。結構化輸出的 record 欄位一律用字串，拿到後在程式內解析，參考 `TopicSummarizer.RawPoint.sources`。
 - **Jev**：問題 ID 不會送給模型，instructions 要寫完整語意。Noul 接近 0.5 表示「是／否機率相近」，不是「中等程度」。官方限速 1200 rpm，平行數由 `max-concurrency` 控制。
 - **Voyage**：明確送 `output_dimension`，並檢查回傳維度。換模型或維度都要重建向量索引（`modelId()` 會記在向量旁）。
 - **政府專案**不得使用中國製模型（例如 bge），向量模型以 `TextEmbedder` 介面替換。

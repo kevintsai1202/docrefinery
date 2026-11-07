@@ -4,6 +4,8 @@ import io.docrefinery.api.ai.JpaAiCallRecorder;
 import io.docrefinery.api.index.ClassifyWorker;
 import io.docrefinery.api.index.ClassifyWorkerScheduler;
 import io.docrefinery.api.index.IndexWorker;
+import io.docrefinery.api.index.SummarizeWorker;
+import io.docrefinery.api.index.SummarizeWorkerScheduler;
 import io.docrefinery.api.index.IndexWorkerScheduler;
 import io.docrefinery.api.project.TopicSuggester;
 import io.docrefinery.core.embedding.TextEmbedder;
@@ -25,6 +27,8 @@ import io.docrefinery.pipeline.chunk.ChunkerOptions;
 import io.docrefinery.pipeline.chunk.StructuralChunker;
 import io.docrefinery.pipeline.index.ChunkIndexer;
 import io.docrefinery.pipeline.search.HybridSearch;
+import io.docrefinery.pipeline.summary.SummaryOptions;
+import io.docrefinery.pipeline.summary.TopicSummarizer;
 import io.docrefinery.pipeline.search.SearchOptions;
 import io.docrefinery.pipeline.search.TieredSearch;
 import io.docrefinery.storage.ai.AiCallLogRepository;
@@ -32,6 +36,7 @@ import io.docrefinery.pipeline.classify.ChunkClassifier;
 import io.docrefinery.storage.chunk.ChunkTopicStore;
 import io.docrefinery.storage.chunk.DocumentChunkStore;
 import io.docrefinery.storage.project.ProjectTopicRepository;
+import io.docrefinery.storage.summary.TopicSummaryStore;
 import io.docrefinery.storage.document.ParsedDocumentRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -142,6 +147,23 @@ public class AiConfig {
     @ConditionalOnExpression("!'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     ClassifyWorkerScheduler classifyWorkerScheduler(ClassifyWorker worker, DocrefineryProperties props) {
         return new ClassifyWorkerScheduler(worker, props);
+    }
+
+    /** 報告×議題摘要 worker（LLM、Jev、向量模型都有才建立）。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank() && !'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    SummarizeWorker summarizeWorker(TopicSummaryStore store, LlmGateway gateway, JevClient jev,
+            DocrefineryProperties props, AiProperties ai, Clock clock) {
+        DocrefineryProperties.Summary s = props.summary();
+        return new SummarizeWorker(store, new TopicSummarizer(gateway, jev, new SummaryOptions(s.maxInputChars(),
+                s.maxPoints(), s.maxSourceCharsSupport(), s.supportThreshold())), clock, props.worker().summaryLease(),
+                s.includePendingReview(), ai.llm().model());
+    }
+
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank() && !'${docrefinery.ai.jev.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    SummarizeWorkerScheduler summarizeWorkerScheduler(SummarizeWorker worker, DocrefineryProperties props) {
+        return new SummarizeWorkerScheduler(worker, props);
     }
 
     /** 切塊參數；表格附註前綴之後改由 Industry Profile 提供。 */

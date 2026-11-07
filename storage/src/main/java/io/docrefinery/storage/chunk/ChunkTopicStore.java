@@ -92,8 +92,8 @@ public class ChunkTopicStore {
                     .param("now", Timestamp.from(now))
                     .update();
         }
-        jdbc.sql("UPDATE document SET classify_status = 'CLASSIFIED', classify_error = NULL WHERE id = ?")
-                .param(documentId).update();
+        jdbc.sql("UPDATE document SET classify_status = 'CLASSIFIED', classify_error = NULL,"
+                + " summary_status = 'PENDING', summary_error = NULL WHERE id = ?").param(documentId).update();
         return true;
     }
 
@@ -104,7 +104,10 @@ public class ChunkTopicStore {
      * @param reviewer 覆核者（目前無登入，由前端填寫）
      * @return 該文件有這個切塊的歸類結果才為 true
      */
+    @Transactional
     public boolean review(UUID documentId, UUID chunkId, String topic, String reviewer, Instant now) {
+        jdbc.sql("UPDATE document SET summary_status = 'PENDING', summary_error = NULL WHERE id = ?")
+                .param(documentId).update();
         return jdbc.sql("""
                 UPDATE chunk_topic SET topic = :topic, needs_review = FALSE, reviewed_by = :reviewer, reviewed_at = :now
                 WHERE document_id = :doc AND chunk_id = :chunk
@@ -122,9 +125,12 @@ public class ChunkTopicStore {
     /** 專案議題改變：專案內文件的歸類結果清除，重新排入歸類。 */
     @Transactional
     public void resetProject(UUID projectId) {
+        jdbc.sql("DELETE FROM topic_summary WHERE document_id IN (SELECT id FROM document WHERE project_id = ?)")
+                .param(projectId).update();
         jdbc.sql("DELETE FROM chunk_topic WHERE document_id IN (SELECT id FROM document WHERE project_id = ?)")
                 .param(projectId).update();
-        jdbc.sql("UPDATE document SET classify_status = 'PENDING', classify_error = NULL WHERE project_id = ?")
+        jdbc.sql("UPDATE document SET classify_status = 'PENDING', classify_error = NULL,"
+                + " summary_status = 'PENDING', summary_error = NULL WHERE project_id = ?")
                 .param(projectId).update();
     }
 

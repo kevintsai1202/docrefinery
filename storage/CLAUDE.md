@@ -24,7 +24,7 @@
 mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-verify.log
 ```
 
-## 資料表（V1～V8）
+## 資料表（V1～V9）
 
 | 表 | 用途 |
 | --- | --- |
@@ -38,7 +38,10 @@ mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-ve
 | `project`（V5） | 專案（知識庫）：名稱、領域代號。預設專案固定 id `00000000-0000-0000-0000-000000000001` |
 | `document`（V5） | 每次上傳一筆，id 對外使用；`task_id` → `parse_task.document_id` 對到共用的解析結果。V5 為既有任務各回填一筆（放預設專案） |
 | `chunk_topic`（V7） | 切塊議題歸類（文件 × 切塊）：議題或「其他」、confidence、各議題機率（jsonb）、是否待審。`chunk_id` 以 ON DELETE CASCADE 參照 `document_chunk`：重建索引時舊結果連帶刪除，`replaceChunks` 同時把共用該解析結果的文件重設為 PENDING。以 `ChunkTopicStore`（JdbcClient）存取。V8 加 `ai_topic`（Jev 原判）、`reviewed_by`、`reviewed_at`（人工改判） |
+| `topic_summary`（V9） | 報告×議題摘要：重點陣列（jsonb，含來源切塊與支持機率）、用到的切塊、輸入指紋、因待審未納入數。唯一鍵 (document_id, topic)。以 `TopicSummaryStore`（JdbcClient）存取 |
 | `project_topic`（V6） | 專案議題清單（名稱唯一、來源 AI／USER、順序）；整批取代 |
+
+V9 也在 `document` 加了摘要狀態：`summary_status`（PENDING → SUMMARIZING → SUMMARIZED／FAILED）、`summary_started_at`、`summary_error`。以下時機摘要會重新排入：歸類完成、人工改判、議題變更、重建索引。其中議題變更與重建索引另外會刪除既有摘要。這些重設都在 storage 的寫入端、同一個交易內完成，不會被繞過。
 
 V7 也在 `document` 加了歸類狀態：`classify_status`（PENDING → CLASSIFYING → CLASSIFIED／FAILED）、`classify_started_at`（租約）、`classify_error`。領取時只鎖 document（`FOR UPDATE OF d SKIP LOCKED`），避免與建索引 worker 搶 parsed_document；只領「專案有議題、解析結果已 INDEXED」的文件。
 
