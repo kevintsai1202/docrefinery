@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!--
-    線上 Markdown／HTML 檢視工具（唯讀）。
+    線上文件與附件檢視工具（支援專案切換、檔案清單、附件清單［圖檔與表格］及表格資料修正）。
     安全：父頁只允許同源腳本；內容經 DOMPurify 淨化後放進沙盒 iframe（allow-same-origin 但「不」給 allow-scripts），
     srcdoc 文件繼承本頁 CSP，即使淨化漏網也無法執行腳本。詳見 api/CLAUDE.md。
   -->
@@ -18,9 +18,10 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">文煉 <span>文件檢視</span></div>
+  <div class="brand">文煉 <span>文件與附件檢視</span></div>
   <div class="doc-title" id="docTitle">尚未開啟文件</div>
   <div class="actions">
+    <a class="btn" href="/projects/index.html" title="前往專案與知識庫管理">專案管理</a>
     <label class="btn" title="開啟本機的 .md 或 .html 檔">
       <input type="file" id="fileInput" accept=".md,.markdown,.html,.htm,.txt" hidden>開啟檔案
     </label>
@@ -31,17 +32,166 @@
 </header>
 <div class="meta" id="meta" hidden></div>
 <div class="layout">
-  <nav class="toc" id="toc" aria-label="目錄">
-    <div class="toc-empty">開啟文件後顯示目錄</div>
-  </nav>
+  <aside class="sidebar" aria-label="側邊導覽">
+    <section class="sidebar-section project-section">
+      <div class="sidebar-header">
+        <span>專案清單</span>
+        <button class="icon-btn" id="refreshProjectsBtn" type="button" title="重新整理專案">↻</button>
+      </div>
+      <div class="project-list" id="projectList">
+        <div class="toc-empty">載入專案中…</div>
+      </div>
+    </section>
+    <section class="sidebar-section toc-section">
+      <div class="sidebar-header">
+        <span>文件目錄</span>
+      </div>
+      <nav class="toc" id="toc" aria-label="目錄">
+        <div class="toc-empty">開啟文件後顯示目錄</div>
+      </nav>
+    </section>
+  </aside>
+
   <main class="content">
+    <!-- 右側上方：專案標籤選單（檔案清單 / 附件清單） -->
+    <div class="workspace-header" id="workspaceHeader" hidden>
+      <div class="workspace-tabs" role="tablist" aria-label="檢視模式選單">
+        <button class="tab-btn active" id="tabFilesBtn" type="button" role="tab" aria-selected="true">
+          📄 檔案清單 <span class="badge" id="filesCountBadge">0</span>
+        </button>
+        <button class="tab-btn" id="tabAttachmentsBtn" type="button" role="tab" aria-selected="false">
+          📎 附件清單 <span class="badge" id="attachmentsCountBadge">0</span>
+        </button>
+      </div>
+      <div class="workspace-subbar" id="filesBar">
+        <div class="item-strip" id="fileListStrip">
+          <div class="strip-empty">請點選左側專案以檢視檔案清單</div>
+        </div>
+      </div>
+      <div class="workspace-subbar" id="attachmentsBar" hidden>
+        <div class="attachment-filters">
+          <button class="filter-chip active" data-filter="all" type="button">全部</button>
+          <button class="filter-chip" data-filter="image" type="button">🖼️ 圖檔 <span id="imgCountText">0</span></button>
+          <button class="filter-chip" data-filter="table" type="button">📊 表格 <span id="tblCountText">0</span></button>
+          <select id="attachmentDocFilter" class="doc-filter-select" title="依檔案篩選附件">
+            <option value="">所有檔案</option>
+          </select>
+        </div>
+        <div class="item-strip" id="attachmentListStrip">
+          <div class="strip-empty">此專案尚無圖檔或表格附件</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 檔案內容檢視區（與既有 E2E 完全相容） -->
     <div class="status" id="status">
-      <p>用網址參數 <code>?doc=解析結果 id</code> 開啟已解析的文件，或用右上角「開啟檔案」「貼上內容」檢視任意 Markdown／HTML。</p>
+      <p>請從左側點選專案檢視已存入的檔案與附件，或用網址參數 <code>?doc=解析結果 id</code>、右上角「開啟檔案」「貼上內容」檢視任意 Markdown／HTML。</p>
     </div>
     <iframe id="docFrame" title="文件內容" hidden
             sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
             referrerpolicy="no-referrer"></iframe>
     <pre class="raw" id="rawView" hidden></pre>
+
+    <!-- 附件內容檢視區：圖檔預覽 -->
+    <section class="attachment-viewer" id="imageViewer" hidden>
+      <div class="attachment-card">
+        <div class="attachment-meta-header">
+          <div>
+            <span class="pill pill-image">🖼️ 圖檔附件</span>
+            <h2 id="imgViewTitle">圖檔標題</h2>
+            <p class="sub-info" id="imgViewSub">來源檔案與頁碼</p>
+          </div>
+          <div class="header-btns">
+            <button class="btn-outline" id="imgOpenDocBtn" type="button">開啟所屬檔案</button>
+            <button class="btn-outline" id="imgZoomBtn" type="button">放大檢視</button>
+          </div>
+        </div>
+        <div class="image-stage">
+          <img id="imgViewTarget" alt="附件圖片">
+        </div>
+        <div class="image-details" id="imgViewDetails"></div>
+      </div>
+    </section>
+
+    <!-- 附件內容檢視區：表格檢視與修正介面 -->
+    <section class="attachment-viewer" id="tableViewer" hidden>
+      <div class="attachment-card">
+        <div class="attachment-meta-header">
+          <div>
+            <span class="pill pill-table">📊 表格附件</span>
+            <h2 id="tblViewHeading">表格標題</h2>
+            <p class="sub-info" id="tblViewSub">來源檔案與頁碼</p>
+          </div>
+          <div class="header-btns">
+            <button class="btn-outline" id="tblOpenDocBtn" type="button">開啟所屬檔案</button>
+            <button class="btn-outline" id="tblAddFactRowBtn" type="button">＋ 新增儲存格列</button>
+            <button class="btn-primary" id="tblSaveBtn" type="button">💾 儲存表格修正</button>
+          </div>
+        </div>
+
+        <div class="table-save-banner" id="tblSaveBanner" hidden></div>
+
+        <!-- 表格詮釋資料編輯列 -->
+        <div class="table-meta-editor">
+          <label class="field">
+            <span>表格標題（Title）</span>
+            <input type="text" id="tblTitleInput" placeholder="例如：表1 歷年人力資源統計">
+          </label>
+          <label class="field field-sm">
+            <span>單位（Unit）</span>
+            <input type="text" id="tblUnitInput" placeholder="例如：千人、%">
+          </label>
+          <label class="field field-sm">
+            <span>版面類型（Table Type）</span>
+            <input type="text" id="tblTypeInput" placeholder="例如：time-series">
+          </label>
+          <label class="field field-sm">
+            <span>專案表格種類（Category）</span>
+            <input type="text" id="tblCategoryInput" placeholder="例如：labor_force">
+          </label>
+          <label class="field-check">
+            <input type="checkbox" id="tblNeedsReviewInput">
+            <span>待人工確認（Needs Review）</span>
+          </label>
+        </div>
+
+        <div class="table-issues-box" id="tblIssuesBox" hidden></div>
+
+        <!-- 原始二維表格（支援點兩下直接 inline edit） -->
+        <details class="raw-grid-panel" id="rawGridDetails" open>
+          <summary>📊 二維表格內容（在任意儲存格<strong>點兩下（Double-click）</strong>即可直接編輯，按 Enter 完成、Esc 取消，完成後點右上角「💾 儲存表格修正」）</summary>
+          <div class="raw-grid-wrap" id="rawGridContainer"></div>
+        </details>
+
+        <!-- 可修正的結構化事實明細表（收合為進階明細，雙擊二維表格修改時會自動同步） -->
+        <details class="raw-grid-panel" id="factsDetailsPanel">
+          <summary>
+            <span>⚙️ 結構化事實明細與維度對齊檢視（進階編輯）</span>
+            <span class="sub-info" id="factsSummaryCount" style="margin-left:8px;">共 0 筆事實</span>
+          </summary>
+          <div class="facts-table-wrap" style="margin-top:10px;">
+            <table class="facts-editor-table">
+              <thead>
+                <tr>
+                  <th style="width:54px">列</th>
+                  <th style="width:54px">欄</th>
+                  <th>列標籤（以 <code>/</code> 分隔多層）</th>
+                  <th>欄標籤（以 <code>/</code> 分隔多層）</th>
+                  <th style="width:105px">期間</th>
+                  <th style="width:90px">單位</th>
+                  <th style="width:130px">原始文字</th>
+                  <th style="width:130px">數值</th>
+                  <th style="width:130px">對齊指標 / 標準值</th>
+                  <th style="width:64px">有效</th>
+                  <th style="width:60px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="factsEditorBody"></tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </section>
   </main>
 </div>
 

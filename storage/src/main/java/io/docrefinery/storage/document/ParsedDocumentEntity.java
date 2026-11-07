@@ -121,6 +121,15 @@ public class ParsedDocumentEntity {
         return content;
     }
 
+    /**
+     * 更新解析結果 JSON 正文（例如使用者在檢視器中人工修正了原始表格儲存格）。
+     *
+     * @param newContentJson 更新後的 UnifiedDoc JSON 字串
+     */
+    public void updateContent(String newContentJson) {
+        this.content = newContentJson;
+    }
+
     public String getIssues() {
         return issues;
     }

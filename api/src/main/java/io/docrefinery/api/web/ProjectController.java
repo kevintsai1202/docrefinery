@@ -57,10 +57,30 @@ public class ProjectController {
 
     /** 專案的表格種類與維度；單元測試未注入時為 null（不套用範本）。 */
     private io.docrefinery.api.project.ProjectSchemaService schema;
+    /** 專案文件清單存取。 */
+    private io.docrefinery.storage.document.ProjectDocumentStore projectDocuments;
+    /** 解析結果檢視服務（抽取圖檔與原始表格附件）。 */
+    private io.docrefinery.api.document.DocumentViewService documentViews;
+    /** 表格與事實存取。 */
+    private io.docrefinery.storage.table.TableFactStore tableStore;
+    /** 系統組態（租戶代號）。 */
+    private io.docrefinery.api.config.DocrefineryProperties props;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setSchema(io.docrefinery.api.project.ProjectSchemaService schema) {
         this.schema = schema;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setViewerDependencies(
+            io.docrefinery.storage.document.ProjectDocumentStore projectDocuments,
+            io.docrefinery.api.document.DocumentViewService documentViews,
+            io.docrefinery.storage.table.TableFactStore tableStore,
+            io.docrefinery.api.config.DocrefineryProperties props) {
+        this.projectDocuments = projectDocuments;
+        this.documentViews = documentViews;
+        this.tableStore = tableStore;
+        this.props = props;
     }
 
     /** 建立專案的輸入。 */
@@ -135,6 +155,79 @@ public class ProjectController {
     @PutMapping("/projects/{id}/topics")
     public ProjectView replaceTopics(@PathVariable UUID id, @RequestBody List<TopicView> topics) {
         return projects.replaceTopics(id, topics).orElseThrow(() -> notFound(id));
+    }
+
+    /**
+     * 專案下的所有檔案清單（含解析狀態、頁數、表格入庫狀態與建立時間）。
+     *
+     * @param id 專案 id
+     * @return 專案檔案摘要清單
+     */
+    @GetMapping("/projects/{id}/documents")
+    public List<io.docrefinery.storage.document.ProjectDocumentStore.ProjectDocumentRow> documents(
+            @PathVariable UUID id) {
+        if (!projects.exists(id)) {
+            throw notFound(id);
+        }
+        String tenant = props != null ? props.tenant() : "default";
+        return projectDocuments.listByProject(tenant, id);
+    }
+
+    /**
+     * 專案附件總覽回應（包含圖檔清單、已入庫表格清單與未入庫的原始表格清單）。
+     *
+     * @param images    圖檔附件清單
+     * @param tables    已入庫的表格附件清單（doc_table）
+     * @param rawTables 未入庫但存在於解析結果中的原始表格清單（例如預設專案）
+     */
+    public record ProjectAttachmentsView(
+            List<io.docrefinery.api.document.DocumentViewService.ImageAttachment> images,
+            List<io.docrefinery.storage.table.TableDetail> tables,
+            List<io.docrefinery.api.document.DocumentViewService.RawTableAttachment> rawTables) {
+    }
+
+    /**
+     * 查詢專案下的附件清單（包含所有已解析文件的圖檔、已入庫表格與未入庫的原始表格；可選傳 documentId 篩選單一文件）。
+     *
+     * @param id         專案 id
+     * @param documentId 限定單一文件 id（可為 null）
+     * @return 圖檔與表格附件清單
+     */
+    @GetMapping("/projects/{id}/attachments")
+    public ProjectAttachmentsView attachments(
+            @PathVariable UUID id,
+            @org.springframework.web.bind.annotation.RequestParam(value = "documentId", required = false) UUID documentId) {
+        if (!projects.exists(id)) {
+            throw notFound(id);
+        }
+        String tenant = props != null ? props.tenant() : "default";
+        List<io.docrefinery.storage.document.ProjectDocumentStore.ProjectDocumentRow> docs =
+                projectDocuments.listByProject(tenant, id);
+        List<io.docrefinery.storage.table.TableDetail> allTables = tableStore.tablesByProject(id).stream()
+                .filter(t -> documentId == null || documentId.equals(t.documentId()))
+                .toList();
+        java.util.Set<String> indexedKeys = new java.util.HashSet<>();
+        for (var t : allTables) {
+            indexedKeys.add(t.documentId() + ":" + t.pageNo() + ":" + t.blockId());
+        }
+
+        List<io.docrefinery.api.document.DocumentViewService.ImageAttachment> allImages = new java.util.ArrayList<>();
+        List<io.docrefinery.api.document.DocumentViewService.RawTableAttachment> unindexedRawTables = new java.util.ArrayList<>();
+        for (var d : docs) {
+            if (documentId != null && !documentId.equals(d.documentId())) {
+                continue;
+            }
+            if (d.parsedDocumentId() != null) {
+                allImages.addAll(documentViews.images(d.parsedDocumentId(), d.documentId(), d.sourceName()));
+                for (var rt : documentViews.rawTables(d.parsedDocumentId(), d.documentId(), d.sourceName())) {
+                    String key = d.documentId() + ":" + rt.pageNo() + ":" + rt.blockId();
+                    if (!indexedKeys.contains(key)) {
+                        unindexedRawTables.add(rt);
+                    }
+                }
+            }
+        }
+        return new ProjectAttachmentsView(allImages, allTables, unindexedRawTables);
     }
 
     @ExceptionHandler(ProjectService.InvalidInputException.class)

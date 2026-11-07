@@ -63,7 +63,7 @@ class TableFlowIT {
     @Container
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
-            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
+            DockerImageName.parse("pgvector/pgvector:0.8.7-pg18").asCompatibleSubstituteFor("postgres"));
 
     @Container
     static final GenericContainer<?> RUSTFS = new GenericContainer<>("rustfs/rustfs:1.0.4")
@@ -209,6 +209,57 @@ class TableFlowIT {
         assertThat(tableWorker.runOnce()).isTrue();
         assertThat(json(mvc.perform(get("/api/v1/documents/{id}/tables", other))).path("status").asString())
                 .isEqualTo("SKIPPED");
+
+        // 檢視器專案檔案清單、附件清單與單一表格資料修正（PUT /api/v1/tables/{id}）
+        JsonNode projDocs = json(mvc.perform(get("/api/v1/projects/{id}/documents", projectId))
+                .andExpect(status().isOk()));
+        assertThat(projDocs).hasSize(1);
+        assertThat(projDocs.get(0).path("sourceName").asString()).isEqualTo("r.pdf");
+        assertThat(projDocs.get(0).path("tableCount").asInt()).isEqualTo(1);
+
+        JsonNode projAtts = json(mvc.perform(get("/api/v1/projects/{id}/attachments", projectId))
+                .andExpect(status().isOk()));
+        assertThat(projAtts.path("tables")).hasSize(1);
+
+        String tableId = t.path("id").asString();
+        JsonNode fullBefore = json(mvc.perform(get("/api/v1/tables/{id}", tableId))
+                .andExpect(status().isOk()));
+        assertThat(fullBefore.path("table").path("title").asString()).startsWith("表1");
+        assertThat(fullBefore.path("rawTable").path("numRows").asInt()).isEqualTo(6);
+        assertThat(fullBefore.path("facts")).hasSize(8);
+
+        // 人工修正表格資料：將 2025 年男性數值從 443 改為 500，儲存後自動重新對齊（std_value 變為 500000）
+        String updateBody = """
+                {
+                  "title": "表1 非典型工作者人數（已人工修正）",
+                  "unit": "千人",
+                  "tableType": "indicator-trend",
+                  "categoryCode": "manpower",
+                  "needsReview": false,
+                  "facts": [
+                    {
+                      "rowNo": 4,
+                      "colNo": 2,
+                      "rowLabels": ["性別", "男性 (千人)"],
+                      "colLabels": ["114年"],
+                      "period": "2025",
+                      "unit": "千人",
+                      "raw": "500",
+                      "value": 500,
+                      "valid": true
+                    }
+                  ]
+                }
+                """;
+        JsonNode fullAfter = json(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put("/api/v1/tables/{id}", tableId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(updateBody))
+                .andExpect(status().isOk()));
+        assertThat(fullAfter.path("table").path("title").asString()).isEqualTo("表1 非典型工作者人數（已人工修正）");
+        assertThat(fullAfter.path("facts")).hasSize(1);
+        assertThat(fullAfter.path("facts").get(0).path("value").decimalValue()).isEqualByComparingTo("500");
+        assertThat(fullAfter.path("facts").get(0).path("stdValue").decimalValue()).isEqualByComparingTo("500000");
     }
 
     private static JsonNode json(ResultActions r) throws Exception {

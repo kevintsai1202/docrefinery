@@ -22,9 +22,9 @@ services:
       DOCLING_SERVE_ENABLE_UI: "false"
     restart: unless-stopped
 
-  # 主儲存（M2 起使用）：PostgreSQL + pgvector
+  # 主儲存（M2 起使用）：PostgreSQL 18 + pgvector 0.8.7
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.7-pg18
     ports:
       # 主機 5432 已被其他專案的 postgres 容器占用，預設對外 5433
       - "${POSTGRES_HOST_PORT:-5433}:5432"
@@ -33,7 +33,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-docrefinery}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-docrefinery}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # PostgreSQL 18 起官方映像 PGDATA 為 /var/lib/postgresql/18/docker，需掛載上層目錄
+      - pgdata:/var/lib/postgresql
     restart: unless-stopped
 
   # 物件儲存（M2 起存放原始檔）：RustFS，S3 相容、Apache 2.0。

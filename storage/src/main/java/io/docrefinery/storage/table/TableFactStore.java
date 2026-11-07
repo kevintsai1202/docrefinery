@@ -24,6 +24,8 @@ public class TableFactStore {
 
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
     };
+    private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {
+    };
     /** 領域代號只允許小寫英數與連字號（用於檢視名稱）。 */
     private static final Pattern DOMAIN_ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,40}");
 
@@ -354,6 +356,174 @@ public class TableFactStore {
                         rs.getString("unit"), rs.getBigDecimal("value"), rs.getString("raw"), rs.getBoolean("valid"),
                         rs.getString("issue")))
                 .list();
+    }
+
+    /**
+     * 查詢專案內所有文件的表格摘要清單（供檢視器「附件清單」使用）。
+     *
+     * @param projectId 專案 id
+     * @return 專案內所有已入庫的表格明細清單
+     */
+    public List<TableDetail> tablesByProject(UUID projectId) {
+        return jdbc.sql("""
+                SELECT t.id, t.document_id, t.parsed_id, d.project_id, d.source_name, t.ordinal, t.page_no, t.block_id,
+                    t.title, t.unit, t.table_type, t.type_source, t.type_confidence, t.category_code,
+                    t.category_source, t.category_confidence, t.header_rows, t.label_cols, t.fact_count,
+                    t.invalid_count, t.issues, t.align_issues, t.needs_review
+                FROM doc_table t
+                JOIN document d ON d.id = t.document_id
+                WHERE d.project_id = ?
+                ORDER BY d.created_at DESC, d.source_name ASC, t.ordinal ASC
+                """).param(projectId)
+                .query((rs, n) -> mapTableDetail(rs))
+                .list();
+    }
+
+    /**
+     * 依表格 id 查詢單一表格的完整詮釋資料與所屬文件資訊。
+     *
+     * @param tableId 表格 id
+     * @return 表格明細，不存在時回傳 empty
+     */
+    public Optional<TableDetail> tableDetail(UUID tableId) {
+        return jdbc.sql("""
+                SELECT t.id, t.document_id, t.parsed_id, d.project_id, d.source_name, t.ordinal, t.page_no, t.block_id,
+                    t.title, t.unit, t.table_type, t.type_source, t.type_confidence, t.category_code,
+                    t.category_source, t.category_confidence, t.header_rows, t.label_cols, t.fact_count,
+                    t.invalid_count, t.issues, t.align_issues, t.needs_review
+                FROM doc_table t
+                JOIN document d ON d.id = t.document_id
+                WHERE t.id = ?
+                """).param(tableId)
+                .query((rs, n) -> mapTableDetail(rs))
+                .optional();
+    }
+
+    /**
+     * 依表格 id 查詢所有事實明細（含資料庫主鍵與對齊欄位，供檢視與編輯使用）。
+     *
+     * @param tableId 表格 id
+     * @return 事實明細清單（依列、欄排序）
+     */
+    public List<FactDetail> factDetails(UUID tableId) {
+        return jdbc.sql("""
+                SELECT id, row_no, col_no, row_labels, col_labels, period, unit, value, raw, valid, issue,
+                    dimensions, is_total, std_value, std_unit, indicator
+                FROM table_fact WHERE table_id = ? ORDER BY row_no, col_no, id
+                """).param(tableId)
+                .query((rs, n) -> {
+                    String dimsJson = rs.getString("dimensions");
+                    Map<String, String> dims = (dimsJson == null || dimsJson.isBlank())
+                            ? Map.of()
+                            : json.readValue(dimsJson, STRING_MAP);
+                    return new FactDetail(
+                            rs.getLong("id"),
+                            rs.getInt("row_no"),
+                            rs.getInt("col_no"),
+                            json.readValue(rs.getString("row_labels"), STRING_LIST),
+                            json.readValue(rs.getString("col_labels"), STRING_LIST),
+                            rs.getString("period"),
+                            rs.getString("unit"),
+                            rs.getBigDecimal("value"),
+                            rs.getString("raw"),
+                            rs.getBoolean("valid"),
+                            rs.getString("issue"),
+                            dims,
+                            rs.getBoolean("is_total"),
+                            rs.getBigDecimal("std_value"),
+                            rs.getString("std_unit"),
+                            rs.getString("indicator"));
+                })
+                .list();
+    }
+
+    /**
+     * 人工修正表格詮釋資料與事實明細：更新 doc_table、整批更新 table_fact，並將所屬文件的對齊狀態重設為 PENDING。
+     *
+     * @param tableId      表格 id
+     * @param title        修正後的表名
+     * @param unit         修正後的表格單位
+     * @param tableType    修正後的表格版面類型
+     * @param categoryCode 修正後的專案表格種類代碼
+     * @param needsReview  是否仍待人工確認
+     * @param facts        修正後的事實清單
+     * @return 若表格存在並完成更新則回傳所屬文件 id，否則回傳 empty
+     */
+    @Transactional
+    public Optional<UUID> updateTableAndFacts(UUID tableId, String title, String unit, String tableType,
+                                              String categoryCode, boolean needsReview, List<FactRow> facts) {
+        Optional<UUID> docIdOpt = jdbc.sql("SELECT document_id FROM doc_table WHERE id = ? FOR UPDATE")
+                .param(tableId)
+                .query(UUID.class)
+                .optional();
+        if (docIdOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        UUID documentId = docIdOpt.get();
+        List<FactRow> safeFacts = facts == null ? List.of() : facts;
+        long invalidCount = safeFacts.stream().filter(f -> !f.valid()).count();
+
+        jdbc.sql("""
+                UPDATE doc_table
+                SET title = :title,
+                    unit = :unit,
+                    table_type = :tableType,
+                    category_code = :categoryCode,
+                    fact_count = :factCount,
+                    invalid_count = :invalidCount,
+                    needs_review = :needsReview
+                WHERE id = :id
+                """)
+                .param("title", title == null || title.isBlank() ? null : title.strip())
+                .param("unit", unit == null || unit.isBlank() ? null : truncate(unit.strip(), 64))
+                .param("tableType", tableType == null || tableType.isBlank() ? null : tableType.strip())
+                .param("categoryCode", categoryCode == null || categoryCode.isBlank() ? null : categoryCode.strip())
+                .param("factCount", safeFacts.size())
+                .param("invalidCount", (int) invalidCount)
+                .param("needsReview", needsReview)
+                .param("id", tableId)
+                .update();
+
+        jdbc.sql("DELETE FROM table_fact WHERE table_id = ?").param(tableId).update();
+        insertFacts(tableId, documentId, safeFacts);
+
+        // 重設該文件的對齊狀態為 PENDING，讓 TableAlignWorker 依修正後的標籤與數值重新對齊維度與標準單位
+        jdbc.sql("""
+                UPDATE document SET align_status = 'PENDING', align_error = NULL
+                WHERE id = ?
+                """).param(documentId).update();
+
+        return Optional.of(documentId);
+    }
+
+    /** 將 ResultSet 映射為 TableDetail 物件。 */
+    private TableDetail mapTableDetail(java.sql.ResultSet rs) throws java.sql.SQLException {
+        String issuesJson = rs.getString("issues");
+        String alignIssuesJson = rs.getString("align_issues");
+        return new TableDetail(
+                rs.getObject("id", UUID.class),
+                rs.getObject("document_id", UUID.class),
+                rs.getObject("parsed_id", UUID.class),
+                rs.getObject("project_id", UUID.class),
+                rs.getString("source_name"),
+                rs.getInt("ordinal"),
+                rs.getInt("page_no"),
+                rs.getString("block_id"),
+                rs.getString("title"),
+                rs.getString("unit"),
+                rs.getString("table_type"),
+                rs.getString("type_source"),
+                rs.getDouble("type_confidence"),
+                rs.getString("category_code"),
+                rs.getString("category_source"),
+                (Double) rs.getObject("category_confidence"),
+                rs.getInt("header_rows"),
+                rs.getInt("label_cols"),
+                rs.getInt("fact_count"),
+                rs.getInt("invalid_count"),
+                issuesJson == null || issuesJson.isBlank() ? List.of() : json.readValue(issuesJson, STRING_LIST),
+                alignIssuesJson == null || alignIssuesJson.isBlank() ? List.of() : json.readValue(alignIssuesJson, STRING_LIST),
+                rs.getBoolean("needs_review"));
     }
 
     /**

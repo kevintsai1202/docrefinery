@@ -11,7 +11,11 @@ pipeline 是解析之後的**確定性**處理流程，由設定檔驅動，不�
 - `index`：`ChunkIndexer` 依序做切塊 → 向量化 → 透過 `DocumentChunkStore.replaceChunks` 整批寫入。
 - `search`：`HybridSearch` 在指定範圍內合併兩軌結果：兩軌都命中的排最前，其次只中向量的，最後只中關鍵字的。`TieredSearch` 是多層檢索：依專案＋議題 → 專案 → 全庫由窄到寬查，再用 Jev 重排。
 - `classify`：`ChunkClassifier` 為每個切塊送一題 Jev Choice，選項是專案議題加「其他」；歸到「其他」或信心低於門檻的標為待審。
-- 之後（M3）：表格分類、欄位對齊、正規化、驗證；Jev 重排、報告×議題摘要。
+- `summary`：`TopicSummarizer` 依「報告×議題」做分段摘要（超過上限時 map-reduce），經引用白名單過濾後由 Jev Noul 檢查來源支持度。
+- `figure`：`FigureCaptionEnricher` 從全文抽取圖式說明配對回圖片區塊。
+- `table`：`TableExtractor`、`TableNormalizer`、`TableClassifier`、`TableNumbers`（表格抽取、一格一筆正規化、數值與期間解析、規則＋Jev 型態分類）。
+- `table/align`：`TableCategorizer`（歸入專案表格種類）、`TableAligner`（列／欄標籤對齊標準維度值、單位倍率換算、抽離指標名稱與未匹配標籤）、`IndicatorName`（清理指標雜訊）、`LabelKey`（標籤正規化鍵）。
+- `table/query`：`IndicatorResolver`（查詢前依雙字組重疊度初篩指標候選＋Jev 是非題打分，決定自動採用或請使用者選擇）。
 
 **不放這裡**
 - Spring 設定與排程。組裝在 api 的 `AiConfig`，背景建索引在 api 的 `IndexWorker`。
@@ -40,7 +44,7 @@ mvn -pl api -am clean verify "-Dtest=NoSuch*" "-Dsurefire.failIfNoSpecifiedTests
 - 標題會更新標題路徑。Docling 的標題層級常為 null，此時視為第 1 層。標題文字會併入其後的第一個切塊；若標題在頁尾或文件結尾、後面沒有正文，它就自成一塊，留在原頁；標題路徑仍延續到下一頁。
 - 正文累積到 `maxChars`（預設 800）就切。**換頁一定切**，讓正文切塊的頁碼只有一頁、溯源明確；表格以起始頁為準。
 - 單一段落超過上限時（OCR 頁常整頁一段），依句末標點 `。！？；` 和換行再切，同一個 Block id 會出現在多個切塊。
-- 表格自成一塊。緊接其後的重複表名 CAPTION 與附註會併入；附註指 `FOOTNOTE`，或以 `ChunkerOptions.tableNotePrefixes` 開頭的段落（預設：資料來源、說明、附註、註、單位）。這些前綴屬行業慣例，之後改由 Industry Profile 提供。
+- 表格自成一塊（`ChunkKind.TABLE`）。`ChunkerOptions.tableSummaryOnly`（預設 `true`）開啟時，表格切塊只輸出「表名、欄標題、列標籤（最多 40 個）與列欄數提示」，不放數值（避免拿向量文字回答數字；檢索命中時由 API 引導改走結構化表格資料查詢）。緊接其後的重複表名 CAPTION 與附註會併入；附註指 `FOOTNOTE`，或以 `ChunkerOptions.tableNotePrefixes` 開頭的段落（預設：資料來源、說明、附註、註、單位）。這些前綴可在設定頁調整。
 - 有圖說的圖片自成一塊，內容為「圖：圖說」；沒有圖說的圖片會略過，因為沒有可檢索的文字。
 - **覆蓋率檢查**以「頁碼:Block id」比對：每個 Block 都必須在某個切塊或略過清單中，否則丟 `ChunkCoverageException`，該文件不入庫。
 - 送去向量化的是 `embeddingText()`，也就是「標題路徑 + 換行 + 內容」。
@@ -95,11 +99,16 @@ mvn -pl api -am clean verify "-Dtest=NoSuch*" "-Dsurefire.failIfNoSpecifiedTests
 - 從全文找圖式說明（「FIG. N is …」「圖N為…。」），依圖號配到圖片；圖號取自圖說、圖內文字或同頁短文字（含 OCR 倒序「20 FIG.」）。圖說格式：`FIG. N（類型）：說明　圖內標示：…`。內容全取自原文，不用視覺模型。
 - 須在分批合併後執行；重建 Page 用 `page.withBlocks`。
 
-## 表格入庫（`table/`，M3）
+## 表格入庫、維度對齊與指標解析（`table/`，M3）
 
-- 規則（`TableRules`：單位樣式、標籤單位字、表名樣式、類型）全由呼叫端傳入（來自設定頁），pipeline 不寫死行業用字。
-- `TableExtractor`：逐表依規則的表名樣式找表名與附近文字 → `TableNormalizer` 轉一格一筆事實並驗證 → `TableClassifier` 分類（領域規則優先，判不了才問 Jev，Jev 可為 null）。
-- `TableNormalizer` 處理：多層表頭成欄標籤路徑、分組列（只有第一格有字）成上層列標籤、年度標籤欄（「６９年｜1980」）、空白千分位、全形數字、缺值記號、引擎把多列併成一格（依列標籤年份數拆，切法唯一才拆）。
-- 驗證：無法解析為單一數值、合併列拆不開、百分比超過 100 → `valid=false`；表格有問題或分類不確定 → `needsReview`。單位優先序：列標籤 → 欄標籤 → 表格「單位：」。
-- 曾試「數值遠大於同欄中位數視為合併」，總計列會大量誤判，已移除。
-- fixture：`src/test/resources/table/gov-tables.json`（`samples/raw/gov-tables.pdf` 的解析結果）。
+- 規則（`TableRules`：單位樣式、標籤單位字、表名樣式、類型、彙總字樣、單位換算倍率）全由呼叫端傳入（來自設定頁），pipeline 不寫死行業用字。
+- **抽取與正規化（`TableExtractor`、`TableNormalizer`）**：逐表依規則的表名樣式找表名與附近文字 → `TableNormalizer` 轉一格一筆事實並驗證 → `TableClassifier` 分類（領域規則優先，判不了才問 Jev，Jev 可為 null）。
+  - `TableNormalizer` 處理：多層表頭成欄標籤路徑、分組列（只有第一格有字）成上層列標籤、年度標籤欄（「６９年｜1980」）、空白千分位、全形數字、缺值記號、引擎把多列併成一格（依列標籤年份數拆，切法唯一才拆）。
+  - 驗證：無法解析為單一數值、合併列拆不開、百分比超過 100 → `valid=false`；表格有問題或分類不確定 → `needsReview`。單位優先序：列標籤 → 欄標籤 → 表格「單位：」。
+  - 曾試「數值遠大於同欄中位數視為合併」，總計列會大量誤判，已移除。
+  - fixture：`src/test/resources/table/gov-tables.json`（`samples/raw/gov-tables.pdf` 的解析結果）。
+- **表格種類與維度對齊（`table/align/`，M3 階段 B）**：
+  - `TableCategorizer`：依專案定義的 `CategoryRow` 關鍵字比對表名與標籤；未命中則沿用同文件多數表格的種類；仍無法決定才問 Jev Choice。
+  - `TableAligner`：依專案的 `DimensionRow` 與標準值／同義詞字典（經 `LabelKey` 正規化），將每格的列／欄標籤對齊到 `dimensions`（維度代碼 → 標準值）。處理分組列提示（如「年齡」提示下一層標籤屬年齡組）、單位字黏附（「男性(千人)」）、表頭維度名黏附（「性女」→ 性別＝女）、縣市改制（`replacedBy` 寫入標準值，原值另存 `<代碼>_published`）與單位倍率換算（`stdValue`、`stdUnit`）。
+  - `IndicatorName`：對不到維度、也不是期間／單位／彙總的標籤，清理掉英文對照、括號單位、期間、拆字空白與編號後串接為 `indicator`（指標名稱），供跨表彙總分組；同時將未匹配標籤彙整為 `Unmatched` 寫入 `alignment_candidate`。
+- **指標解析（`table/query/IndicatorResolver`）**：查詢前先將問題與專案指標清單做字元雙字組（Dice）重疊度排序取前 N 個候選，再平行送 Jev Noul 評分；最高分達 `threshold` 且領先第二名達 `margin` 才自動採用（`autoSelected=true`），否則回傳候選清單供使用者或 AI 選擇。

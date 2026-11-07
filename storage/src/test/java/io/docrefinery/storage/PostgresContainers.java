@@ -10,7 +10,7 @@ public final class PostgresContainers {
 
     /** 與 deploy/docker-compose.yml 相同的映像。 */
     public static final DockerImageName IMAGE =
-            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres");
+            DockerImageName.parse("pgvector/pgvector:0.8.7-pg18").asCompatibleSubstituteFor("postgres");
 
     private PostgresContainers() {
     }

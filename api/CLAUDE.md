@@ -1,22 +1,23 @@
 # docrefinery-api — 模組指引
 
-跨模組規則見 [../CLAUDE.md](../CLAUDE.md)。本模組是 Spring Boot 應用，組裝 core、adapters、storage。
+跨模組規則見 [../CLAUDE.md](../CLAUDE.md)。本模組是 Spring Boot 應用，組裝 core、adapters、storage、llm、pipeline。
 
 ## 責任與邊界
 
 **放這裡**
 - 應用進入點 `io.docrefinery.DocrefineryApplication`（放根套件，讓自動設定掃到 storage 的實體與 Repository）。
-- 設定 `DocrefineryProperties`（`docrefinery.*`）與 Bean 組裝 `InfrastructureConfig`（解析引擎、物件儲存、Clock）。
-- REST：`DocumentController`、`TaskController`。
-- 上傳受理 `DocumentIntakeService`、任務交易 `TaskTransactions`、背景 worker `ParseWorker` + `ParseWorkerScheduler`、圖片另存 `ImageOffloader`。
+- 設定 `DocrefineryProperties`（`docrefinery.*`）、`AiProperties`（`docrefinery.ai.*`）、執行期設定 `RuntimeSettings`／`SettingsRegistry`，以及 Bean 組裝 `InfrastructureConfig`、`AiConfig`、`TableConfig`、`SettingsConfig`。
+- REST：`DocumentController`、`TaskController`、`ProjectController`、`ProjectSchemaController`、`SearchController`、`SettingsController`、`TableController`、`DataQueryController`。
+- 上傳受理 `DocumentIntakeService`、任務交易 `TaskTransactions`、6 個背景 worker（`ParseWorker`、`IndexWorker`、`ClassifyWorker`、`SummarizeWorker`、`TableWorker`、`TableAlignWorker`）與各自的 Scheduler、圖片另存 `ImageOffloader`。
+- 靜態前端頁面（`src/main/resources/static/`）：線上檢視工具 `/viewer/index.html`、專案與待審頁 `/projects/index.html`、表格種類與維度定義頁 `/projects/schema.html`、執行期設定頁 `/settings/index.html`。
 
 **不放這裡**
-- 引擎轉換邏輯（adapters）、資料表與 Repository（storage）、資料結構（core）。
-- 點數（M2b）、LLMGateway（M2c）、清洗入庫（M3）尚未實作。
+- 引擎轉換邏輯（adapters）、資料表與 Repository／Store（storage）、資料結構（core）、AI 出境閘道實作（llm）、切塊／歸類／摘要／表格正規化與對齊演算法（pipeline）。
+- 點數 Gateway（M2b）、Embabel 稽核（M3 `audit`）與 MCP Server（M4 `mcp`）尚未實作。
 
 ## 相依
 
-core、adapters、storage；spring-boot-starter-webmvc、spring-boot-starter-validation。
+core、adapters、storage、llm、pipeline；spring-boot-starter-webmvc、spring-boot-starter-validation。
 
 ## 建置、測試、執行（PowerShell 7，於專案根目錄）
 
@@ -70,7 +71,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 | GET | `/api/v1/documents/{id}/preview` | 302 轉到線上檢視工具 `/viewer/index.html?doc={id}` |
 | GET | `/api/v1/documents/{id}/images/{file}` | 抽出的圖片；`file` 須符合 `p{頁}-{序號}.{副檔名}`，否則 400 |
 
-背景 worker 有四個：解析、建索引（需 Voyage 金鑰）、議題歸類（需 Jev 與 Voyage 金鑰）、報告×議題摘要（需 LLM、Jev、Voyage 金鑰），共用 `docrefinery.worker.enabled` 與輪詢間隔。議題歸類只處理「專案有議題、解析結果已建索引」的文件；專案議題一改，專案內文件會重新排入。
+背景 worker 有六個：解析（`ParseWorker`）、建索引（`IndexWorker`，需 Voyage 金鑰）、議題歸類（`ClassifyWorker`，需 Jev 與 Voyage 金鑰）、報告×議題摘要（`SummarizeWorker`，需 LLM、Jev、Voyage 金鑰）、表格入庫（`TableWorker`）、表格維度對齊（`TableAlignWorker`），共用 `docrefinery.worker.enabled`（及設定頁 `worker.enabled`）與輪詢間隔。議題歸類只處理「專案有議題、解析結果已建索引」的文件；專案議題一改，專案內文件會重新排入。表格對齊在表格入庫完成（`EXTRACTED`）後觸發；專案種類與維度定義一改，專案內已入庫文件會重設 `align_status=PENDING` 重新對齊。
 
 **執行期設定**（設定頁 `/settings/index.html`）：門檻、上限、開關存在 DB（V10 `setting_value`、`setting_audit`），取值順序是專案覆寫 → 全域 → application.yml 預設，元件每次處理時讀 `RuntimeSettings`，改了立即生效。清單在 `SettingsRegistry`（唯一來源）；切塊與 AI 呼叫參數只能全域。啟動才讀的基礎設定與金鑰只唯讀顯示（`ReadOnlySettings` 明確白名單，不以反射傾印）。application.yml 的 `worker.enabled` 是總開關：false 時排程完全不查 DB（測試用），true 時再看設定頁的開關。
 

@@ -37,7 +37,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ### PostgreSQL + pgvector（M2 起使用）
 
-- 映像 `pgvector/pgvector:pg17`，資料存在具名 volume `pgdata`。
+- 映像 `pgvector/pgvector:0.8.7-pg18`（PostgreSQL 18 + pgvector 0.8.7），資料存在具名 volume `pgdata`（掛載於 `/var/lib/postgresql`，因 PG 18 官方映像的 `PGDATA` 為 `/var/lib/postgresql/18/docker`）。
 - 本機 5432 已被其他專案的 `postgres-vector-db` 容器占用，預設對外 5433。
 
 ### RustFS（S3 相容物件儲存，M2 起存放原始檔）
