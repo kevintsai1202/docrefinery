@@ -48,7 +48,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 
 | 方法 | 路徑 | 說明 |
 | --- | --- | --- |
-| POST | `/api/v1/documents`（multipart `file`） | 上傳，回 202 `{documentId, projectId, task}`。文件 id 當下就有（每次上傳一份新文件）；快取命中時 task 直接 PARSED，同檔進行中則共用既有任務 |
+| POST | `/api/v1/documents`（multipart `file`） | 上傳，回 202 `{documentId, projectId, task}`。文件 id 當下就有。**重複檔案不上傳**：同專案已有同內容（SHA-256）的文件時不新增，回 200、`duplicate: true` 與既有文件；同檔加入其他專案則新增文件，但共用解析結果、切塊與向量，各專案的議題歸類獨立；快取命中時 task 直接 PARSED，同檔進行中則共用既有任務 |
 | GET | `/api/v1/tasks/{id}` | 狀態、進度（`pagesDone`／`totalPages`）、嘗試次數、`lastError`、`parsedDocumentId`（解析結果，同內容的上傳共用） |
 | GET | `/api/v1/domains` | 可選的領域（`profiles/*.yaml`） |
 | GET／POST | `/api/v1/projects` | 列出／建立專案 `{name, domain}`（名稱重複 409、未知領域 400） |

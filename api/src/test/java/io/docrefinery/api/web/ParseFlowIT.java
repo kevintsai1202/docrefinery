@@ -3,6 +3,7 @@ package io.docrefinery.api.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,6 +47,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -96,6 +98,8 @@ class ParseFlowIT {
 
     @Autowired
     MockMvc mvc;
+    @Autowired
+    org.springframework.jdbc.core.simple.JdbcClient jdbc;
     @Autowired
     ParseWorker worker;
     @Autowired
@@ -192,35 +196,71 @@ class ParseFlowIT {
                 .andExpect(status().isBadRequest());
     }
 
-    /** 同一份檔案再上傳：解析快取命中，直接 PARSED、指向同一份結果，不呼叫引擎。 */
+    /** 同一份檔案加入另一個專案：新文件、解析快取命中直接 PARSED，不呼叫引擎。 */
     @Test
-    void reuploadHitsCache() throws Exception {
+    void reuploadToAnotherProjectHitsCache() throws Exception {
         byte[] file = pdf(3, "cache");
         JsonNode first = upload(file);
         worker.runOnce();
         parser.calls.clear();
+        String other = JSON.readTree(mvc.perform(post("/api/v1/projects").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"另一專案\",\"domain\":\"gov-statistics\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("id").asString();
 
-        JsonNode second = upload(file);
+        // 同一檔案加入另一個專案：新文件，解析結果（與切塊、向量）共用，不重新解析
+        JsonNode second = JSON.readTree(mvc.perform(multipart("/api/v1/documents")
+                        .file(new MockMultipartFile("file", "report.pdf", "application/pdf", file))
+                        .param("projectId", other))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
 
+        assertThat(second.path("duplicate").asBoolean()).isFalse();
         assertThat(second.path("task").path("status").asString()).isEqualTo("PARSED");
-        assertThat(second.path("task").path("parsedDocumentId").asString()).isNotBlank();
-        // 每次上傳是不同的文件，解析結果共用
+        assertThat(second.path("task").path("parsedDocumentId").asString())
+                .isEqualTo(getTask(first.path("task").path("id").asString()).path("parsedDocumentId").asString());
         assertThat(second.path("documentId").asString()).isNotEqualTo(first.path("documentId").asString());
         mvc.perform(get("/api/v1/documents/{id}", second.path("documentId").asString())).andExpect(status().isOk());
         assertThat(worker.runOnce()).isFalse();
         assertThat(parser.calls).isEmpty();
     }
 
-    /** 排隊中再上傳同一份：回傳同一個任務，不重複建立。 */
+    /** 同專案重複上傳，但既有文件的解析結果是舊結構版本：沿用同一文件 id，改指向新的解析任務重新解析。 */
     @Test
-    void duplicateUploadWhileQueuedReturnsSameTask() throws Exception {
+    void duplicateWithOutdatedParseIsReparsedUnderSameDocument() throws Exception {
+        byte[] file = pdf(2, "outdated");
+        JsonNode first = upload(file);
+        worker.runOnce();
+        jdbc.sql("UPDATE parsed_document SET schema_version = '0.9' WHERE source_sha256 = ?")
+                .param(first.path("task").path("sourceSha256").asString()).update();
+
+        JsonNode second = JSON.readTree(mvc.perform(multipart("/api/v1/documents")
+                        .file(new MockMultipartFile("file", "report.pdf", "application/pdf", file)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+        assertThat(second.path("duplicate").asBoolean()).isTrue();
+        assertThat(second.path("documentId").asString()).isEqualTo(first.path("documentId").asString());
+        assertThat(second.path("task").path("id").asString()).isNotEqualTo(first.path("task").path("id").asString());
+        assertThat(second.path("task").path("status").asString()).isEqualTo("QUEUED");
+        assertThat(worker.runOnce()).isTrue();
+        mvc.perform(get("/api/v1/documents/{id}", first.path("documentId").asString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schemaVersion").value(UnifiedDoc.CURRENT_SCHEMA_VERSION));
+    }
+
+    /** 同專案再上傳同一份（即使檔名不同）：回傳既有文件與任務，不新增。 */
+    @Test
+    void duplicateInSameProjectReturnsExistingDocument() throws Exception {
         byte[] file = pdf(2, "dup");
 
         JsonNode first = upload(file);
-        JsonNode second = upload(file);
+        // 同專案、同內容：不新增文件，回 200 與既有文件（原則：重複檔案不上傳）
+        JsonNode second = JSON.readTree(mvc.perform(multipart("/api/v1/documents")
+                        .file(new MockMultipartFile("file", "改名.pdf", "application/pdf", file)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
 
+        assertThat(second.path("duplicate").asBoolean()).isTrue();
+        assertThat(second.path("documentId").asString()).isEqualTo(first.path("documentId").asString());
         assertThat(second.path("task").path("id").asString()).isEqualTo(first.path("task").path("id").asString());
-        assertThat(second.path("documentId").asString()).isNotEqualTo(first.path("documentId").asString());
+        assertThat(first.path("duplicate").asBoolean()).isFalse();
     }
 
     /** 第二批失敗：退回排隊、進度停在第 5 頁；重跑時只從第 6 頁續解析。 */

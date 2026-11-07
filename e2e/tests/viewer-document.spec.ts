@@ -16,7 +16,8 @@ async function uploadAndWait(request: APIRequestContext): Promise<string> {
       file: { name: 'p16-17.pdf', mimeType: 'application/pdf', buffer: readFileSync(SAMPLE) },
     },
   });
-  expect(upload.status()).toBe(202);
+  // 首次上傳 202；同專案已有同一檔案時回 200 與既有文件（重複檔案不上傳）
+  expect([200, 202]).toContain(upload.status());
   // 上傳當下就有文件 id；解析進度看任務
   const body = await upload.json();
   const documentId: string = body.documentId;

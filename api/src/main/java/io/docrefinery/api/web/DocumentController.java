@@ -46,8 +46,9 @@ public class DocumentController {
      * @param documentId 文件 id（之後查詢、檢視、稽核都用它）
      * @param projectId  所屬專案
      * @param task       解析任務（輪詢 /api/v1/tasks/{id} 看進度）
+     * @param duplicate  同專案已有同內容的文件：未新增，documentId 為既有文件（回 200 而非 202）
      */
-    public record UploadResponse(UUID documentId, UUID projectId, TaskView task) {
+    public record UploadResponse(UUID documentId, UUID projectId, TaskView task, boolean duplicate) {
     }
 
     private final DocumentIntakeService intake;
@@ -87,8 +88,9 @@ public class DocumentController {
         try {
             UploadOutcome o = intake.submit(file.getOriginalFilename(), file.getContentType(), file.getBytes(),
                     project);
-            return ResponseEntity.status(HttpStatus.ACCEPTED)
-                    .body(new UploadResponse(o.documentId(), o.projectId(), o.task()));
+            boolean duplicate = o.kind() == UploadOutcome.Kind.DUPLICATE;
+            return ResponseEntity.status(duplicate ? HttpStatus.OK : HttpStatus.ACCEPTED)
+                    .body(new UploadResponse(o.documentId(), o.projectId(), o.task(), duplicate));
         } catch (UploadPolicy.UnsupportedUploadException e) {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, e.getMessage());
         } catch (UploadPolicy.UploadTooLargeException e) {

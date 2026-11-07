@@ -64,6 +64,11 @@ public class DocumentEntity {
         return d;
     }
 
+    /** 改指向新的解析任務（舊解析結構版本過期或失敗時重新解析，文件 id 不變）。 */
+    public void relinkTask(UUID newTaskId) {
+        this.taskId = newTaskId;
+    }
+
     public UUID getId() {
         return id;
     }

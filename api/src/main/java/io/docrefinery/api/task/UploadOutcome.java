@@ -19,6 +19,8 @@ public record UploadOutcome(UUID documentId, UUID projectId, TaskView task, Kind
         /** 同檔已有進行中的任務，回傳該任務。 */
         ALREADY_QUEUED,
         /** 解析快取命中，直接完成。 */
-        CACHE_HIT
+        CACHE_HIT,
+        /** 同專案已有同內容的文件：不新增，回傳既有文件（原則：重複檔案不上傳）。 */
+        DUPLICATE
     }
 }

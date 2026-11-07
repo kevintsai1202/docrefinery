@@ -50,7 +50,8 @@ public class TaskTransactions {
     }
 
     /**
-     * 登記一次上傳（原始檔已存入物件儲存）。依序判斷：解析快取命中 → 同檔進行中任務 → 建立新任務。
+     * 登記一次上傳（原始檔已存入物件儲存）。依序判斷：同專案已有同內容文件（回傳既有，不新增）→
+     * 解析快取命中 → 同檔進行中任務 → 建立新任務。
      *
      * @param engine    解析引擎名稱（快取鍵的一部分）
      * @param projectId 文件所屬專案
@@ -60,11 +61,38 @@ public class TaskTransactions {
                                         String objectKey, String engine, UUID projectId) {
         Instant now = clock.instant();
         String tenant = props.tenant();
+        // 原則：同專案的重複檔案（內容雜湊相同，不論檔名）不重複上傳，回傳既有文件
+        Optional<DocumentEntity> existing = uploads.findFirstByTenantIdAndProjectIdAndSourceSha256OrderByCreatedAtAsc(
+                tenant, projectId, sha256);
+        if (existing.isPresent()) {
+            DocumentEntity d = existing.get();
+            ParseTaskEntity task = load(d.getTaskId());
+            if (!needsReparse(task)) {
+                return new UploadOutcome(d.getId(), projectId, TaskView.of(task), UploadOutcome.Kind.DUPLICATE);
+            }
+            // 既有文件的解析失敗或結構版本過期：文件 id 不變，改指向新任務（快取命中或重新解析）
+            TaskOutcome t = resolveTask(sourceName, contentType, sizeBytes, sha256, objectKey, engine, tenant, now);
+            d.relinkTask(t.task().id());
+            uploads.save(d);
+            return new UploadOutcome(d.getId(), projectId, t.task(), UploadOutcome.Kind.DUPLICATE);
+        }
         TaskOutcome t = resolveTask(sourceName, contentType, sizeBytes, sha256, objectKey, engine, tenant, now);
         // 每次上傳都是一份新文件（即使任務或解析結果與先前的上傳共用）
         DocumentEntity doc = uploads.save(DocumentEntity.of(tenant, projectId, sourceName, contentType, sizeBytes,
                 sha256, t.task().id(), now));
         return new UploadOutcome(doc.getId(), projectId, t.task(), t.kind());
+    }
+
+    /** 既有任務是否需要重新解析：失敗，或解析結果不是目前的 UnifiedDoc 結構版本。 */
+    private boolean needsReparse(ParseTaskEntity task) {
+        if (task.getStatus() == TaskStatus.FAILED) {
+            return true;
+        }
+        if (task.getStatus() != TaskStatus.PARSED || task.getParsedDocumentId() == null) {
+            return false;
+        }
+        return documents.findHeaderById(task.getParsedDocumentId())
+                .map(h -> !UnifiedDoc.CURRENT_SCHEMA_VERSION.equals(h.schemaVersion())).orElse(true);
     }
 
     /** 上傳對應的任務與處理方式。 */
