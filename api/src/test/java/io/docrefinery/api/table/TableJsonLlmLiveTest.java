@@ -192,6 +192,51 @@ class TableJsonLlmLiveTest {
         }
     }
 
+    /** 圖表轉數據實驗的提示詞（一張圖可能有多個圖表，也可能根本不是數據圖）。 */
+    static final String CHART_PROMPT = """
+            這張圖片是 PDF 中被判定為圖表的區塊。請判斷它是否為呈現統計數據的圖表（長條圖、折線圖、圓餅圖等），
+            若是，把圖上的數據轉成表格。只輸出 JSON，不要其他文字：
+            {"isDataChart":true,"valuesLabeled":true,"charts":[{"title":"圖名","unit":"單位","header":[["項目","系列1",...]],"rows":[["類別","值1",...]]}]}
+            規則：
+            - 不是數據圖（例如工程圖、流程圖、照片）：{"isDataChart":false,"charts":[]}。
+            - 一張圖片裡有幾個圖表就輸出幾個 charts。
+            - valuesLabeled：圖上有直接標出數值為 true；需要從座標軸估讀為 false。
+            - 數值照圖上的字，不要換算；估讀時取最接近的數值。""";
+
+    /** 圖表轉數據實驗：logs/table-compare/charts.json 的 4 張圖（3 張政府統計圖、1 張被誤判的專利圖）。 */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "CHART_EXPERIMENT", matches = ".+")
+    void chartsToJson() throws Exception {
+        Path dir = Path.of("..", "logs", "table-compare");
+        JsonNode charts = json.readTree(Files.readString(dir.resolve("charts.json"), StandardCharsets.UTF_8));
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (JsonNode c : charts) {
+            String pdf = c.path("pdf").asString();
+            Path file = Files.exists(Path.of("..", "samples", "raw", pdf)) ? Path.of("..", "samples", "raw", pdf)
+                    : Path.of("..", "samples", "raw", "gov", pdf);
+            JsonNode b = c.path("bbox");
+            byte[] png;
+            try (io.docrefinery.adapters.pdf.PdfRegions r = io.docrefinery.adapters.pdf.PdfRegions.open(
+                    Files.readAllBytes(file))) {
+                png = r.cropPng(c.path("page").asInt(), new io.docrefinery.core.doc.BBox(b.path("x0").asDouble(),
+                        b.path("y0").asDouble(), b.path("x1").asDouble(), b.path("y1").asDouble()), 1568, 0.01);
+            }
+            Files.write(dir.resolve("img").resolve("chart-" + pdf + "-" + c.path("page").asInt() + ".png"), png);
+            long start = System.nanoTime();
+            String reply = gateway.textWithImage(ModelRole.EXTRACTION, "chart-json-experiment", CHART_PROMPT, png,
+                    "image/png", "chart-compare:" + pdf);
+            double secs = (System.nanoTime() - start) / 1e9;
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("seconds", Math.round(secs * 10) / 10.0);
+            r.put("reply", reply);
+            r.put("innerTexts", c.path("innerTexts"));
+            out.put(pdf + "#" + c.path("page").asInt(), r);
+            System.out.printf("CHART %s p%d %.1fs%n", pdf, c.path("page").asInt(), secs);
+        }
+        Files.writeString(dir.resolve("charts-llm.json"), json.writerWithDefaultPrettyPrinter().writeValueAsString(out),
+                StandardCharsets.UTF_8);
+    }
+
     /** 呼叫並計時，回傳 compare.py 的格式。 */
     private Map<String, Object> timed(java.util.function.Supplier<String> call) {
         long start = System.nanoTime();

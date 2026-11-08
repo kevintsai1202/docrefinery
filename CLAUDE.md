@@ -13,7 +13,7 @@
 
 1. **不改解析引擎原始碼**：docling-serve、MinerU 以官方容器 + HTTP 呼叫，不 fork、不魔改。效能靠 worker 水平擴充，不靠重寫。
 2. **解析在本地**：不使用 LlamaParse 等雲端解析 API。呼叫雲端 LLM 一律經 `LLMGateway`（M2 起）；送圖片時稽核只記圖片 SHA-256，不存圖片。
-   - 圖片可以送雲端模型（使用者 2026-11-08 決定取消「原檔與裁切圖片不出境」）。目前送圖的地方：摘要前的圖片篩選（`FigureFilter`，設定 `digest.figure-visual-fallback`）、掃描頁表格看圖重建（設定 `table.llm-extraction`）。
+   - 圖片可以送雲端模型（使用者 2026-11-08 決定取消「原檔與裁切圖片不出境」）。目前送圖的地方：摘要前的圖片篩選（`FigureFilter`，設定 `digest.figure-visual-fallback`）、掃描頁表格看圖重建（設定 `table.llm-extraction`）、圖表轉數據（設定 `table.chart-extraction`）。
 3. **`UnifiedDoc` 是唯一的跨模組文件格式**：解析之後的所有模組只認 `UnifiedDoc`，不得直接讀引擎原始 JSON。
 4. **主 pipeline 確定性、設定檔驅動**：解析、清洗、入庫不交給 agent 規劃器；Embabel 只用於稽核（audit）與查詢（mcp）。
 5. **行業差異寫在 Industry Profile YAML**，不寫死在程式。

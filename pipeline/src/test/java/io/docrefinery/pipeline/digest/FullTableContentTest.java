@@ -39,4 +39,21 @@ class FullTableContentTest {
         assertThat(out.get(0).id()).isEqualTo(table.id());
         assertThat(out.get(1)).isEqualTo(text);
     }
+
+    /** 圖片切塊附上圖表轉出的數據（一張圖多個圖表的 id「#/pictures/0#1」已在呼叫端合併到圖片 id）。 */
+    @Test
+    void imageChunksGetChartData() {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        DigestChunk image = new DigestChunk(id, 3, "IMAGE", "圖1 就業服務需求（長條圖）", java.util.List.of("一"), 2, 2,
+                java.util.List.of("#/pictures/0"));
+        DigestChunk text = new DigestChunk(java.util.UUID.randomUUID(), 4, "TEXT", "說明", java.util.List.of("一"), 2,
+                2, java.util.List.of("#/texts/5"));
+
+        java.util.List<DigestChunk> out = FullTableContent.withCharts(java.util.List.of(image, text),
+                java.util.Map.of("#/pictures/0", "- 全體｜占比：32.5"));
+
+        assertThat(out.get(0).content()).startsWith("圖1 就業服務需求").contains("圖表數據：\n- 全體｜占比：32.5");
+        assertThat(out.get(1)).isSameAs(text);
+        assertThat(FullTableContent.withCharts(java.util.List.of(image), java.util.Map.of()).get(0)).isSameAs(image);
+    }
 }

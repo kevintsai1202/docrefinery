@@ -304,7 +304,9 @@ public final class TableNormalizer {
             for (Pattern p : unitPatterns) {
                 Matcher m = p.matcher(TableNumbers.halfWidth(s));
                 if (m.find()) {
-                    return m.group(1).strip();
+                    // 「（單位：%）」這類括號包住的寫法：去掉多抓到的右括號
+                    String unit = m.group(1).strip();
+                    return unit.contains("(") || unit.contains("（") ? unit : unit.replaceAll("[)）\\]】」]+$", "");
                 }
             }
         }

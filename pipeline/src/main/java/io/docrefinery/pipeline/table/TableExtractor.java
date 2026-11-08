@@ -57,15 +57,20 @@ public class TableExtractor {
      */
     public List<ExtractedTable> extract(UnifiedDoc doc, TableRules rules, double ruleMinRatio, double reviewThreshold,
                                         String correlationId) {
-        return extract(doc, rules, ruleMinRatio, reviewThreshold, correlationId, null);
+        return extract(doc, rules, ruleMinRatio, reviewThreshold, correlationId, null, null);
     }
 
     /**
-     * 抽出整份文件的表格；rebuilder 不為 null 時，每張要處理的表先交給它重建（LLM 讀文字或看圖），回傳 null 表示沿用原表。
+     * 抽出整份文件的表格。
+     *
+     * @param rebuilder 不為 null 時，每張要處理的表先交給它重建（LLM 讀文字或看圖），回傳 null 表示沿用原表
+     * @param charts    不為 null 時，圖片交給它轉成表格（圖表轉數據），不是圖表回傳空清單
      */
     public List<ExtractedTable> extract(UnifiedDoc doc, TableRules rules, double ruleMinRatio, double reviewThreshold,
                                         String correlationId,
-                                        java.util.function.Function<TableBlock, LlmTableRebuilder.Result> rebuilder) {
+                                        java.util.function.Function<TableBlock, LlmTableRebuilder.Result> rebuilder,
+                                        java.util.function.Function<io.docrefinery.core.doc.ImageBlock,
+                                                List<ChartTableExtractor.Chart>> charts) {
         if (!rules.enabled()) {
             return List.of();
         }
@@ -83,6 +88,31 @@ public class TableExtractor {
             TableBlock lastOnPage = null;
             String lastTitle = null;
             for (int i = 0; i < blocks.size(); i++) {
+                if (charts != null && blocks.get(i) instanceof io.docrefinery.core.doc.ImageBlock img) {
+                    // 圖表轉數據：每個圖表當成一張表，正規化與分類同一般表格（不參與跨頁補列名）
+                    for (ChartTableExtractor.Chart chart : charts.apply(img)) {
+                        TableBlock t = chart.table();
+                        List<String> context = context(t, blocks, i);
+                        String title = t.caption() != null && !t.caption().isBlank() ? t.caption()
+                                : title(t, context, titles);
+                        NormalizedTable normalized = normalizer.normalize(t, context);
+                        List<String> issues = new ArrayList<>(normalized.issues());
+                        if (chart.issue() != null) {
+                            issues.add(chart.issue());
+                        }
+                        normalized = new NormalizedTable(normalized.unit(), normalized.headerRows(),
+                                normalized.labelCols(), withTitlePeriod(normalized.facts(), title,
+                                        (img.caption() == null ? "" : img.caption()) + " "
+                                                + String.join(" ", img.innerTexts())),
+                                issues);
+                        TableClassifier.Result result = classifier.classify(rules,
+                                input(title, t, normalized), ruleMinRatio, reviewThreshold, correlationId);
+                        boolean review = result.needsReview() || !normalized.issues().isEmpty();
+                        out.add(new ExtractedTable(page.pageNo(), t.id(), t.bbox(), title, normalized, result,
+                                review));
+                    }
+                    continue;
+                }
                 if (!(blocks.get(i) instanceof TableBlock found) || found.furniture()
                         || isTableOfContents(found.grid())) {
                     continue;
@@ -169,6 +199,26 @@ public class TableExtractor {
     }
 
     /** 表名：依規則的表名樣式順序，上下文中第一個符合的文字；都沒有就用 caption。 */
+    /**
+     * 圖表的期間：欄列標籤都沒有期間時，取圖表標題（其次圖說與圖內文字，例如圓餅圖旁的「民國114年10月」）的期間（例如「113年10月」→ 2024-10），整張圖表共用。
+     * 標籤本身有期間（時間序列圖）時不動。
+     */
+    static List<NormalizedFact> withTitlePeriod(List<NormalizedFact> facts, String title, String caption) {
+        if (facts.stream().anyMatch(f -> f.period() != null)) {
+            return facts;
+        }
+        String period = title == null ? null : TableNumbers.period(title);
+        if (period == null && caption != null) {
+            period = TableNumbers.period(caption);
+        }
+        if (period == null) {
+            return facts;
+        }
+        String p = period;
+        return facts.stream().map(f -> new NormalizedFact(f.row(), f.col(), f.rowLabels(), f.colLabels(), p, f.unit(),
+                f.value(), f.raw(), f.valid(), f.issue())).toList();
+    }
+
     /** 目錄的點線（引導線）：連續 5 個以上的點、全形點或刪節號。 */
     private static final Pattern LEADER = Pattern.compile("[.．…·]{5,}|…{2,}");
 

@@ -185,7 +185,8 @@ public class AiConfig {
             LlmGateway gateway, TextEmbedder embedder, ObjectProvider<JevClient> jev, RuntimeSettings settings,
             DocrefineryProperties props, AiProperties ai, Clock clock,
             io.docrefinery.storage.ai.AiResultCacheStore cacheStore, ParsedDocumentRepository parsedDocuments,
-            io.docrefinery.core.storage.ObjectStore objects) {
+            io.docrefinery.core.storage.ObjectStore objects,
+            io.docrefinery.storage.table.TableFactStore tableFacts) {
         io.docrefinery.pipeline.digest.CachedDigestCalls.Cache cache =
                 io.docrefinery.pipeline.digest.CachedDigestCalls.of(cacheStore, clock);
         // 有 Jev 才做品質檢查；稽核紀錄帶解析結果 id；結果快取由設定 ai.result-cache 即時開關
@@ -214,6 +215,8 @@ public class AiConfig {
                             parsedDocuments.findById(id).orElseThrow().getContent());
                     java.util.List<io.docrefinery.storage.chunk.ChunkDigestStore.DigestChunk> full =
                             io.docrefinery.pipeline.digest.FullTableContent.apply(chunks, doc, settings.chunkerOptions());
+                    // 圖片切塊附上圖表轉出的數據（圖表轉數據），摘要才看得到圖上的數值
+                    full = io.docrefinery.pipeline.digest.FullTableContent.withCharts(full, tableFacts.chartTexts(id));
                     // 圖片只留含關鍵數據的（Jev 只看圖片切塊的文字；設定 digest.figure-filter／figure-threshold）
                     JevClient j = jev.getIfAvailable();
                     if (j == null || !settings.getBool("digest.figure-filter", null)) {

@@ -8,6 +8,8 @@ import io.docrefinery.core.storage.ObjectStore;
 import io.docrefinery.llm.audit.AiCallRecord;
 import io.docrefinery.llm.chat.LlmGateway;
 import io.docrefinery.llm.chat.ModelRole;
+import io.docrefinery.core.doc.ImageBlock;
+import io.docrefinery.pipeline.table.ChartTableExtractor;
 import io.docrefinery.pipeline.table.LlmTableRebuilder;
 import io.docrefinery.storage.ai.AiResultCacheStore;
 import java.io.IOException;
@@ -31,6 +33,7 @@ public class TableLlmSupport {
     static final int MAX_IMAGE_SIDE = 1568;
     private static final String PURPOSE_TEXT = "table-rebuild-text";
     private static final String PURPOSE_IMAGE = "table-rebuild-image";
+    private static final String PURPOSE_CHART = "chart-extract";
 
     private final JdbcClient jdbc;
     private final ObjectStore objects;
@@ -41,6 +44,7 @@ public class TableLlmSupport {
     /** LLM 模型名稱（快取鍵的一部分）。 */
     private final String model;
     private final LlmTableRebuilder rebuilder = new LlmTableRebuilder();
+    private final ChartTableExtractor charts = new ChartTableExtractor();
 
     public TableLlmSupport(JdbcClient jdbc, ObjectStore objects, LlmGateway gateway, AiResultCacheStore cache,
                            RuntimeSettings settings, Clock clock, String model) {
@@ -59,7 +63,8 @@ public class TableLlmSupport {
     public Optional<Session> open(UUID documentId, UUID projectId) {
         LlmTableRebuilder.Mode mode = LlmTableRebuilder.Mode.valueOf(
                 settings.raw("table.llm-extraction", projectId));
-        if (mode == LlmTableRebuilder.Mode.OFF) {
+        boolean charts = settings.getBool("table.chart-extraction", projectId);
+        if (mode == LlmTableRebuilder.Mode.OFF && !charts) {
             return Optional.empty();
         }
         Optional<String> key = jdbc.sql("""
@@ -74,7 +79,11 @@ public class TableLlmSupport {
             LlmTableRebuilder.Options options = new LlmTableRebuilder.Options(mode,
                     settings.getDouble("table.llm-verify-min-rows", projectId),
                     settings.getDouble("table.llm-scan-agreement", projectId));
-            return Optional.of(new Session(PdfRegions.open(pdf.get()), options, "document:" + documentId));
+            ChartTableExtractor.Options chartOptions = charts ? new ChartTableExtractor.Options(
+                    settings.getDouble("table.chart-min-class-confidence", projectId),
+                    settings.getDouble("table.chart-label-match", projectId)) : null;
+            return Optional.of(new Session(PdfRegions.open(pdf.get()), options, chartOptions,
+                    "document:" + documentId));
         } catch (IOException e) {
             log.warn("表格 LLM 重建略過 document={}：讀不到 PDF（{}）", documentId, e.toString());
             return Optional.empty();
@@ -86,12 +95,40 @@ public class TableLlmSupport {
 
         private final PdfRegions pdf;
         private final LlmTableRebuilder.Options options;
+        /** 圖表轉數據的選項；null 表示關閉。 */
+        private final ChartTableExtractor.Options chartOptions;
         private final String correlationId;
 
-        Session(PdfRegions pdf, LlmTableRebuilder.Options options, String correlationId) {
+        Session(PdfRegions pdf, LlmTableRebuilder.Options options, ChartTableExtractor.Options chartOptions,
+                String correlationId) {
             this.pdf = pdf;
             this.options = options;
+            this.chartOptions = chartOptions;
             this.correlationId = correlationId;
+        }
+
+        /** 圖表轉數據（關閉或不是圖表時為空清單）；失敗只記 log，不影響表格入庫。 */
+        public List<ChartTableExtractor.Chart> charts(ImageBlock img) {
+            if (chartOptions == null || !ChartTableExtractor.isCandidate(img, chartOptions)) {
+                return List.of();
+            }
+            try {
+                List<ChartTableExtractor.Chart> out = charts.extract(img, (page, box) -> {
+                    try {
+                        return pdf.cropPng(page, box, MAX_IMAGE_SIDE, 0.01);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }, (prompt, png, corr) -> cached(PURPOSE_CHART, ChartTableExtractor.PROMPT_VERSION,
+                        prompt + "\n" + AiCallRecord.sha256Bytes(png),
+                        () -> gateway.textWithImage(ModelRole.EXTRACTION, PURPOSE_CHART, prompt, png, "image/png",
+                                corr)), chartOptions, correlationId);
+                log.info("圖表轉數據 page={} image={}：{} 張表", img.pageNo(), img.id(), out.size());
+                return out;
+            } catch (RuntimeException e) {
+                log.warn("圖表轉數據失敗 page={} image={}：{}", img.pageNo(), img.id(), e.toString());
+                return List.of();
+            }
         }
 
         /** 重建一張表；null 表示沿用原表。 */
@@ -139,22 +176,23 @@ public class TableLlmSupport {
             return new LlmTableRebuilder.Llm() {
                 @Override
                 public String text(String prompt, String correlationId) {
-                    return cached(PURPOSE_TEXT, prompt, () -> gateway.text(ModelRole.EXTRACTION, PURPOSE_TEXT, prompt,
+                    return cached(PURPOSE_TEXT, LlmTableRebuilder.PROMPT_VERSION, prompt, () -> gateway.text(ModelRole.EXTRACTION, PURPOSE_TEXT, prompt,
                             correlationId));
                 }
 
                 @Override
                 public String image(String prompt, byte[] png, String correlationId) {
-                    return cached(PURPOSE_IMAGE, prompt + "\n" + AiCallRecord.sha256Bytes(png),
+                    return cached(PURPOSE_IMAGE, LlmTableRebuilder.PROMPT_VERSION,
+                            prompt + "\n" + AiCallRecord.sha256Bytes(png),
                             () -> gateway.textWithImage(ModelRole.EXTRACTION, PURPOSE_IMAGE, prompt, png, "image/png",
                                     correlationId));
                 }
             };
         }
 
-        private String cached(String purpose, String input, java.util.function.Supplier<String> call) {
-            String key = AiResultCacheStore.key("table-rebuild", model, purpose, LlmTableRebuilder.PROMPT_VERSION,
-                    input);
+        private String cached(String purpose, String version, String input,
+                java.util.function.Supplier<String> call) {
+            String key = AiResultCacheStore.key("table-rebuild", model, purpose, version, input);
             Optional<String> hit = cache.get(key, clock.instant());
             if (hit.isPresent()) {
                 return hit.get();

@@ -206,4 +206,33 @@ class TableExtractorTest {
         assertThat(TableExtractor.isTableOfContents(toc)).isTrue();
         assertThat(TableExtractor.isTableOfContents(data)).isFalse();
     }
+
+    /** 圖表轉數據：圖片交給 charts 轉成表格入庫；標籤沒有期間時取圖表標題的期間（113年10月 → 2024-10）。 */
+    @Test
+    void chartBecomesTableWithPeriodFromTitle() {
+        io.docrefinery.core.doc.ImageBlock img = new io.docrefinery.core.doc.ImageBlock("#/pictures/0", 1,
+                new io.docrefinery.core.doc.BBox(0.1, 0.1, 0.9, 0.5), false, "image/png", null, "key",
+                "113年10月（長條圖）", java.util.List.of(), "bar_chart", 0.9);
+        java.util.List<io.docrefinery.core.doc.TableCell> cells = new java.util.ArrayList<>();
+        String[][] grid = {{"項目", "有提出", "沒有提出"}, {"全體", "26.9", "73.1"}, {"男", "29.9", "70.1"}};
+        for (int r = 0; r < grid.length; r++) {
+            for (int c = 0; c < 3; c++) {
+                cells.add(new io.docrefinery.core.doc.TableCell(r, c, 1, 1, grid[r][c], r == 0, c == 0 && r > 0));
+            }
+        }
+        io.docrefinery.core.doc.TableBlock chart = new io.docrefinery.core.doc.TableBlock("#/pictures/0", 1,
+                img.bbox(), false, 3, 3, cells, "113年10月（單位：%）", null);
+        UnifiedDoc doc = new UnifiedDoc(UnifiedDoc.CURRENT_SCHEMA_VERSION, "c.pdf", "sha", null, null,
+                java.util.List.of(new io.docrefinery.core.doc.Page(1, null, null, java.util.List.of(img))),
+                java.util.List.of());
+
+        java.util.List<TableExtractor.ExtractedTable> out = new TableExtractor(new TableClassifier(null)).extract(doc,
+                RULES, 0.5, 0.6, "t", null, i -> java.util.List.of(new ChartTableExtractor.Chart(chart, false, null)));
+
+        assertThat(out).hasSize(1);
+        assertThat(out.getFirst().blockId()).isEqualTo("#/pictures/0");
+        assertThat(out.getFirst().table().facts()).isNotEmpty()
+                .allSatisfy(f -> assertThat(f.period()).isEqualTo("2024-10"));
+        assertThat(out.getFirst().table().unit()).isEqualTo("%");
+    }
 }

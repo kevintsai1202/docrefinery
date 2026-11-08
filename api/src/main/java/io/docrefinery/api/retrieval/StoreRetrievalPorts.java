@@ -190,7 +190,8 @@ public class StoreRetrievalPorts implements RetrievalPipeline.Ports {
     }
 
     @Override
-    public List<Candidate> withTableValues(List<Candidate> candidates) {
+    public List<Candidate> withTableValues(List<Candidate> input) {
+        List<Candidate> candidates = withChartValues(input);
         if (parsedDocuments == null || candidates.stream().noneMatch(c -> "TABLE".equals(c.kind()))) {
             return candidates;
         }
@@ -214,6 +215,28 @@ public class StoreRetrievalPorts implements RetrievalPipeline.Ports {
             return content == null ? c : new Candidate(c.chunkId(), c.parsedId(), c.documentId(), c.sourceName(),
                     c.ordinal(), c.kind(), content, c.headingPath(), c.pageFrom(), c.pageTo(), c.blockIds(), c.tracks(),
                     c.vectorScore());
+        }).toList();
+    }
+
+    /** 圖片切塊附上圖表轉出的數據（圖表轉數據），重排與回答才看得到圖上的數值。 */
+    private List<Candidate> withChartValues(List<Candidate> candidates) {
+        if (tables == null || candidates.stream().noneMatch(c -> "IMAGE".equals(c.kind()))) {
+            return candidates;
+        }
+        Map<UUID, Map<String, String>> charts = new LinkedHashMap<>();
+        candidates.stream().filter(c -> "IMAGE".equals(c.kind())).map(Candidate::parsedId).distinct()
+                .forEach(pid -> charts.put(pid, tables.chartTexts(pid)));
+        return candidates.stream().map(c -> {
+            if (!"IMAGE".equals(c.kind())) {
+                return c;
+            }
+            DigestChunk d = new DigestChunk(c.chunkId(), c.ordinal(), c.kind(), c.content(), c.headingPath(),
+                    c.pageFrom(), c.pageTo(), c.blockIds());
+            String content = io.docrefinery.pipeline.digest.FullTableContent.withCharts(List.of(d),
+                    charts.getOrDefault(c.parsedId(), Map.of())).getFirst().content();
+            return content.equals(c.content()) ? c : new Candidate(c.chunkId(), c.parsedId(), c.documentId(),
+                    c.sourceName(), c.ordinal(), c.kind(), content, c.headingPath(), c.pageFrom(), c.pageTo(),
+                    c.blockIds(), c.tracks(), c.vectorScore());
         }).toList();
     }
 

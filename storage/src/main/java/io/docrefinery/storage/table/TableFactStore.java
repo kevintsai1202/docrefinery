@@ -413,6 +413,67 @@ public class TableFactStore {
                 """, new MapSqlParameterSource("project", projectId).addValue("patterns", patterns), UUID.class);
     }
 
+    /**
+     * 圖表轉數據的結果（block_id 以 #/pictures/ 開頭），依圖片 id 合併成文字：
+     * 「表名（單位）」一行，之後每列一行「- 列名｜欄名：值；…」。同一份解析結果被多份文件共用時只取一份。
+     *
+     * @param parsedId 解析結果 id
+     * @return 圖片 Block id → 圖表數據文字
+     */
+    public Map<String, String> chartTexts(UUID parsedId) {
+        record Cell(String block, String title, String unit, int row, int col, String rowLabel, String colLabel,
+                    String raw) {
+        }
+        List<Cell> cells = jdbc.sql("""
+                SELECT x.block_id, x.title, x.unit, f.row_no, f.col_no, f.row_labels::text AS rl,
+                       f.col_labels::text AS cl, f.raw
+                FROM doc_table x JOIN table_fact f ON f.table_id = x.id
+                WHERE x.parsed_id = ? AND x.block_id LIKE '#/pictures/%'
+                  AND x.document_id = (SELECT min(y.document_id::text)::uuid FROM doc_table y
+                                       WHERE y.parsed_id = x.parsed_id AND y.block_id = x.block_id)
+                ORDER BY x.block_id, f.row_no, f.col_no
+                """).param(parsedId).query((rs, n) -> new Cell(rs.getString("block_id"), rs.getString("title"),
+                rs.getString("unit"), rs.getInt("row_no"), rs.getInt("col_no"), labels(rs.getString("rl")),
+                labels(rs.getString("cl")), rs.getString("raw"))).list();
+        Map<String, StringBuilder> out = new java.util.LinkedHashMap<>();
+        String lastBlock = null;
+        int lastRow = -1;
+        for (Cell c : cells) {
+            // 一張圖多個圖表（#/pictures/0#1、#2）合併到圖片 id
+            String image = c.block().indexOf('#', 2) > 0 ? c.block().substring(0, c.block().indexOf('#', 2)) : c.block();
+            StringBuilder sb = out.computeIfAbsent(image, k -> new StringBuilder());
+            if (!c.block().equals(lastBlock)) {
+                if (!sb.isEmpty()) {
+                    sb.append('\n');
+                }
+                sb.append(c.title() == null ? "" : c.title());
+                if (c.unit() != null && (c.title() == null || !c.title().contains(c.unit()))) {
+                    sb.append("（單位：").append(c.unit()).append('）');
+                }
+                lastBlock = c.block();
+                lastRow = -1;
+            }
+            if (c.row() != lastRow) {
+                sb.append("\n- ").append(c.rowLabel()).append('｜');
+                lastRow = c.row();
+            } else {
+                sb.append('；');
+            }
+            sb.append(c.colLabel().isEmpty() ? "" : c.colLabel() + "：").append(c.raw());
+        }
+        Map<String, String> result = new java.util.LinkedHashMap<>();
+        out.forEach((k, v) -> result.put(k, v.toString().strip()));
+        return result;
+    }
+
+    /** JSON 字串陣列標籤 → 以「 > 」相接。 */
+    private String labels(String jsonArray) {
+        if (jsonArray == null) {
+            return "";
+        }
+        return String.join(" > ", json.readValue(jsonArray, STRING_LIST));
+    }
+
     /** 累積對不到的標籤：新標籤新增；既有的更新次數（取較大值，重跑對齊不會重複累加）與樣本。已處理的不改狀態。 */
     public void upsertCandidates(UUID projectId, List<CandidateRow> rows, Instant now) {
         io.docrefinery.storage.BatchWriter.run(named, """

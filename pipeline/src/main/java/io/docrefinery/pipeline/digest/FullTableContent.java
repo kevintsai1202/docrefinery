@@ -71,6 +71,35 @@ public final class FullTableContent {
         return out;
     }
 
+    /**
+     * 圖片切塊附上圖表轉出的數據（圖表轉數據，`ChartTableExtractor`）：摘要與檢索才看得到圖上的數值與類別，
+     * 不只圖說。一張圖有多個圖表時依序接上。
+     *
+     * @param charts 圖片 Block id → 圖表數據文字（一張圖多個圖表已合併）
+     */
+    public static List<DigestChunk> withCharts(List<DigestChunk> chunks, Map<String, String> charts) {
+        if (charts.isEmpty()) {
+            return chunks;
+        }
+        List<DigestChunk> out = new ArrayList<>(chunks.size());
+        for (DigestChunk c : chunks) {
+            if (!"IMAGE".equals(c.kind())) {
+                out.add(c);
+                continue;
+            }
+            StringBuilder content = new StringBuilder(c.content());
+            for (String id : blockIds(c)) {
+                String data = charts.get(id);
+                if (data != null && content.indexOf(data) < 0) {
+                    content.append("\n\n圖表數據：\n").append(data);
+                }
+            }
+            out.add(content.length() == c.content().length() ? c : new DigestChunk(c.id(), c.ordinal(), c.kind(),
+                    content.toString(), c.headingPath(), c.pageFrom(), c.pageTo(), c.blockIds()));
+        }
+        return out;
+    }
+
     private static List<String> blockIds(DigestChunk c) {
         return c.blockIds() == null ? List.of() : c.blockIds();
     }

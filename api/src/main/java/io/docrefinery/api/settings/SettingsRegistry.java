@@ -60,6 +60,16 @@ public class SettingsRegistry {
         add("table.llm-scan-agreement", "表格入庫", "看圖與 OCR 一致門檻",
                 "掃描頁看圖重建的表格，與 docling OCR 逐列一致的比例低於此值時標待審（仍採用看圖結果；只依一份掃描樣本訂定）",
                 "下次表格入庫生效", SettingType.DOUBLE, true, 0.0, 1.0, 0.7);
+        // 圖表轉數據（2026-11-08 實驗：3 張政府統計圖數值全部與圖內文字一致）
+        add("table.chart-extraction", "表格入庫", "圖表轉數據",
+                "docling 判定為長條圖、折線圖、圓餅圖的圖片，送截圖給 LLM 轉成表格入庫（會把圖片送雲端模型）", "下次表格入庫生效",
+                SettingType.BOOLEAN, true, null, null, true);
+        add("table.chart-min-class-confidence", "表格入庫", "圖表分類信心下限",
+                "docling 圖片分類信心低於此值不送（專利工程圖常以低信心被判成長條圖）", "下次表格入庫生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, 0.5);
+        add("table.chart-label-match", "表格入庫", "圖表數值一致門檻",
+                "LLM 讀出的數值與圖內文字一致的比例低於此值時標待審；從座標軸估讀的一律待審", "下次表格入庫生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, 0.9);
         // 公開資料更新字典（P2-3）
         add("dictionary.region-source-url", "表格入庫", "行政區公開資料來源", "內政部國土測繪中心行政區代碼 API 的位址（ListCounty、ListTown1）",
                 now, SettingType.URL, false, null, null, "https://api.nlsc.gov.tw/other");

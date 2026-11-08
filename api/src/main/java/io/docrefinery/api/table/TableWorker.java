@@ -96,6 +96,9 @@ public class TableWorker {
                         io.docrefinery.llm.audit.CorrelationIds.document(c.documentId()),
                         session.<java.util.function.Function<io.docrefinery.core.doc.TableBlock,
                                 io.docrefinery.pipeline.table.LlmTableRebuilder.Result>>map(s -> s::rebuild)
+                                .orElse(null),
+                        session.<java.util.function.Function<io.docrefinery.core.doc.ImageBlock,
+                                List<io.docrefinery.pipeline.table.ChartTableExtractor.Chart>>>map(s -> s::charts)
                                 .orElse(null));
             } finally {
                 session.ifPresent(TableLlmSupport.Session::close);
