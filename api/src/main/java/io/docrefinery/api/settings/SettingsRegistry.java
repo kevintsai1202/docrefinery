@@ -94,6 +94,10 @@ public class SettingsRegistry {
                 "下次摘要生效", SettingType.INT, false, 0.0, 5000.0, 300);
         add("digest.concurrency", "章節與文件摘要", "同時摘要章節數", "同一份文件同時送 LLM 的章節數", "下次摘要生效",
                 SettingType.INT, false, 1.0, 16.0, 4);
+        add("digest.figure-filter", "章節與文件摘要", "圖片篩選", "摘要前以 Jev 判斷圖片切塊的文字（圖說、類型、圖內文字；圖片不出境），只留含關鍵數據的圖",
+                "下次摘要生效", SettingType.BOOLEAN, false, null, null, true);
+        add("digest.figure-threshold", "章節與文件摘要", "圖片篩選門檻", "Jev 判斷「含關鍵數據」的機率不低於此值才放進摘要（實測統計圖約 0.96，工程圖、條碼約 0.05）",
+                "下次摘要生效", SettingType.DOUBLE, false, 0.0, 1.0, 0.5);
         add("digest.quality-check", "章節與文件摘要", "Jev 品質檢查", "摘要後以 Jev 判斷「數字與敘述有原文依據」與「涵蓋主要結論」（需 Jev 金鑰）",
                 "下次摘要生效", SettingType.BOOLEAN, false, null, null, true);
         add("digest.support-threshold", "章節與文件摘要", "依據門檻", "「有原文依據」機率低於此值為不合格", "下次摘要生效",

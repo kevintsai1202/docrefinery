@@ -158,6 +158,47 @@ class DigestPromptLiveTest {
         System.out.println("已輸出 " + out.toAbsolutePath().normalize());
     }
 
+    /**
+     * 圖片是否值得放進摘要（IMAGE_EXPERIMENT=1 時執行）：對所有圖片切塊，以 Jev 判斷文字內容（圖說、圖片類型、圖內 OCR 文字；
+     * 圖片本身不出境）是否含可作為資料的關鍵數值或結論。結果寫到 logs/image-experiment.md。
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "IMAGE_EXPERIMENT", matches = ".+")
+    void classifyImages() throws IOException {
+        io.docrefinery.llm.jev.JevQuestion informative = new io.docrefinery.llm.jev.JevQuestion.Noul(
+                "`figure` 是一張圖片的文字描述（圖說、圖片類型、圖內辨識出的文字）。這張圖是否含有能幫助理解文件內容的關鍵數據或結論"
+                        + "（例如統計圖的數值、比例、排名、趨勢），值得寫進文件摘要？",
+                "圖內有具體數值、比例或可讀出的結論（例如各組百分比、趨勢），讀者需要它才能完整理解內容",
+                "只是示意圖、工程圖、流程圖、照片、圖示、條碼或 QR 碼，或只有元件編號、看不出數據");
+        List<Map<String, Object>> rows = jdbc.sql("""
+                SELECT d.source_name, c.id, c.content FROM document_chunk c
+                JOIN parse_task t ON t.document_id = c.document_id JOIN document d ON d.task_id = t.id
+                WHERE c.kind = 'IMAGE' ORDER BY d.source_name, c.ordinal
+                """).query().listOfRows();
+        // 共用解析結果的文件只算一次
+        Map<Object, Map<String, Object>> unique = new LinkedHashMap<>();
+        rows.forEach(r -> unique.putIfAbsent(r.get("id"), r));
+        StringBuilder sb = new StringBuilder("# 圖片是否放進摘要（Jev，只看文字）\n\n| 文件 | 類型 | 機率 | 內容 |\n|---|---|---|---|\n");
+        Map<String, double[]> byType = new LinkedHashMap<>();
+        for (Map<String, Object> r : unique.values()) {
+            String content = (String) r.get("content");
+            double p = jev.ask("figure-informative", Map.of("figure", content), Map.of("informative", informative), null)
+                    .get("informative") instanceof io.docrefinery.llm.jev.JevAnswer.Noul n ? n.probability() : 0;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("（([^）]*)）").matcher(content);
+            String type = m.find() ? m.group(1) : "";
+            double[] t = byType.computeIfAbsent(type, k -> new double[3]);
+            t[0]++;
+            t[1] += p;
+            t[2] += p >= 0.5 ? 1 : 0;
+            sb.append(String.format(Locale.ROOT, "| %s | %s | %.2f | %s |%n", r.get("source_name"), type, p,
+                    content.replace("\n", " / ").replace("|", "／").substring(0, Math.min(160, content.length()))));
+        }
+        sb.append("\n## 依圖片類型\n\n| 類型 | 張數 | 平均機率 | ≥0.5 |\n|---|---|---|---|\n");
+        byType.forEach((k, t) -> sb.append(String.format(Locale.ROOT, "| %s | %.0f | %.2f | %.0f |%n", k, t[0], t[1] / t[0], t[2])));
+        Files.writeString(Path.of("..", "logs", "image-experiment.md"), sb.toString(), StandardCharsets.UTF_8);
+        System.out.println("已輸出 image-experiment.md，共 " + unique.size() + " 張");
+    }
+
     /** 第一個以表格為主的章節（rows 的索引，0 為文件摘要）。 */
     private static int firstTableSection(List<DigestRow> rows, List<DigestChunk> chunks) {
         Map<UUID, String> kind = new LinkedHashMap<>();

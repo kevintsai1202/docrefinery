@@ -197,9 +197,24 @@ public class AiConfig {
         }, () -> settings.getBool("digest.enabled", null), clock,
                 props.worker().summaryLease(), embedder.modelId(), ai.llm().model())
                 // 檢索用的表格切塊可能只有結構；摘要改用含數值的完整表格（2026-11-08 實驗：不合格 13→3）
-                .withInput((id, chunks) -> io.docrefinery.pipeline.digest.FullTableContent.apply(chunks,
-                        io.docrefinery.core.doc.UnifiedDocJson.read(parsedDocuments.findById(id).orElseThrow()
-                                .getContent()), settings.chunkerOptions()));
+                .withInput((id, chunks) -> {
+                    java.util.List<io.docrefinery.storage.chunk.ChunkDigestStore.DigestChunk> full =
+                            io.docrefinery.pipeline.digest.FullTableContent.apply(chunks,
+                                    io.docrefinery.core.doc.UnifiedDocJson.read(parsedDocuments.findById(id).orElseThrow()
+                                            .getContent()), settings.chunkerOptions());
+                    // 圖片只留含關鍵數據的（Jev 只看圖片切塊的文字；設定 digest.figure-filter／figure-threshold）
+                    JevClient j = jev.getIfAvailable();
+                    if (j == null || !settings.getBool("digest.figure-filter", null)) {
+                        return full;
+                    }
+                    java.util.function.ToDoubleFunction<String> judge = io.docrefinery.pipeline.digest.FigureFilter.jev(j,
+                            io.docrefinery.llm.audit.CorrelationIds.parsed(id));
+                    if (settings.getBool("ai.result-cache", null)) {
+                        judge = io.docrefinery.pipeline.digest.CachedDigestCalls.figure(judge, cache, ai.jev().model());
+                    }
+                    return io.docrefinery.pipeline.digest.FigureFilter.apply(full, judge,
+                            settings.getDouble("digest.figure-threshold", null));
+                });
     }
 
     @Bean

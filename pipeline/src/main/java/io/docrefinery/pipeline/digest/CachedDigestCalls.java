@@ -73,4 +73,19 @@ public final class CachedDigestCalls {
             return q;
         };
     }
+
+    /** 包裝圖片切塊判斷（同樣的圖片文字只問一次 Jev）。 */
+    public static java.util.function.ToDoubleFunction<String> figure(java.util.function.ToDoubleFunction<String> delegate,
+            Cache cache, String model) {
+        return content -> {
+            String key = AiResultCacheStore.key("jev", model, "figure-informative", FigureFilter.QUESTION_VERSION, content);
+            Optional<String> hit = cache.get(key);
+            if (hit.isPresent()) {
+                return Double.parseDouble(hit.get());
+            }
+            double p = delegate.applyAsDouble(content);
+            cache.put(key, "jev", model, "figure-informative", String.format(Locale.ROOT, "%s", p));
+            return p;
+        };
+    }
 }
