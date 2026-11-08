@@ -162,6 +162,27 @@ class TableExtractorTest {
         assertThat(TableNumbers.isMissing("-")).isTrue();
     }
 
+    /** 標籤清理：中文字之間因換行產生的空白去掉；英文與數字之間的空白保留。 */
+    @Test
+    void labelCleanupJoinsBrokenChineseWords() {
+        assertThat(TableNormalizer.cleanLabel("運輸及 倉儲業")).isEqualTo("運輸及倉儲業");
+        assertThat(TableNormalizer.cleanLabel("求學及準 備升學")).isEqualTo("求學及準備升學");
+        assertThat(TableNormalizer.cleanLabel("Not expected  to seek")).isEqualTo("Not expected to seek");
+        assertThat(TableNormalizer.cleanLabel("113年 5月")).isEqualTo("113年 5月");
+    }
+
+    /** 量級異常：同欄數值差 100 倍以上（多格被合併成一個數，例如 5 540 948）標記無效，不進查詢。 */
+    @Test
+    void mergedCellsWithHugeValuesAreInvalid() {
+        tables.forEach(t -> t.table().facts().stream()
+                .filter(f -> f.valid() && f.value() != null && f.raw().matches("\\d{1,3}( \\d{3}){2,}"))
+                .forEach(f -> assertThat(f.value()).as("p%d %s %s", t.pageNo(), t.title(), f.raw())
+                        .isLessThan(new BigDecimal("1000000"))));
+        assertThat(tables.stream().flatMap(t -> t.table().facts().stream())
+                .anyMatch(f -> !f.valid() && f.issue() != null
+                        && (f.issue().startsWith("數值量級") || f.issue().startsWith("超過合理量級")))).isTrue();
+    }
+
     /** 第 pageNo 頁的第 index 個表格。 */
     private static TableExtractor.ExtractedTable table(int pageNo, int index) {
         return tables.stream().filter(t -> t.pageNo() == pageNo).skip(index).findFirst().orElseThrow();

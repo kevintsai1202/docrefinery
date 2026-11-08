@@ -141,6 +141,7 @@ public final class TableNormalizer {
                         : fact(r, c, rowPath, colLabels.get(c), tableUnit, v, raw, true, null));
             }
         }
+        facts = markMagnitudeOutliers(facts);
         long invalid = facts.stream().filter(f -> !f.valid()).count();
         if (invalid > 0) {
             issues.add("驗證未過的儲存格 " + invalid + " 個");
@@ -235,7 +236,7 @@ public final class TableNormalizer {
     private static List<String> columnLabels(String[][] grid, int headerRows, int c) {
         List<String> out = new ArrayList<>();
         for (int r = 0; r < headerRows; r++) {
-            String t = clean(grid[r][c]);
+            String t = cleanLabel(grid[r][c]);
             if (!t.isEmpty() && (out.isEmpty() || !out.getLast().equals(t))) {
                 out.add(t);
             }
@@ -328,6 +329,12 @@ public final class TableNormalizer {
             valid = false;
             issue = "百分比超過 100";
         }
+        BigDecimal cap = unit == null ? null : COUNT_CAPS.get(unit.strip());
+        if (valid && value != null && cap != null && value.abs().compareTo(cap) > 0) {
+            // 人數、戶數超過全國量級（臺灣約 2,300 萬人）：多為多格被合併成一個數
+            valid = false;
+            issue = "超過合理量級（" + unit + " 上限 " + cap.toPlainString() + "，疑似多格合併）";
+        }
         return new NormalizedFact(r, c, rowPath, colPath, period, unit, value, raw, valid, issue);
     }
 
@@ -350,6 +357,8 @@ public final class TableNormalizer {
     }
 
     private static List<String> path(String group, String label) {
+        group = group == null ? null : cleanLabel(group);
+        label = label == null ? null : cleanLabel(label);
         List<String> out = new ArrayList<>();
         if (group != null && !group.equals(label)) {
             out.add(group);
@@ -358,6 +367,64 @@ public final class TableNormalizer {
             out.add(label);
         }
         return out;
+    }
+
+    /**
+     * 標籤清理：去頭尾空白、合併連續空白，並去掉中文字之間的空白（PDF 換行把「運輸及倉儲業」拆成「運輸及 倉儲業」）。
+     * 英文、數字與中文之間的空白保留（「113年 5月」「Not expected」）。
+     */
+    static String cleanLabel(String s) {
+        return clean(s).replaceAll("(?<=\\p{IsHan}) (?=\\p{IsHan})", "");
+    }
+
+    /** 人數、戶數單位的合理上限（臺灣人口約 2,300 萬人、戶數約 900 萬戶，取約 4 倍寬限）。 */
+    static final Map<String, BigDecimal> COUNT_CAPS = Map.of(
+            "人", BigDecimal.valueOf(100_000_000L), "千人", BigDecimal.valueOf(100_000L),
+            "萬人", BigDecimal.valueOf(10_000L), "戶", BigDecimal.valueOf(40_000_000L),
+            "千戶", BigDecimal.valueOf(40_000L), "萬戶", BigDecimal.valueOf(4_000L));
+
+    /** 量級異常倍數：數值超過同列同單位中位數這個倍數，視為多格被合併成一個數。 */
+    static final int MAGNITUDE_FACTOR = 100;
+
+    /**
+     * 量級異常的數值標記無效（多格被合併成一個數，例如「5 540」與「948」黏成 5,540,948）。
+     * 以「同一列、同單位」的絕對值中位數為基準（至少 5 個有效數值），超過 MAGNITUDE_FACTOR 倍者標記：
+     * 不用同欄比較——指標表的同一年度欄混有千人與百分比；合併常整欄發生，欄中位數本身就被灌大。
+     * 同單位才比，避免人數與比率交錯排列的列互比。總計欄通常只是分組的數倍到數十倍，不會被標。
+     */
+    static List<NormalizedFact> markMagnitudeOutliers(List<NormalizedFact> facts) {
+        Map<String, List<BigDecimal>> groups = new HashMap<>();
+        facts.stream().filter(f -> f.valid() && f.value() != null)
+                .forEach(f -> groups.computeIfAbsent(key(f), k -> new ArrayList<>()).add(f.value().abs()));
+        Map<String, BigDecimal> limit = new HashMap<>();
+        groups.forEach((k, values) -> {
+            if (values.size() >= 5) {
+                List<BigDecimal> sorted = values.stream().sorted().toList();
+                BigDecimal median = sorted.get(sorted.size() / 2);
+                if (median.signum() > 0) {
+                    limit.put(k, median.multiply(BigDecimal.valueOf(MAGNITUDE_FACTOR)));
+                }
+            }
+        });
+        if (limit.isEmpty()) {
+            return facts;
+        }
+        List<NormalizedFact> out = new ArrayList<>(facts.size());
+        for (NormalizedFact f : facts) {
+            BigDecimal max = f.valid() && f.value() != null ? limit.get(key(f)) : null;
+            if (max != null && f.value().abs().compareTo(max) > 0) {
+                out.add(new NormalizedFact(f.row(), f.col(), f.rowLabels(), f.colLabels(), f.period(), f.unit(), null,
+                        f.raw(), false, "數值量級與同列差異過大（疑似多格合併）"));
+            } else {
+                out.add(f);
+            }
+        }
+        return out;
+    }
+
+    /** 量級比較的分組：同一列、同單位。 */
+    private static String key(NormalizedFact f) {
+        return f.row() + "|" + f.unit();
     }
 
     /** 去頭尾空白、合併連續空白。 */

@@ -24,7 +24,9 @@ import java.util.TreeMap;
 public final class TableSummaryBuilder {
 
     /** 產生邏輯版本：改版時遞增，既有摘要會自動重算。 */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
+    /** 增減類標籤（增減數、年增率、較上年、百分點變動）：不和水準值互比。 */
+    static final java.util.regex.Pattern CHANGE = java.util.regex.Pattern.compile("增減|年增|增加率|成長率|較.{0,6}年|變動");
     /** 最多列幾欄。 */
     public static final int MAX_COLUMNS = 30;
     /** 最多列幾列（每列跨欄比較）。 */
@@ -79,7 +81,9 @@ public final class TableSummaryBuilder {
         valid.forEach(f -> byRow.computeIfAbsent(f.rowNo(), k -> new ArrayList<>()).add(f));
         List<Map<String, Object>> rowViews = new ArrayList<>();
         for (Map.Entry<Integer, List<SummaryFact>> e : byRow.entrySet()) {
-            List<SummaryFact> cells = e.getValue();
+            // 跨欄比較只比水準值欄（增減欄另計）
+            List<SummaryFact> cells = isChange(e.getValue().get(0).rowLabels()) ? e.getValue()
+                    : e.getValue().stream().filter(f -> !isChange(f.colLabels())).toList();
             if (cells.size() < 2) {
                 continue;
             }
@@ -99,6 +103,9 @@ public final class TableSummaryBuilder {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("row", e.getKey());
             m.put("label", String.join(" > ", cells.get(0).rowLabels()));
+            if (isChange(cells.get(0).rowLabels())) {
+                m.put("change", true);
+            }
             if (cells.get(0).total()) {
                 m.put("total", true);
             }
@@ -119,7 +126,7 @@ public final class TableSummaryBuilder {
     private static Map<String, Object> column(int col, List<SummaryFact> cells) {
         Map<String, Object> c = new LinkedHashMap<>();
         c.put("col", col);
-        c.put("label", String.join(" ", cells.get(0).colLabels()));
+        c.put("label", label(cells.get(0).colLabels()));
         // 欄期間：整欄同一期間才寫（時間序列表的列是年份，各格期間不同，不能拿第一格代表整欄）
         List<String> periods = cells.stream().map(SummaryFact::period).filter(Objects::nonNull).distinct().toList();
         if (periods.size() == 1) {
@@ -130,7 +137,12 @@ public final class TableSummaryBuilder {
 
         // 分組（null＝沒有分組層的列）→ 非總計格
         Map<String, List<SummaryFact>> byGroup = new LinkedHashMap<>();
-        cells.stream().filter(f -> !f.total()).forEach(f ->
+        boolean changeColumn = isChange(cells.get(0).colLabels());
+        if (changeColumn) {
+            c.put("change", true);
+        }
+        // 增減列不和水準值同組比較（增減欄本身全是增減，照常比）
+        cells.stream().filter(f -> !f.total() && (changeColumn || !isChange(f.rowLabels()))).forEach(f ->
                 byGroup.computeIfAbsent(Objects.requireNonNullElse(group(f), ""), k -> new ArrayList<>()).add(f));
         List<Map<String, Object>> groups = new ArrayList<>();
         byGroup.forEach((g, list) -> {
@@ -161,7 +173,7 @@ public final class TableSummaryBuilder {
     private static Map<String, Object> colCell(SummaryFact f) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("col", f.colNo());
-        m.put("label", String.join(" ", f.colLabels()));
+        m.put("label", label(f.colLabels()));
         m.put("value", f.value());
         return m;
     }
@@ -173,6 +185,16 @@ public final class TableSummaryBuilder {
         m.put("label", f.rowLabels().isEmpty() ? "" : f.rowLabels().get(f.rowLabels().size() - 1));
         m.put("value", f.value());
         return m;
+    }
+
+    /** 是否為增減類標籤。 */
+    static boolean isChange(List<String> labels) {
+        return labels.stream().anyMatch(l -> CHANGE.matcher(l).find());
+    }
+
+    /** 顯示用欄標籤：去掉「單位：…」片段（單位另有欄位）。 */
+    static String label(List<String> labels) {
+        return String.join(" ", labels).replaceAll("單位[:：]\\S*\\s*", "").strip();
     }
 
     /** 列分組：列標籤有多層時取第一層。 */

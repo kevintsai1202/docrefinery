@@ -112,4 +112,28 @@ class TableSummaryBuilderTest {
         assertThat(col).doesNotContainKey("period");
         assertThat(s.get("periods")).isEqualTo(List.of("1980", "2025"));
     }
+
+    /** 增減列不和水準值比較；增減欄標記 change；顯示標籤去掉「單位：…」。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void changeRowsAndColumnsStaySeparate() {
+        List<SummaryFact> fs = new ArrayList<>();
+        String[][] rows = {{"1", "109年", "100"}, {"2", "113年", "120"}, {"3", "較112年增減%", "-1.23"}};
+        for (String[] r : rows) {
+            fs.add(f(Integer.parseInt(r[0]), 1, List.of("件數", r[1]), "單位：萬件 男性", null, r[2], false, true));
+            fs.add(f(Integer.parseInt(r[0]), 2, List.of("件數", r[1]), "增減數 (百分點)", null, "0.5", false, true));
+        }
+        Map<String, Object> s = TableSummaryBuilder.build(
+                new SummaryTable(UUID.randomUUID(), UUID.randomUUID(), "表9-8", null, null), fs);
+
+        List<Map<String, Object>> cols = (List<Map<String, Object>>) s.get("columns");
+        assertThat(cols.get(0).get("label")).isEqualTo("男性");
+        Map<String, Object> g = ((List<Map<String, Object>>) cols.get(0).get("groups")).get(0);
+        assertThat((Map<String, Object>) g.get("min")).containsEntry("label", "109年");
+        assertThat(g.get("count")).isEqualTo(2);
+        assertThat(cols.get(1)).containsEntry("change", true);
+        // 跨欄比較：水準值列只看水準值欄（增減欄排除，只剩一欄 → 不比較）
+        List<Map<String, Object>> rv = (List<Map<String, Object>>) s.get("rowsAcrossColumns");
+        assertThat(rv).extracting(v -> v.get("row")).containsExactly(3);
+    }
 }
