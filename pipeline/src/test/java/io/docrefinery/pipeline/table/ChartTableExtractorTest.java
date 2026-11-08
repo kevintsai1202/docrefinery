@@ -32,6 +32,8 @@ class ChartTableExtractorTest {
             assertThat(charts.getFirst().needsReview()).as(id).isFalse();
             assertThat(charts.getFirst().table().cells().stream().anyMatch(c -> c.columnHeader())).as(id).isTrue();
             assertThat(charts.getFirst().table().caption()).as(id).contains("單位：%");
+            // 圖說沒有圖名（「（長條圖）…」或只有期間）時用 LLM 的圖名
+            assertThat(charts.getFirst().table().caption()).as(id).isNotBlank();
         }
     }
 
@@ -45,6 +47,9 @@ class ChartTableExtractorTest {
         // 「65.10%」去掉百分比符號，數值才解析得了，也不會被當成表頭
         assertThat(charts.getFirst().table().grid()[1][1]).isEqualTo("65.10");
         assertThat(charts.getFirst().table().caption()).contains("單位：%");
+        // 圖說有「圖1 … 圖2 …」時依序採用圖說的標題（LLM 看圖可能讀錯字，例如「失業者」讀成「失業青」）
+        assertThat(charts.get(0).table().caption()).startsWith("圖1 失業者曾遇就業機會卻未接受之主要原因");
+        assertThat(charts.get(1).table().caption()).startsWith("圖2 失業者未遇就業機會之主要原因");
     }
 
     @Test

@@ -187,6 +187,26 @@ public class ProjectController {
     }
 
     /**
+     * 待審表格清單，依品質分數由高到低（越高越需要先處理），附扣分原因。
+     *
+     * @param id  專案 id
+     * @param all true 時列出全部表格（含不需待審的）
+     */
+    @GetMapping("/projects/{id}/table-review")
+    public List<io.docrefinery.api.table.TableReviewScore.Scored> tableReview(@PathVariable UUID id,
+            @org.springframework.web.bind.annotation.RequestParam(value = "all", defaultValue = "false") boolean all) {
+        if (!projects.exists(id)) {
+            throw notFound(id);
+        }
+        java.util.Set<UUID> notes = tableStore.tablesWithNote(id);
+        return tableStore.tablesByProject(id).stream().filter(t -> all || t.needsReview())
+                .map(t -> io.docrefinery.api.table.TableReviewScore.score(t, notes.contains(t.id())))
+                .sorted(java.util.Comparator.comparingInt(io.docrefinery.api.table.TableReviewScore.Scored::score)
+                        .reversed())
+                .toList();
+    }
+
+    /**
      * 查詢專案下的附件清單（包含所有已解析文件的圖檔、已入庫表格與未入庫的原始表格；可選傳 documentId 篩選單一文件）。
      *
      * @param id         專案 id

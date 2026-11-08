@@ -102,7 +102,8 @@ public final class ChartTableExtractor {
         List<Chart> out = new ArrayList<>();
         for (int i = 0; i < charts.size(); i++) {
             JsonNode c = charts.get(i);
-            TableBlock table = table(c, img, charts.size() > 1 ? img.id() + "#" + (i + 1) : img.id());
+            TableBlock table = table(c, img, charts.size() > 1 ? img.id() + "#" + (i + 1) : img.id(),
+                    captionTitle(img.caption(), i, charts.size()));
             if (table == null) {
                 continue;
             }
@@ -121,7 +122,27 @@ public final class ChartTableExtractor {
     }
 
     /** 一個圖表 → TableBlock（表頭列標 columnHeader）；表名取 LLM 的圖名，沒有則取圖說「（」之前的文字。 */
-    private static TableBlock table(JsonNode c, ImageBlock img, String id) {
+    /**
+     * 圖說中的圖名（docling 從文字層取得，比 LLM 看圖讀的字可靠）：取「（類型）　圖內標示…」之前的文字；
+     * 有多個「圖N」時依序切開，數量和圖表數相同才採用。沒有「圖N」字樣（例如只有期間）時回 null。
+     */
+    static String captionTitle(String caption, int index, int count) {
+        if (caption == null) {
+            return null;
+        }
+        int cut = caption.indexOf('（');
+        String head = (cut >= 0 ? caption.substring(0, cut) : caption).strip();
+        String[] parts = head.split("(?=圖\\s*\\d)");
+        List<String> titles = new ArrayList<>();
+        for (String p : parts) {
+            if (p.strip().matches("圖\\s*\\d.*")) {
+                titles.add(p.strip());
+            }
+        }
+        return titles.size() == count ? titles.get(index) : null;
+    }
+
+    private static TableBlock table(JsonNode c, ImageBlock img, String id, String captionTitle) {
         List<List<String>> header = rows(c.path("header"));
         List<List<String>> body = rows(c.path("rows"));
         if (body.isEmpty()) {
@@ -155,7 +176,8 @@ public final class ChartTableExtractor {
             }
             row++;
         }
-        String title = c.path("title").asString("").strip();
+        // 優先用圖說的圖名（文字層），其次 LLM 讀的圖名，最後圖說開頭
+        String title = captionTitle != null ? captionTitle : c.path("title").asString("").strip();
         if (title.isEmpty() && img.caption() != null) {
             int cut = img.caption().indexOf('（');
             title = (cut > 0 ? img.caption().substring(0, cut) : img.caption()).strip();

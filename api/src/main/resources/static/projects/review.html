@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    待審表格清單：依品質分數（無效格比例、缺列名、LLM 重建未通過、表格重點提醒、其他問題）由高到低，
+    點「開啟」到檢視器修正。之後隨前端 React 重構改版。
+    網址：/projects/review.html?project=<專案 id>
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>待審表格 — Docrefinery</title>
+  <link rel="stylesheet" href="projects.css">
+  <link rel="stylesheet" href="review.css">
+  <script src="review.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">文煉 <span>待審表格</span></div>
+</header>
+<main class="review-page">
+  <section class="panel">
+    <p><a href="index.html">← 回專案設定</a></p>
+    <h2 id="projectTitle">載入中…</h2>
+    <p class="muted">分數越高越需要先處理：無效格比例 ×40、缺列名 +20、LLM 重建未通過 +15、表格重點提醒可能抽取有誤 +15、其他問題每項 +3。</p>
+    <label><input type="checkbox" id="showAll"> 也列出不需待審的表格</label>
+    <p id="summary" class="muted"></p>
+    <table class="review">
+      <thead><tr><th>分數</th><th>文件</th><th>頁</th><th>表名</th><th>原因</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+<footer class="status" id="status" role="status" aria-live="polite"></footer>
+</body>
+</html>

@@ -620,6 +620,14 @@ public class TableFactStore {
      * @param projectId 專案 id
      * @return 專案內所有已入庫的表格明細清單
      */
+    /** 表格重點有「注意：」（LLM 判斷可能抽取有誤）的表格 id。 */
+    public java.util.Set<UUID> tablesWithNote(UUID projectId) {
+        return new java.util.HashSet<>(jdbc.sql("""
+                SELECT t.id FROM doc_table t JOIN document d ON d.id = t.document_id
+                WHERE d.project_id = ? AND t.summary::text LIKE '%注意：%'
+                """).param(projectId).query(UUID.class).list());
+    }
+
     public List<TableDetail> tablesByProject(UUID projectId) {
         return jdbc.sql("""
                 SELECT t.id, t.document_id, t.parsed_id, d.project_id, d.source_name, t.ordinal, t.page_no, t.block_id,

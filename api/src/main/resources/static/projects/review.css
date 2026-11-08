@@ -1,0 +1,9 @@
+/* 待審表格清單（沿用 projects.css 配色） */
+.review-page { padding: 16px; max-width: 1200px; margin: 0 auto; }
+.review { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+.review th, .review td { border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+.review .score { font-weight: 600; text-align: right; width: 4em; }
+.review .score.high { color: #b91c1c; }
+.review .score.mid { color: #b45309; }
+.review .score.low { color: var(--muted); }
+.review .reasons { color: var(--muted); font-size: 13px; }

@@ -119,6 +119,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 ## 表格入庫（M3）
 
 - `TableWorker`（`TableConfig` 組裝，與解析 worker 共用開關）：專案領域的表格規則有類型才入庫，否則 SKIPPED。Jev 沒設金鑰時只用規則。
+- 待審表格：`GET /api/v1/projects/{id}/table-review[?all=true]`，依 `TableReviewScore`（無效格比例×40、缺列名+20、LLM 重建未通過+15、表格重點「注意」+15、其他問題每項+3）由高到低；畫面 `/projects/review.html?project=<id>`，e2e `e2e/scripts/review-page.mjs`。
 - 重新解析舊版：`POST /api/v1/documents/reparse-outdated[?projectId=]`，把解析結構版本過期的文件改指向新任務（同檔已有新版解析則直接沿用），下游自動重跑。目前沒有權限機制，之後加權限時限管理者。
 - 表格 LLM 重建：`TableLlmSupport`（有 LLM 金鑰與物件儲存才啟用）由 `parse_task.object_key` 取原檔，以 `PdfRegions`（adapters）依表格範圍取文字或截圖，經 `LlmGateway` 呼叫，結果快取在 `ai_result_cache`（鍵含提示詞版本與輸入／圖片雜湊，重新抽取不重複花費）。稽核 purpose：`table-rebuild-text`、`table-rebuild-image`。
 - **表格規則存在設定頁**（DB，可隨時調整、有修改紀錄與還原、可依專案覆寫）：每個領域一個 JSON 設定 `table.rules.<領域>`（`SettingType.JSON`，`TableRulesJson` 驗證正規表示式）。內建預設在 `src/main/resources/table-rules/<領域>.json`，只在沒有設定值時使用；不寫在 profiles YAML。
