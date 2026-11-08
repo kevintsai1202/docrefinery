@@ -44,10 +44,17 @@
         <opencc4j.version>1.14.0</opencc4j.version>
         <!-- Spring AI 版本跟隨 Embabel 1.5.4（embabel-agent-starter-openai 1.5.4 帶入 2.0.1）；Embabel 沒有提供 Spring AI BOM，故自行釘版 -->
         <spring-ai.version>2.0.1</spring-ai.version>
+        <embabel.version>1.5.4</embabel.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <!-- 查詢 agent（RAG 階段 4）：只含 platform autoconfigure，不帶模型供應商；LLM 一律走 LlmGateway -->
+            <dependency>
+                <groupId>com.embabel.agent</groupId>
+                <artifactId>embabel-agent-starter</artifactId>
+                <version>${embabel.version}</version>
+            </dependency>
             <dependency>
                 <groupId>io.docrefinery</groupId>
                 <artifactId>docrefinery-core</artifactId>

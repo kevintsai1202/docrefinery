@@ -52,3 +52,26 @@ API：`POST /api/v1/projects/{id}/retrieve {question, overrides}` → 送 LLM �
 4. 擴展（Jev Choice，整題一次）：精確段落／整個章節／文件摘要＋議題摘要／整份文件；表格命中時附表格摘要 JSON。
 5. 預算（`retrieval.token-budget`）：超過時依序降級（整份文件→相關章節→章節摘要→文件摘要），trace 記錄降級。
 
+## 階段 4 詳細設計（2026-11-08）
+
+Embabel 1.5.4（embabel-agent-starter，只含 platform autoconfigure，不帶模型供應商）。查詢 agent 放 mcp 模組（`io.docrefinery.mcp.agent`），由 api 啟動。
+LLM 一律走 `LlmGateway`（遮罩、稽核），不用 Embabel 的 `context.ai()`；Embabel 只負責規劃與執行 action（GOAP 依型別串接）。
+
+**黑板上的型別**
+- `QueryRequest`（專案、問題、補充回答、指定策略）
+- `QuestionAnalysis`（問題類型 FACT／SECTION／TREND／FULL，Jev Choice；缺的條件：期間、地區…）
+- `Clarification`（反問：題目、選項、可自填）—— 與 `Answer` 同為結果的一種（`QueryOutcome`）
+- `StrategyChoice`（策略名稱＋RetrievalOptions；策略為設定頁的命名組合，專案可覆寫）
+- `Retrieved`（RetrievalPipeline.Result）
+- `Answer`（回答、引用〔文件、頁碼〕、Jev 依據檢查、token）
+
+**Action**
+1. analyze：問題類型（Jev）、缺的條件（Jev Noul：未指定期間／地區且專案資料有多期／多地區）。
+2. clarify（缺條件時）：從專案資料取可選的期間、地區做選項，回 `Clarification`；使用者回答後以新的請求帶補充重跑（無狀態，不讓 process 停在 WAITING）。
+3. chooseStrategy：問題類型 → 策略（可在設定頁改對應，或指定固定策略）。
+4. retrieve：RetrievalPipeline。結果為空或被截斷時，`broaden` action 換較寬的策略重試（有成本，最多一次）。
+5. generate：LLMGateway 依內容回答，逐句以〔n〕引用；Jev 檢查依據，低於門檻標註。
+每個 action 可由設定 `query.actions.<name>` 關閉（以 @Condition 讀設定）。
+
+**可見性**：`AgenticEventListener` 收 action 開始／結束事件，寫入 `query_run`／`query_step`（含檢索 trace、token），SSE 推送；畫面另做查詢頁。
+

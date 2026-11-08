@@ -141,3 +141,8 @@ docrefinery:
     classify-lease: 15m
     # 摘要（一份文件所有議題的 LLM 與 Jev 呼叫）的租約
     summary-lease: 30m
+
+# 查詢 agent（Embabel，RAG 階段 4）：預設模型為包住稽核 ChatModel 的 LlmService（AgentConfig）
+embabel:
+  models:
+    default-llm: docrefinery-llm
