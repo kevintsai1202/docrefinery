@@ -300,25 +300,35 @@ public final class TextLayerRows {
                 if (pageNo < 1 || pageNo > document.getNumberOfPages()) {
                     continue;
                 }
-                PDRectangle box = document.getPage(pageNo - 1).getCropBox();
-                double w = box.getWidth();
-                double h = box.getHeight();
-                List<Glyph> list = new ArrayList<>();
-                PDFTextStripper stripper = new PDFTextStripper() {
-                    @Override
-                    protected void processTextPosition(TextPosition p) {
-                        double height = Math.max(p.getHeightDir(), 1) / h;
-                        double base = p.getYDirAdj() / h;
-                        list.add(new Glyph(p.getUnicode(), p.getXDirAdj() / w, (p.getXDirAdj() + p.getWidthDirAdj()) / w,
-                                base - height / 2, height));
-                    }
-                };
-                stripper.setStartPage(pageNo);
-                stripper.setEndPage(pageNo);
-                stripper.getText(document);
-                out.put(pageNo, list);
+                out.put(pageNo, pageGlyphs(document, pageNo));
             }
         }
         return out;
+    }
+
+    /** 一頁的字與座標（0..1、左上原點，與 {@link BBox} 相同）。 */
+    static List<Glyph> pageGlyphs(PDDocument document, int pageNo) throws IOException {
+        PDRectangle box = document.getPage(pageNo - 1).getCropBox();
+        double w = box.getWidth();
+        double h = box.getHeight();
+        List<Glyph> list = new ArrayList<>();
+        PDFTextStripper stripper = new PDFTextStripper() {
+            @Override
+            protected void processTextPosition(TextPosition p) {
+                double height = Math.max(p.getHeightDir(), 1) / h;
+                double base = p.getYDirAdj() / h;
+                list.add(new Glyph(p.getUnicode(), p.getXDirAdj() / w, (p.getXDirAdj() + p.getWidthDirAdj()) / w,
+                        base - height / 2, height));
+            }
+        };
+        stripper.setStartPage(pageNo);
+        stripper.setEndPage(pageNo);
+        stripper.getText(document);
+        return list;
+    }
+
+    /** bbox 內的字（供 {@link PdfRegions}）。 */
+    static List<Glyph> within(List<Glyph> glyphs, BBox box) {
+        return inside(glyphs, box);
     }
 }

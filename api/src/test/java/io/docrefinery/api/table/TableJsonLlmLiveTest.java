@@ -149,6 +149,79 @@ class TableJsonLlmLiveTest {
                 json.writerWithDefaultPrettyPrinter().writeValueAsString(out), StandardCharsets.UTF_8);
     }
 
+    @Autowired
+    java.util.function.Supplier<io.docrefinery.llm.audit.RetryPolicy> retry;
+    @Autowired
+    io.docrefinery.api.config.AiProperties ai;
+
+    /**
+     * 推理強度比較：以正式流程的提示詞（LlmTableRebuilder），依環境變數 TABLE_EFFORTS（例如 minimal,low,high）
+     * 各跑一次讀文字與看圖，輸出 llm-text-{強度}.json、llm-image-{強度}.json（稽核 purpose：table-effort-…）。
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "TABLE_EFFORTS", matches = ".+")
+    void compareReasoningEfforts() throws Exception {
+        Path dir = Path.of("..", "logs", "table-compare");
+        JsonNode texts = json.readTree(Files.readString(dir.resolve("text.json"), StandardCharsets.UTF_8));
+        JsonNode docling = json.readTree(Files.readString(dir.resolve("docling.json"), StandardCharsets.UTF_8));
+        for (String effort : System.getenv("TABLE_EFFORTS").split(",")) {
+            LlmGateway g = new LlmGateway(chatModel, new io.docrefinery.llm.chat.LlmSettings(ai.llm().model(),
+                    Map.of(ModelRole.EXTRACTION, effort.strip()), ai.llm().timeout()), retry.get(), null);
+            Map<String, Object> textOut = new LinkedHashMap<>();
+            Map<String, Object> imageOut = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonNode> e : texts.properties()) {
+                String id = e.getKey();
+                String text = e.getValue().asString();
+                if (text.isBlank()) {
+                    text = ocrText(docling.path(id));
+                }
+                String prompt = io.docrefinery.pipeline.table.LlmTableRebuilder.TEXT_PROMPT + text;
+                textOut.put(id, timed(() -> g.text(ModelRole.EXTRACTION, "table-effort-text-" + effort, prompt,
+                        "table-compare:" + id)));
+                byte[] png = Files.readAllBytes(dir.resolve("img").resolve(id + ".png"));
+                imageOut.put(id, timed(() -> g.textWithImage(ModelRole.EXTRACTION, "table-effort-image-" + effort,
+                        io.docrefinery.pipeline.table.LlmTableRebuilder.IMAGE_PROMPT, png, "image/png",
+                        "table-compare:" + id)));
+                System.out.printf("EFFORT %s %s 文字 %ss 看圖 %ss%n", effort, id,
+                        ((Map<?, ?>) textOut.get(id)).get("seconds"), ((Map<?, ?>) imageOut.get(id)).get("seconds"));
+            }
+            Files.writeString(dir.resolve("llm-text-" + effort + ".json"),
+                    json.writerWithDefaultPrettyPrinter().writeValueAsString(textOut), StandardCharsets.UTF_8);
+            Files.writeString(dir.resolve("llm-image-" + effort + ".json"),
+                    json.writerWithDefaultPrettyPrinter().writeValueAsString(imageOut), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** 呼叫並計時，回傳 compare.py 的格式。 */
+    private Map<String, Object> timed(java.util.function.Supplier<String> call) {
+        long start = System.nanoTime();
+        String error = null;
+        List<Map<String, Object>> tables = new ArrayList<>();
+        try {
+            tables = parse(call.get());
+        } catch (RuntimeException ex) {
+            error = ex.getClass().getSimpleName() + ": " + ex.getMessage();
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("seconds", Math.round((System.nanoTime() - start) / 1e8) / 10.0);
+        r.put("tables", tables);
+        r.put("error", error);
+        return r;
+    }
+
+    /** 掃描頁：docling OCR 的格子文字（逐列以空白相接）。 */
+    private static String ocrText(JsonNode doclingCase) {
+        StringBuilder sb = new StringBuilder();
+        for (JsonNode t : doclingCase.path("tables")) {
+            for (JsonNode row : t.path("grid")) {
+                List<String> cells = new ArrayList<>();
+                row.forEach(c -> cells.add(c.asString()));
+                sb.append(String.join(" ", cells)).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
     private static String sha256(byte[] bytes) throws Exception {
         return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
     }
@@ -160,7 +233,14 @@ class TableJsonLlmLiveTest {
         int b = s.lastIndexOf('}');
         JsonNode root = json.readTree(s.substring(a, b + 1));
         List<Map<String, Object>> out = new ArrayList<>();
-        for (JsonNode t : root.path("tables")) {
+        // 正式流程的提示詞只要一張表（沒有 tables 陣列）
+        List<JsonNode> list = new ArrayList<>();
+        if (root.has("tables")) {
+            root.path("tables").forEach(list::add);
+        } else {
+            list.add(root);
+        }
+        for (JsonNode t : list) {
             List<List<String>> grid = new ArrayList<>();
             for (JsonNode h : t.path("header")) {
                 grid.add(strings(h));

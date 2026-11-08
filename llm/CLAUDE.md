@@ -4,7 +4,7 @@
 
 ## 責任與邊界
 
-llm 是**所有對外 AI 呼叫的唯一出口**。每次出境都先遮罩，再寫一筆稽核紀錄。
+llm 是**所有對外 AI 呼叫的唯一出口**。`LlmGateway.textWithImage` 送文字＋圖片（表格看圖重建），稽核輸入記 `image sha256=…`，不存圖片。每次出境都先遮罩，再寫一筆稽核紀錄。
 
 **放這裡**
 - `audit`：`Masker`／`Maskers`（目前一條規則：台灣身分證字號）、`AiCallRecord`、`AiCallRecorder` 介面、`CallAuditor`、`AiCallException`。

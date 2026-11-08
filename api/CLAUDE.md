@@ -119,6 +119,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 ## 表格入庫（M3）
 
 - `TableWorker`（`TableConfig` 組裝，與解析 worker 共用開關）：專案領域的表格規則有類型才入庫，否則 SKIPPED。Jev 沒設金鑰時只用規則。
+- 表格 LLM 重建：`TableLlmSupport`（有 LLM 金鑰與物件儲存才啟用）由 `parse_task.object_key` 取原檔，以 `PdfRegions`（adapters）依表格範圍取文字或截圖，經 `LlmGateway` 呼叫，結果快取在 `ai_result_cache`（鍵含提示詞版本與輸入／圖片雜湊，重新抽取不重複花費）。稽核 purpose：`table-rebuild-text`、`table-rebuild-image`。
 - **表格規則存在設定頁**（DB，可隨時調整、有修改紀錄與還原、可依專案覆寫）：每個領域一個 JSON 設定 `table.rules.<領域>`（`SettingType.JSON`，`TableRulesJson` 驗證正規表示式）。內建預設在 `src/main/resources/table-rules/<領域>.json`，只在沒有設定值時使用；不寫在 profiles YAML。
 - 其他設定：`table.rule-min-ratio`、`table.review-threshold`（可依專案覆寫）。
 - 已知：所有 `@Scheduled` 共用一條排程執行緒，解析大檔時表格入庫會等解析完才跑。

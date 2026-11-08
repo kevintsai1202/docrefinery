@@ -57,6 +57,28 @@ class AuditingChatModelTest {
         assertThat(r.outputChars()).isEqualTo(2);
     }
 
+    /** 帶圖片的訊息：遮罩文字但保留圖片；稽核輸入記圖片 SHA-256，不存圖片內容。 */
+    @Test
+    void keepsImageMediaAndAuditsItsHash() {
+        delegate.reply = "ok";
+        List<AiCallRecord> stored = new ArrayList<>();
+        AuditingChatModel withContent = new AuditingChatModel(delegate, stored::add, Maskers.taiwanNationalId(),
+                new AuditSettings("default", true), "meta", "muse-spark-1.3-contributor");
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G'};
+        UserMessage message = UserMessage.builder().text("看表 A123456789")
+                .media(new org.springframework.ai.content.Media(org.springframework.util.MimeTypeUtils.IMAGE_PNG,
+                        new org.springframework.core.io.ByteArrayResource(png)))
+                .build();
+
+        AiCallContext.call("table", null, () -> withContent.call(new Prompt(message)));
+
+        UserMessage sent = delegate.lastPrompt.getUserMessage();
+        assertThat(sent.getText()).isEqualTo("看表 [身分證字號]");
+        assertThat(sent.getMedia()).hasSize(1);
+        assertThat(stored.getFirst().inputText()).contains("看表 [身分證字號]")
+                .contains("image sha256=" + AiCallRecord.sha256Bytes(png));
+    }
+
     /** 工具呼叫（MCP）：工具回傳內容與助理的工具呼叫參數送出前也要遮罩，稽核紀錄記工具名稱。 */
     @Test
     void masksToolCallsAndToolResponses() {

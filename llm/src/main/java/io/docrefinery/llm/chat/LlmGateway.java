@@ -81,6 +81,22 @@ public class LlmGateway {
                 () -> retrySupplier.get().execute(() -> chatModel.call(request).getResult().getOutput().getText()));
     }
 
+    /**
+     * 文字＋圖片：例如掃描表格的截圖。圖片不經遮罩（遮罩只處理文字），稽核只記圖片雜湊。
+     *
+     * @param image PNG 或 JPEG 內容
+     * @param mime  圖片型別，例如 image/png
+     */
+    public String textWithImage(ModelRole role, String purpose, String prompt, byte[] image, String mime,
+            String correlationId) {
+        org.springframework.ai.content.Media media = new org.springframework.ai.content.Media(
+                org.springframework.util.MimeType.valueOf(mime), new org.springframework.core.io.ByteArrayResource(image));
+        Prompt request = new Prompt(java.util.List.of(org.springframework.ai.chat.messages.UserMessage.builder().text(prompt)
+                .media(media).build()), options(role).build());
+        return AiCallContext.call(purpose, correlationId,
+                () -> retrySupplier.get().execute(() -> chatModel.call(request).getResult().getOutput().getText()));
+    }
+
     private void reject(String purpose, String correlationId, String output, String reason) {
         if (rejections != null) {
             rejections.recordRejected(settingsSupplier.get().model(), purpose, correlationId, output, reason);

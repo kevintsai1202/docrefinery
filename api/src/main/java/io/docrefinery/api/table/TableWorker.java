@@ -37,6 +37,15 @@ public class TableWorker {
     /** 單份文件入庫的租約。 */
     private final Duration lease;
 
+    /** 表格 LLM 重建；null 時只用 docling（沒有 LLM 金鑰或測試）。 */
+    private TableLlmSupport llm;
+
+    /** 啟用表格 LLM 重建（設定 table.llm-extraction 決定模式）。 */
+    public TableWorker withLlm(TableLlmSupport llm) {
+        this.llm = llm;
+        return this;
+    }
+
     /** 專案維度（縣市字典供文件地區比對）；null 時不比對地區。 */
     private final io.docrefinery.storage.schema.ProjectSchemaStore schema;
 
@@ -76,10 +85,21 @@ public class TableWorker {
             }
             UnifiedDoc doc = UnifiedDocJson.read(parsed.findById(c.parsedId())
                     .orElseThrow(() -> new IllegalStateException("找不到解析結果 " + c.parsedId())).getContent());
-            List<TableExtractor.ExtractedTable> tables = extractor.extract(doc, rules,
-                    settings.getDouble("table.rule-min-ratio", c.projectId()),
-                    settings.getDouble("table.review-threshold", c.projectId()),
-                    io.docrefinery.llm.audit.CorrelationIds.document(c.documentId()));
+            List<TableExtractor.ExtractedTable> tables;
+            // 表格 LLM 重建（設定 table.llm-extraction）：一份文件開一次 PDF，各表共用
+            Optional<TableLlmSupport.Session> session = llm == null ? Optional.empty()
+                    : llm.open(c.documentId(), c.projectId());
+            try {
+                tables = extractor.extract(doc, rules,
+                        settings.getDouble("table.rule-min-ratio", c.projectId()),
+                        settings.getDouble("table.review-threshold", c.projectId()),
+                        io.docrefinery.llm.audit.CorrelationIds.document(c.documentId()),
+                        session.<java.util.function.Function<io.docrefinery.core.doc.TableBlock,
+                                io.docrefinery.pipeline.table.LlmTableRebuilder.Result>>map(s -> s::rebuild)
+                                .orElse(null));
+            } finally {
+                session.ifPresent(TableLlmSupport.Session::close);
+            }
             List<TableRow> rows = tables.stream().map(TableWorker::row).toList();
             saveMetadata(c, doc, rules);
             if (!store.replace(c.documentId(), c.parsedId(), rows, clock.instant())) {

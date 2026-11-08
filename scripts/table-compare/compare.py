@@ -344,6 +344,12 @@ def run_score():
     text = load("text.json") or {}
     methods = [(n, load(f)) for n, f in (("docling", "docling.json"), ("MinerU", "mineru.json"),
                                          ("LLM", "llm.json"), ("LLM 看圖", "llm-image.json"))]
+    # 推理強度比較（TableJsonLlmLiveTest.compareReasoningEfforts 的輸出）
+    for effort in ("minimal", "low", "medium", "high"):
+        for kind, label in (("text", "讀文字"), ("image", "看圖")):
+            res = load(f"llm-{kind}-{effort}.json")
+            if res:
+                methods.append((f"{label}-{effort}", res))
     lines = ["# 表格解析方式比較（實驗結果）", "",
              "| 頁 | 方式 | 表數 | 資料格 | 數值可解析% | 欄名空白% | 列名空白% | 數字個數 | 整列與原文一致% | 秒 |",
              "|---|---|---|---|---|---|---|---|---|---|"]

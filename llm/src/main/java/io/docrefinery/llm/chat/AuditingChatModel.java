@@ -163,7 +163,25 @@ public class AuditingChatModel implements ChatModel {
                     .collect(Collectors.joining("\n"));
             return a.getText() == null || a.getText().isBlank() ? calls : a.getText() + "\n" + calls;
         }
+        if (m instanceof UserMessage u && !u.getMedia().isEmpty()) {
+            // 圖片不存內容，只記雜湊（與 JevClient 相同）
+            String images = u.getMedia().stream().map(AuditingChatModel::mediaHash)
+                    .collect(Collectors.joining("\n"));
+            return u.getText() == null || u.getText().isBlank() ? images : u.getText() + "\n" + images;
+        }
         return m.getText();
+    }
+
+    /** 媒體的稽核文字：image sha256=…。 */
+    private static String mediaHash(org.springframework.ai.content.Media media) {
+        byte[] bytes;
+        Object data = media.getData();
+        if (data instanceof byte[] b) {
+            bytes = b;
+        } else {
+            bytes = String.valueOf(data).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        return media.getMimeType().getType() + " sha256=" + io.docrefinery.llm.audit.AiCallRecord.sha256Bytes(bytes);
     }
 
     /**

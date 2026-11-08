@@ -48,6 +48,18 @@ public class SettingsRegistry {
                 + "未達的交給 Jev", "下次入庫生效", SettingType.DOUBLE, true, 0.1, 1.0, 0.5);
         add("table.review-threshold", "表格入庫", "Jev 分類待審門檻", "Jev 判定表格類型的信心低於此值列入待審", "下次入庫生效",
                 SettingType.DOUBLE, true, 0.0, 1.0, 0.6);
+        // 表格 LLM 重建（2026-11-08 實驗：讀文字一般 PDF 100%、看圖掃描檔 100%）
+        definitions.put("table.llm-extraction", new Definition("table.llm-extraction", "表格入庫", "表格 LLM 重建",
+                "docling 找到表格後由 LLM 重建內容並以程式驗證。OFF：只用 docling；TEXT：有文字層的頁讀文字；"
+                        + "TEXT_SCAN_IMAGE：再加掃描頁看圖（會把表格截圖送雲端模型）；IMAGE：全部看圖（送截圖）",
+                "下次表格入庫生效；既有文件要重新抽取表格", SettingType.ENUM, true, null, null,
+                List.of("OFF", "TEXT", "TEXT_SCAN_IMAGE", "IMAGE"), "TEXT_SCAN_IMAGE"));
+        add("table.llm-verify-min-rows", "表格入庫", "LLM 重建驗證門檻",
+                "讀文字重建的表格，資料列數字與原文一致的比例低於此值就退回 docling 並標待審", "下次表格入庫生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, 0.95);
+        add("table.llm-scan-agreement", "表格入庫", "看圖與 OCR 一致門檻",
+                "掃描頁看圖重建的表格，與 docling OCR 逐列一致的比例低於此值時標待審（仍採用看圖結果；只依一份掃描樣本訂定）",
+                "下次表格入庫生效", SettingType.DOUBLE, true, 0.0, 1.0, 0.7);
         // 公開資料更新字典（P2-3）
         add("dictionary.region-source-url", "表格入庫", "行政區公開資料來源", "內政部國土測繪中心行政區代碼 API 的位址（ListCounty、ListTown1）",
                 now, SettingType.URL, false, null, null, "https://api.nlsc.gov.tw/other");
@@ -205,7 +217,7 @@ public class SettingsRegistry {
         for (String[] st : new String[][] {{"parse", "解析", "1", "吃本機解析引擎的 CPU／GPU，平行效果有限"},
                 {"index", "切塊與向量索引", "2", "向量模型 API"}, {"digest", "章節與文件摘要", "2", "每份另有章節並行（同時摘要章節數）"},
                 {"classify", "議題歸類", "2", "Jev"}, {"summary", "報告×議題摘要", "2", "LLM 與 Jev"},
-                {"table", "表格入庫", "2", "Jev"}, {"align", "表格歸類與維度對齊", "2", "Jev"}}) {
+                {"table", "表格入庫", "4", "Jev 與 LLM 表格重建，多在等網路"}, {"align", "表格歸類與維度對齊", "2", "Jev"}}) {
             add("worker.concurrency." + st[0], "背景處理", "同時處理文件數：" + st[1],
                     "此階段一次同時處理幾份文件（" + st[3] + "）；太多會撞到速率限制（429）反而變慢", now, SettingType.INT, false,
                     1.0, 8.0, Integer.parseInt(st[2]));

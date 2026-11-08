@@ -57,6 +57,15 @@ public class TableExtractor {
      */
     public List<ExtractedTable> extract(UnifiedDoc doc, TableRules rules, double ruleMinRatio, double reviewThreshold,
                                         String correlationId) {
+        return extract(doc, rules, ruleMinRatio, reviewThreshold, correlationId, null);
+    }
+
+    /**
+     * 抽出整份文件的表格；rebuilder 不為 null 時，每張要處理的表先交給它重建（LLM 讀文字或看圖），回傳 null 表示沿用原表。
+     */
+    public List<ExtractedTable> extract(UnifiedDoc doc, TableRules rules, double ruleMinRatio, double reviewThreshold,
+                                        String correlationId,
+                                        java.util.function.Function<TableBlock, LlmTableRebuilder.Result> rebuilder) {
         if (!rules.enabled()) {
             return List.of();
         }
@@ -74,12 +83,31 @@ public class TableExtractor {
             TableBlock lastOnPage = null;
             String lastTitle = null;
             for (int i = 0; i < blocks.size(); i++) {
-                if (!(blocks.get(i) instanceof TableBlock t) || t.furniture() || isTableOfContents(t.grid())) {
+                if (!(blocks.get(i) instanceof TableBlock found) || found.furniture()
+                        || isTableOfContents(found.grid())) {
                     continue;
+                }
+                TableBlock t = found;
+                // LLM 重建（設定 table.llm-extraction）：成功時換成重建的表；驗證不過沿用原表並標待審
+                String rebuildIssue = null;
+                if (rebuilder != null) {
+                    LlmTableRebuilder.Result rebuilt = rebuilder.apply(found);
+                    if (rebuilt != null) {
+                        t = rebuilt.table();
+                        if (rebuilt.needsReview()) {
+                            rebuildIssue = rebuilt.issue();
+                        }
+                    }
                 }
                 List<String> context = context(t, blocks, i);
                 String title = title(t, context, titles);
                 NormalizedTable normalized = normalizer.normalize(t, context);
+                if (rebuildIssue != null) {
+                    List<String> issues = new ArrayList<>(normalized.issues());
+                    issues.add(rebuildIssue);
+                    normalized = new NormalizedTable(normalized.unit(), normalized.headerRows(),
+                            normalized.labelCols(), normalized.facts(), issues);
+                }
                 if (normalized.labelCols() == 0 && prevTable != null && page.pageNo() == prevPage + 1) {
                     // 跨頁對開表的右半頁：沒有列標籤，從前一頁的表格補上後重新正規化
                     String[][] leftGrid = prevTable.grid();

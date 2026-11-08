@@ -30,9 +30,21 @@ public class TableConfig {
     TableWorker tableWorker(TableFactStore store, ParsedDocumentRepository parsed,
                             io.docrefinery.storage.schema.ProjectSchemaStore schema,
                             ObjectProvider<JevClient> jev, RuntimeSettings settings, DocrefineryProperties props,
-                            Clock clock) {
-        return new TableWorker(store, parsed, new TableExtractor(new TableClassifier(jev.getIfAvailable())),
+                            Clock clock, ObjectProvider<io.docrefinery.llm.chat.LlmGateway> gateway,
+                            ObjectProvider<io.docrefinery.core.storage.ObjectStore> objects,
+                            io.docrefinery.storage.ai.AiResultCacheStore cache,
+                            org.springframework.jdbc.core.simple.JdbcClient jdbc, AiProperties ai) {
+        TableWorker worker = new TableWorker(store, parsed,
+                new TableExtractor(new TableClassifier(jev.getIfAvailable())),
                 settings, clock, props.worker().classifyLease(), schema);
+        // 有 LLM 金鑰與物件儲存時才能做表格 LLM 重建（模式由設定 table.llm-extraction 決定）
+        io.docrefinery.llm.chat.LlmGateway llm = gateway.getIfAvailable();
+        io.docrefinery.core.storage.ObjectStore store2 = objects.getIfAvailable();
+        if (llm != null && store2 != null) {
+            worker.withLlm(new io.docrefinery.api.table.TableLlmSupport(jdbc, store2, llm, cache, settings, clock,
+                    ai.llm().model()));
+        }
+        return worker;
     }
 
     @Bean
