@@ -59,6 +59,14 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
     private final Clock clock;
     private final String jevModel;
     private final JsonMapper json = JsonMapper.builder().build();
+    /** 表格資料查詢（指標解析、事實查詢）；可為 null。 */
+    private io.docrefinery.pipeline.table.query.TableDataService tableData;
+
+    /** 設定表格資料查詢。 */
+    public StoreQueryAgentPorts withTableData(io.docrefinery.pipeline.table.query.TableDataService tableData) {
+        this.tableData = tableData;
+        return this;
+    }
 
     public StoreQueryAgentPorts(RetrievalPipeline retrieval, RuntimeSettings settings, QueryRunStore runs,
             FactQueryStore facts, LlmGateway gateway, JevClient jev, AiResultCacheStore cache, Clock clock,
@@ -144,6 +152,49 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
     @Override
     public RetrievalModels.Result retrieve(UUID projectId, String question, RetrievalOptions options) {
         return retrieval.retrieve(projectId, question, options);
+    }
+
+    @Override
+    public Facts facts(UUID projectId, String question) {
+        if (tableData == null) {
+            return new Facts(Optional.empty(), "未設定表格查詢");
+        }
+        var options = io.docrefinery.api.web.DataQueryController.resolveOptions(settings, projectId);
+        var resolution = tableData.resolve(projectId, question, null, options);
+        // 自動採用時用選定的指標；前幾名分數接近（常是同一指標的不同寫法）時，取分數過門檻的前 3 個一起查
+        List<String> indicators = resolution.autoSelected() && resolution.chosen() != null
+                ? List.of(resolution.chosen().candidate().indicator())
+                : resolution.ranked().stream().filter(x -> x.score() >= options.threshold()).limit(3)
+                        .map(x -> x.candidate().indicator()).distinct().toList();
+        if (indicators.isEmpty()) {
+            return new Facts(Optional.empty(), "找不到有把握的指標（" + resolution.reason() + "），只用檢索內容");
+        }
+        String indicator = String.join("、", indicators);
+        var result = tableData.query(projectId, new io.docrefinery.pipeline.table.query.TableDataService.Query(null,
+                null, null, null, null, true, null, null, null, null, 300, indicators));
+        if (result.facts() == null || result.facts().isEmpty()) {
+            return new Facts(Optional.empty(), "指標「" + indicator + "」沒有數值");
+        }
+        StringBuilder sb = new StringBuilder("指標：" + indicator + "（表格事實，依期間排序；來源為報告與頁碼）\n");
+        result.facts().stream().sorted(java.util.Comparator.comparing(
+                (io.docrefinery.storage.table.FactQueryStore.FactHit f) -> f.period() == null ? "" : f.period()))
+                .forEach(f -> sb.append(f.period() == null ? "（無期間）" : f.period()).append("｜")
+                        .append(indicators.size() > 1 ? f.indicator() + "｜" : "")
+                        .append(f.dimensions() == null || f.dimensions().isEmpty() ? "總計" : f.dimensions().toString())
+                        .append("｜").append(f.value() == null ? f.raw() : f.value().toPlainString())
+                        .append(f.unit() == null ? "" : " " + f.unit()).append("｜").append(f.sourceName())
+                        .append(" 第 ").append(f.pageNo()).append(" 頁 ").append(f.title() == null ? "" : f.title())
+                        .append("\n"));
+        int page = result.facts().stream().mapToInt(io.docrefinery.storage.table.FactQueryStore.FactHit::pageNo)
+                .min().orElse(1);
+        long docs = result.facts().stream().map(io.docrefinery.storage.table.FactQueryStore.FactHit::sourceName)
+                .distinct().count();
+        String text = sb.toString();
+        return new Facts(Optional.of(new RetrievalModels.Context("FACTS", null,
+                "表格事實（" + result.facts().size() + " 筆，" + docs + " 份文件）", page, page, indicator, text,
+                io.docrefinery.pipeline.digest.DocumentDigester.tokens(text))),
+                "指標「" + indicator + "」" + result.facts().size() + " 筆、" + docs + " 份文件"
+                        + (result.truncated() ? "（已達上限 300）" : ""));
     }
 
     @Override

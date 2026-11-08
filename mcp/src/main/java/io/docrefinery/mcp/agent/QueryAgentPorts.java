@@ -37,6 +37,17 @@ public interface QueryAgentPorts {
     RetrievalModels.Result retrieve(UUID projectId, String question, RetrievalOptions options);
 
     /**
+     * 表格事實：解析問題中的指標（有把握才採用），查全部文件、全部期間的數值，整理成一段內容。
+     *
+     * @return 事實內容與說明（沒有把握的指標為 empty，說明寫原因）
+     */
+    Facts facts(UUID projectId, String question);
+
+    /** 表格事實結果。 */
+    record Facts(Optional<RetrievalModels.Context> context, String note) {
+    }
+
+    /**
      * 依內容回答（LLMGateway），逐句以〔n〕引用，並以 Jev 檢查依據。
      *
      * @param contexts 送 LLM 的內容（編號依序為 1..n）

@@ -124,7 +124,9 @@ public class SettingsRegistry {
                 "立即生效", SettingType.JSON, true, null, null, List.of(), """
                 {"FACT": "precise", "SECTION": "section", "TREND": "trend", "FULL": "full"}"""));
         for (String[] a : new String[][] {{"analyze", "判斷問題類型", "關閉時一律當成單一事實題"},
-                {"clarify", "反問", "問題沒指明期間而資料有多個年度時，先以選項反問"}}) {
+                {"clarify", "反問", "問題沒指明期間而資料有多個年度時，先以選項反問"},
+                {"facts", "查表格事實", "數字題、趨勢題依指標直接查全部文件、全部期間的數值（不受段落上限影響）"},
+                {"broaden", "擴大檢索", "檢索結果為空時，以不篩選、看摘要的條件重查一次"}}) {
             add("query.actions." + a[0], "查詢 agent", "步驟：" + a[1], a[2], "立即生效", SettingType.BOOLEAN, true, null,
                     null, true);
         }

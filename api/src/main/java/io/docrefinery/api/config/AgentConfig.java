@@ -45,18 +45,14 @@ public class AgentConfig {
             io.docrefinery.api.settings.RuntimeSettings settings, io.docrefinery.storage.query.QueryRunStore runs,
             io.docrefinery.storage.table.FactQueryStore facts, ObjectProvider<io.docrefinery.llm.chat.LlmGateway> gateway,
             ObjectProvider<io.docrefinery.llm.jev.JevClient> jev, io.docrefinery.storage.ai.AiResultCacheStore cache,
-            java.time.Clock clock, AiProperties ai) {
+            java.time.Clock clock, AiProperties ai,
+            ObjectProvider<io.docrefinery.pipeline.table.query.TableDataService> tableData) {
         return new io.docrefinery.api.agent.StoreQueryAgentPorts(retrieval, settings, runs, facts,
-                gateway.getIfAvailable(), jev.getIfAvailable(), cache, clock, ai.jev().model());
+                gateway.getIfAvailable(), jev.getIfAvailable(), cache, clock, ai.jev().model())
+                .withTableData(tableData.getIfAvailable());
     }
 
-    /** 查詢 agent（Embabel 依 @Agent 註冊）。 */
-    @Bean
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
-    io.docrefinery.mcp.agent.QueryAgent queryAgent(io.docrefinery.api.agent.StoreQueryAgentPorts ports) {
-        return new io.docrefinery.mcp.agent.QueryAgent(ports);
-    }
-
+    /** 查詢服務（QueryAgent 由 @Agent 掃描註冊）。 */
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     io.docrefinery.api.agent.QueryService queryService(com.embabel.agent.core.AgentPlatform platform,

@@ -55,6 +55,14 @@ public final class QueryModels {
     }
 
     /**
+     * 補上表格事實後的內容（數字題、趨勢題：依指標直接查全部文件、全部期間的數值，不受段落上限影響）。
+     *
+     * @param facts 表格事實（kind FACTS）；沒有為空
+     */
+    public record Enriched(Retrieved retrieved, List<RetrievalModels.Context> facts, String note) {
+    }
+
+    /**
      * 引用來源。
      *
      * @param n 回答中的編號〔n〕

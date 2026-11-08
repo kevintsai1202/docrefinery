@@ -4,6 +4,7 @@ import com.embabel.agent.api.annotation.AchievesGoal;
 import com.embabel.agent.api.annotation.Action;
 import com.embabel.agent.api.annotation.Agent;
 import io.docrefinery.mcp.agent.QueryModels.Clarification;
+import io.docrefinery.mcp.agent.QueryModels.Enriched;
 import io.docrefinery.mcp.agent.QueryModels.QueryOutcome;
 import io.docrefinery.mcp.agent.QueryModels.QueryRequest;
 import io.docrefinery.mcp.agent.QueryModels.QuestionAnalysis;
@@ -11,6 +12,7 @@ import io.docrefinery.mcp.agent.QueryModels.QuestionType;
 import io.docrefinery.mcp.agent.QueryModels.Retrieved;
 import io.docrefinery.mcp.agent.QueryModels.StrategyChoice;
 import io.docrefinery.pipeline.retrieval.RetrievalModels;
+import io.docrefinery.pipeline.retrieval.RetrievalOptions;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,10 +27,21 @@ import java.util.function.Supplier;
 @Agent(description = "依專案文件回答問題：判斷問題類型、選檢索策略、檢索、附引用回答；資訊不足時反問")
 public class QueryAgent {
 
-    private final QueryAgentPorts ports;
+    /** 依賴（@Agent 為 Spring 元件，掃描即註冊；沒有向量模型時依賴不存在，呼叫時才報錯）。 */
+    private final org.springframework.beans.factory.ObjectProvider<QueryAgentPorts> provider;
+    /** 測試用：直接給依賴。 */
+    private final QueryAgentPorts fixed;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    public QueryAgent(org.springframework.beans.factory.ObjectProvider<QueryAgentPorts> provider) {
+        this.provider = provider;
+        this.fixed = null;
+    }
+
+    /** 直接給依賴（單元測試）。 */
     public QueryAgent(QueryAgentPorts ports) {
-        this.ports = ports;
+        this.provider = null;
+        this.fixed = ports;
     }
 
     /** 判斷問題類型；把使用者對反問的補充併進問題。 */
@@ -40,12 +53,12 @@ public class QueryAgent {
                 question = question + "（補充：" + String.join("；", request.answers().entrySet().stream()
                         .map(e -> label(e.getKey()) + "＝" + e.getValue()).toList()) + "）";
             }
-            QuestionType type = ports.actionEnabled(request.projectId(), "analyze")
-                    ? ports.questionType(question) : QuestionType.FACT;
-            ports.plan(request.runId(), type.name(), null);
+            QuestionType type = ports().actionEnabled(request.projectId(), "analyze")
+                    ? ports().questionType(question) : QuestionType.FACT;
+            ports().plan(request.runId(), type.name(), null);
             // 缺條件只判斷一次，放在分析結果上（反問與選策略兩個分支共用）
-            Clarification missing = ports.actionEnabled(request.projectId(), "clarify")
-                    ? ports.missingCondition(request.projectId(), question,
+            Clarification missing = ports().actionEnabled(request.projectId(), "clarify")
+                    ? ports().missingCondition(request.projectId(), question,
                             request.answers() == null ? java.util.Set.of() : request.answers().keySet()).orElse(null)
                     : null;
             return new QuestionAnalysis(request, question, type, missing);
@@ -79,8 +92,8 @@ public class QueryAgent {
             return null;
         }
         return step(r, "choose-strategy", "選擇檢索策略", () -> {
-            QueryAgentPorts.Strategy s = ports.strategy(r.projectId(), analysis.type(), r.strategy());
-            ports.plan(r.runId(), null, s.name());
+            QueryAgentPorts.Strategy s = ports().strategy(r.projectId(), analysis.type(), r.strategy());
+            ports().plan(r.runId(), null, s.name());
             return new StrategyChoice(analysis, s.name(), s.options(), s.reason());
         }, c -> Map.of("strategy", c.name(), "reason", c.reason(), "filter", c.options().filter().name(),
                 "expansion", c.options().expansion().name()));
@@ -91,7 +104,7 @@ public class QueryAgent {
     public Retrieved retrieve(StrategyChoice choice) {
         QueryRequest r = choice.analysis().request();
         return step(r, "retrieve", "檢索（" + choice.name() + "）", () -> new Retrieved(choice,
-                ports.retrieve(r.projectId(), choice.analysis().question(), choice.options())), x -> {
+                ports().retrieve(r.projectId(), choice.analysis().question(), choice.options())), x -> {
                     Map<String, Object> d = new LinkedHashMap<>();
                     d.put("keywords", x.result().keywords());
                     d.put("expansion", x.result().expansion().name());
@@ -102,20 +115,54 @@ public class QueryAgent {
                 });
     }
 
-    /** 依檢索內容回答（目標之一）。 */
+    /**
+     * 補表格事實（數字題、趨勢題）：依指標直接查全部文件、全部期間的數值。
+     * 檢索結果為空時（且允許擴大）先以較寬的條件重查一次。
+     */
+    @Action(description = "補表格事實、必要時擴大檢索")
+    public Enriched enrich(Retrieved retrieved) {
+        StrategyChoice choice = retrieved.choice();
+        QueryRequest r = choice.analysis().request();
+        Retrieved current = retrieved;
+        if (current.result().contexts().isEmpty() && ports().actionEnabled(r.projectId(), "broaden")) {
+            Retrieved before = current;
+            current = step(r, "broaden", "擴大檢索（不篩選、改看摘要）", () -> {
+                RetrievalOptions o = choice.options();
+                RetrievalOptions wide = new RetrievalOptions(o.keywords(), true, Math.max(0, o.vectorMinScore() - 0.05),
+                        o.maxCandidates(), RetrievalOptions.Filter.NONE, o.jevThreshold(), o.rerankThreshold(),
+                        o.rerankKeep(), RetrievalOptions.Expansion.SUMMARY, o.tokenBudget(), o.perDocument(),
+                        o.multiDocThreshold());
+                return new Retrieved(choice, ports().retrieve(r.projectId(), choice.analysis().question(), wide));
+            }, x -> Map.of("contexts", x.result().contexts().size(), "tokens", x.result().totalTokens(),
+                    "before", before.result().contexts().size()));
+        }
+        QuestionType type = choice.analysis().type();
+        if (!ports().actionEnabled(r.projectId(), "facts") || (type != QuestionType.FACT && type != QuestionType.TREND)) {
+            return new Enriched(current, List.of(), "不查表格事實（" + type + "）");
+        }
+        Retrieved base = current;
+        return step(r, "facts", "查表格事實", () -> {
+            QueryAgentPorts.Facts f = ports().facts(r.projectId(), choice.analysis().question());
+            return new Enriched(base, f.context().map(List::of).orElse(List.of()), f.note());
+        }, e -> Map.of("tokens", e.facts().isEmpty() ? 0 : e.facts().get(0).tokens(), "note", e.note()));
+    }
+
+    /** 依檢索內容與表格事實回答（目標之一）。 */
     @AchievesGoal(description = "依文件內容回答並附引用")
     @Action(description = "生成回答")
-    public QueryOutcome answer(Retrieved retrieved) {
+    public QueryOutcome answer(Enriched enriched) {
+        Retrieved retrieved = enriched.retrieved();
         QueryRequest r = retrieved.choice().analysis().request();
-        List<RetrievalModels.Context> contexts = retrieved.result().contexts();
+        List<RetrievalModels.Context> contexts = new java.util.ArrayList<>(enriched.facts());
+        contexts.addAll(retrieved.result().contexts());
         return step(r, "generate", "生成回答", () -> {
             if (contexts.isEmpty()) {
                 return new QueryOutcome("ANSWER", "在專案文件中找不到可回答這個問題的內容。", List.of(), null, null,
                         retrieved.choice().name(), 0);
             }
-            QueryAgentPorts.Generated g = ports.generate(r.runId(), retrieved.choice().analysis().question(), contexts);
+            QueryAgentPorts.Generated g = ports().generate(r.runId(), retrieved.choice().analysis().question(), contexts);
             return new QueryOutcome("ANSWER", g.answer(), g.citations(), g.support(), null, retrieved.choice().name(),
-                    retrieved.result().totalTokens());
+                    contexts.stream().mapToInt(RetrievalModels.Context::tokens).sum());
         }, o -> {
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("citations", o.citations().size());
@@ -128,13 +175,13 @@ public class QueryAgent {
     /** 執行一個步驟並寫紀錄。 */
     private <T> T step(QueryRequest r, String action, String label, Supplier<T> body,
             java.util.function.Function<T, Object> detail) {
-        long id = ports.startStep(r.runId(), action, label);
+        long id = ports().startStep(r.runId(), action, label);
         try {
             T out = body.get();
-            ports.finishStep(id, "DONE", out == null ? Map.of() : detail.apply(out));
+            ports().finishStep(id, "DONE", out == null ? Map.of() : detail.apply(out));
             return out;
         } catch (RuntimeException e) {
-            ports.finishStep(id, "FAILED", Map.of("error", String.valueOf(e.getMessage())));
+            ports().finishStep(id, "FAILED", Map.of("error", String.valueOf(e.getMessage())));
             throw e;
         }
     }
@@ -145,5 +192,13 @@ public class QueryAgent {
             case "region" -> "地區";
             default -> key;
         };
+    }
+
+    private QueryAgentPorts ports() {
+        QueryAgentPorts p = fixed != null ? fixed : provider.getIfAvailable();
+        if (p == null) {
+            throw new IllegalStateException("查詢 agent 未啟用（需要向量模型金鑰）");
+        }
+        return p;
     }
 }
