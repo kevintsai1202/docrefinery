@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    查詢 agent（RAG 階段 4）：輸入問題 → 即時看每一步（判斷問題類型、選策略、檢索、查表格事實、生成回答）
+    → 回答與引用；資訊不足時以選項反問（也可自行填寫）。之後隨前端 React 重構改版。
+    網址：/projects/query.html?project=<專案 id>
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>查詢 — Docrefinery</title>
+  <link rel="stylesheet" href="projects.css">
+  <link rel="stylesheet" href="query.css">
+  <script src="query.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">文煉 <span>查詢</span></div>
+</header>
+<main class="query-page">
+  <section class="panel">
+    <p><a href="index.html">← 回專案設定</a></p>
+    <h2 id="projectTitle">載入中…</h2>
+    <div class="ask">
+      <textarea id="question" rows="2" placeholder="例如：114年非典型工作者有多少人？近年趨勢如何？"></textarea>
+      <div class="row">
+        <label>策略
+          <select id="strategy">
+            <option value="">由 agent 判斷</option>
+            <option value="precise">精準查數字</option>
+            <option value="section">章節說明</option>
+            <option value="trend">跨文件趨勢</option>
+            <option value="full">全文細讀</option>
+          </select>
+        </label>
+        <button type="button" id="askBtn">提問</button>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="clarifyPanel" hidden>
+    <h3 id="clarifyQuestion"></h3>
+    <div id="clarifyOptions" class="options"></div>
+    <div class="row"><input id="clarifyOther" placeholder="其他（自行填寫）"><button type="button" id="clarifyOtherBtn">送出</button></div>
+  </section>
+  <section class="panel" id="answerPanel" hidden>
+    <h3>回答 <small id="answerMeta"></small></h3>
+    <div id="answer" class="answer"></div>
+    <h4>來源</h4>
+    <ol id="citations" class="citations"></ol>
+  </section>
+  <section class="panel" id="stepsPanel" hidden>
+    <h3>處理過程 <small id="runMeta"></small></h3>
+    <ol id="steps" class="steps"></ol>
+  </section>
+  <section class="panel">
+    <h3>最近的提問</h3>
+    <ol id="history" class="history"></ol>
+  </section>
+</main>
+<footer class="status" id="status" role="status" aria-live="polite"></footer>
+</body>
+</html>
