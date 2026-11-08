@@ -56,6 +56,18 @@ public class AiCallLogEntity {
     @Column(name = "completion_tokens")
     private Integer completionTokens;
 
+    /** 供應商端 prompt caching 命中的輸入 token。 */
+    @Column(name = "cached_tokens")
+    private Integer cachedTokens;
+
+    public Integer getCachedTokens() {
+        return cachedTokens;
+    }
+
+    public void setCachedTokens(Integer cachedTokens) {
+        this.cachedTokens = cachedTokens;
+    }
+
     @Column(name = "finish_reason")
     private String finishReason;
 

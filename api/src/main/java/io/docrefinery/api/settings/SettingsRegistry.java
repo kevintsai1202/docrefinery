@@ -80,6 +80,9 @@ public class SettingsRegistry {
                 SettingType.DOUBLE, true, 0.0, 1.0, p.summary().supportThreshold());
         add("summary.include-pending-review", "報告×議題摘要", "納入待審切塊", "待審（未確認）的切塊是否納入摘要", "下次摘要生效",
                 SettingType.BOOLEAN, true, null, null, p.summary().includePendingReview());
+        // AI 結果快取
+        add("ai.result-cache", "AI 呼叫", "結果快取", "同樣的模型、用途與完整輸入直接沿用先前結果，不再呼叫（目前用於章節與文件摘要）",
+                "立即生效", SettingType.BOOLEAN, false, null, null, true);
         // 章節與文件摘要（只能全域：摘要屬於解析結果，專案間共用）
         add("digest.enabled", "章節與文件摘要", "啟用", "建完索引後以 LLM 產生章節摘要與文件摘要（RAG 父層）", "立即生效",
                 SettingType.BOOLEAN, false, null, null, true);

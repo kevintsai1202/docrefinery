@@ -172,15 +172,27 @@ public class AiConfig {
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     io.docrefinery.api.index.DigestWorker digestWorker(io.docrefinery.storage.chunk.ChunkDigestStore store,
             LlmGateway gateway, TextEmbedder embedder, ObjectProvider<JevClient> jev, RuntimeSettings settings,
-            DocrefineryProperties props, AiProperties ai, Clock clock) {
-        // 有 Jev 才做品質檢查；稽核紀錄帶解析結果 id
+            DocrefineryProperties props, AiProperties ai, Clock clock,
+            io.docrefinery.storage.ai.AiResultCacheStore cacheStore) {
+        io.docrefinery.pipeline.digest.CachedDigestCalls.Cache cache =
+                io.docrefinery.pipeline.digest.CachedDigestCalls.of(cacheStore, clock);
+        // 有 Jev 才做品質檢查；稽核紀錄帶解析結果 id；結果快取由設定 ai.result-cache 即時開關
         return new io.docrefinery.api.index.DigestWorker(store, id -> {
             String correlation = io.docrefinery.llm.audit.CorrelationIds.parsed(id);
+            boolean cached = settings.getBool("ai.result-cache", null);
+            io.docrefinery.pipeline.digest.DocumentDigester.Summarize llm =
+                    (role, purpose, prompt) -> gateway.text(role, purpose, prompt, correlation);
+            if (cached) {
+                llm = io.docrefinery.pipeline.digest.CachedDigestCalls.llm(llm, cache, ai.llm().model());
+            }
             JevClient j = jev.getIfAvailable();
-            return new io.docrefinery.pipeline.digest.DocumentDigester(
-                    (role, purpose, prompt) -> gateway.text(role, purpose, prompt, correlation),
-                    embedder::embedDocuments,
-                    j == null ? null : new io.docrefinery.pipeline.digest.JevDigestJudge(j, correlation),
+            io.docrefinery.pipeline.digest.DocumentDigester.Judge judge =
+                    j == null ? null : new io.docrefinery.pipeline.digest.JevDigestJudge(j, correlation);
+            if (judge != null && cached) {
+                judge = io.docrefinery.pipeline.digest.CachedDigestCalls.judge(judge, cache, ai.jev().model(),
+                        io.docrefinery.pipeline.digest.JevDigestJudge.QUESTIONS_VERSION);
+            }
+            return new io.docrefinery.pipeline.digest.DocumentDigester(llm, embedder::embedDocuments, judge,
                     settings.digestOptions());
         }, () -> settings.getBool("digest.enabled", null), clock,
                 props.worker().summaryLease(), embedder.modelId(), ai.llm().model());

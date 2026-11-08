@@ -11,6 +11,9 @@ import java.util.Map;
  */
 public class JevDigestJudge implements DocumentDigester.Judge {
 
+    /** 題目版本：題目文字一改就遞增，結果快取的舊判斷失效。 */
+    public static final String QUESTIONS_VERSION = "1";
+
     private static final JevQuestion SUPPORTED = new JevQuestion.Noul(
             "`summary` 中的每個數字、年份與敘述，是否都能在 `source` 找到明確依據？",
             "摘要的數字與敘述都直接出自原文，數值一致",

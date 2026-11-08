@@ -59,6 +59,18 @@ public final class CallAuditor {
      */
     public void record(String model, String purpose, String correlationId, String maskedInput, String output,
             Integer promptTokens, Integer completionTokens, String finishReason, String error, Instant start) {
+        record(model, purpose, correlationId, maskedInput, output, promptTokens, completionTokens, null, finishReason,
+                error, start);
+    }
+
+    /**
+     * 寫一筆紀錄（含供應商端快取命中的輸入 token）。
+     *
+     * @param cachedTokens 快取命中的輸入 token，未回傳為 null
+     */
+    public void record(String model, String purpose, String correlationId, String maskedInput, String output,
+            Integer promptTokens, Integer completionTokens, Integer cachedTokens, String finishReason, String error,
+            Instant start) {
         boolean ok = error == null;
         AuditSettings settings = settingsSupplier.get();
         AiCallRecord r = new AiCallRecord(settings.tenant(), provider, model, purpose, correlationId,
@@ -68,7 +80,7 @@ public final class CallAuditor {
                 settings.storeContent() ? output : null,
                 promptTokens, completionTokens, finishReason,
                 ok ? AiCallRecord.Status.SUCCESS : AiCallRecord.Status.FAILED, error,
-                Duration.between(start, Instant.now()).toMillis(), start);
+                Duration.between(start, Instant.now()).toMillis(), start, cachedTokens);
         try {
             recorder.record(r);
         } catch (RuntimeException e) {

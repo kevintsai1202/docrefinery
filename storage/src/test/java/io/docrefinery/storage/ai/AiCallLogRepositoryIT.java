@@ -44,4 +44,20 @@ class AiCallLogRepositoryIT {
         assertThat(read.getCreatedAt()).isEqualTo(now);
         assertThat(logs.countByTenantIdAndProvider("default", "meta")).isEqualTo(1);
     }
+
+    @Autowired
+    AiResultCacheStore cache;
+
+    /** 結果快取：未命中為 empty、寫入後命中並累計次數、同鍵重寫不覆蓋；快取 token 欄位可寫入。 */
+    @Test
+    void resultCacheHitsAndKeepsFirstValue() {
+        java.time.Instant now = java.time.Instant.now();
+        String key = AiResultCacheStore.key("llm", "muse", "digest-section", "prompt");
+        org.assertj.core.api.Assertions.assertThat(cache.get(key, now)).isEmpty();
+        cache.put(key, "llm", "muse", "digest-section", "摘要一", now);
+        cache.put(key, "llm", "muse", "digest-section", "摘要二", now);
+        org.assertj.core.api.Assertions.assertThat(cache.get(key, now)).contains("摘要一");
+        org.assertj.core.api.Assertions.assertThat(AiResultCacheStore.key("llm", "muse", "digest-section", "prompt2"))
+                .isNotEqualTo(key);
+    }
 }

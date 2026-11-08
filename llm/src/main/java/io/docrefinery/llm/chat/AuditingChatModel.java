@@ -79,6 +79,7 @@ public class AuditingChatModel implements ChatModel {
         Usage usage = response == null || response.getMetadata() == null ? null : response.getMetadata().getUsage();
         Integer promptTokens = usage == null ? null : usage.getPromptTokens();
         Integer completionTokens = usage == null ? null : usage.getCompletionTokens();
+        Integer cachedTokens = cachedTokens(usage);
         String finish = response == null || response.getResult() == null || response.getResult().getMetadata() == null
                 ? null : response.getResult().getMetadata().getFinishReason();
         String usedModel = response != null && response.getMetadata() != null
@@ -93,7 +94,7 @@ public class AuditingChatModel implements ChatModel {
             throw new AiCallException(error, true);
         }
         auditor.record(usedModel, ctx.purpose(), ctx.correlationId(), input, text, promptTokens, completionTokens,
-                finish, null, start);
+                cachedTokens, finish, null, start);
         return response;
     }
 
@@ -163,5 +164,16 @@ public class AuditingChatModel implements ChatModel {
             return a.getText() == null || a.getText().isBlank() ? calls : a.getText() + "\n" + calls;
         }
         return m.getText();
+    }
+
+    /**
+     * 供應商端 prompt caching 命中的輸入 token（OpenAI 相容 API 的 prompt_tokens_details.cached_tokens）。
+     * 供應商沒回傳或型別不同時為 null。
+     */
+    static Integer cachedTokens(Usage usage) {
+        if (usage == null || !(usage.getNativeUsage() instanceof com.openai.models.completions.CompletionUsage u)) {
+            return null;
+        }
+        return u.promptTokensDetails().flatMap(d -> d.cachedTokens()).map(Long::intValue).orElse(null);
     }
 }

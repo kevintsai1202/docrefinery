@@ -26,6 +26,7 @@ import java.util.HexFormat;
  * @param error            失敗訊息
  * @param latencyMs        耗時毫秒
  * @param createdAt        呼叫開始時間
+ * @param cachedTokens     供應商端 prompt caching 命中的輸入 token，未回傳為 null
  */
 public record AiCallRecord(
         String tenant,
@@ -44,7 +45,17 @@ public record AiCallRecord(
         Status status,
         String error,
         long latencyMs,
-        Instant createdAt) {
+        Instant createdAt,
+        Integer cachedTokens) {
+
+    /** 沒有快取 token 資訊（Jev、Voyage、拒收紀錄）。 */
+    public AiCallRecord(String tenant, String provider, String model, String purpose, String correlationId,
+            String inputSha256, int inputChars, int outputChars, String inputText, String outputText,
+            Integer promptTokens, Integer completionTokens, String finishReason, Status status, String error,
+            long latencyMs, Instant createdAt) {
+        this(tenant, provider, model, purpose, correlationId, inputSha256, inputChars, outputChars, inputText,
+                outputText, promptTokens, completionTokens, finishReason, status, error, latencyMs, createdAt, null);
+    }
 
     /** 呼叫結果。 */
     public enum Status {

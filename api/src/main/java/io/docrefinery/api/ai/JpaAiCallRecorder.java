@@ -27,8 +27,10 @@ public class JpaAiCallRecorder implements AiCallRecorder {
     public void record(AiCallRecord r) {
         String error = r.error() == null || r.error().length() <= MAX_ERROR_CHARS ? r.error()
                 : r.error().substring(0, MAX_ERROR_CHARS);
-        repository.save(new AiCallLogEntity(r.tenant(), r.provider(), r.model(), r.purpose(), r.correlationId(),
+        AiCallLogEntity e = new AiCallLogEntity(r.tenant(), r.provider(), r.model(), r.purpose(), r.correlationId(),
                 r.inputSha256(), r.inputChars(), r.outputChars(), r.inputText(), r.outputText(), r.promptTokens(),
-                r.completionTokens(), r.finishReason(), r.status().name(), error, r.latencyMs(), r.createdAt()));
+                r.completionTokens(), r.finishReason(), r.status().name(), error, r.latencyMs(), r.createdAt());
+        e.setCachedTokens(r.cachedTokens());
+        repository.save(e);
     }
 }
