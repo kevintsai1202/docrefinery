@@ -47,10 +47,11 @@ public class AgentConfig {
             ObjectProvider<io.docrefinery.llm.jev.JevClient> jev, io.docrefinery.storage.ai.AiResultCacheStore cache,
             java.time.Clock clock, AiProperties ai,
             ObjectProvider<io.docrefinery.pipeline.table.query.TableDataService> tableData,
-            io.docrefinery.storage.schema.ProjectSchemaStore schema) {
+            io.docrefinery.storage.schema.ProjectSchemaStore schema, io.docrefinery.storage.graph.GraphStore graph,
+            io.docrefinery.storage.chunk.ChunkDigestStore digests, org.springframework.jdbc.core.simple.JdbcClient jdbc) {
         return new io.docrefinery.api.agent.StoreQueryAgentPorts(retrieval, settings, runs, facts,
                 gateway.getIfAvailable(), jev.getIfAvailable(), cache, clock, ai.jev().model())
-                .withTableData(tableData.getIfAvailable()).withSchema(schema);
+                .withTableData(tableData.getIfAvailable()).withSchema(schema).withGraph(graph, digests, jdbc);
     }
 
     /** 查詢服務（QueryAgent 由 @Agent 掃描註冊）。 */

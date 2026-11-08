@@ -99,6 +99,68 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
                 : java.util.Arrays.stream(raw.split("[,，]")).map(String::strip).filter(s -> !s.isEmpty()).toList();
     }
 
+    /** 圖譜（圖譜路線用）；可為 null。 */
+    private io.docrefinery.storage.graph.GraphStore graphStore;
+    /** 文件摘要；可為 null。 */
+    private io.docrefinery.storage.chunk.ChunkDigestStore digestStore;
+    private org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+    /** 設定圖譜路線的資料來源。 */
+    public StoreQueryAgentPorts withGraph(io.docrefinery.storage.graph.GraphStore graphStore,
+            io.docrefinery.storage.chunk.ChunkDigestStore digestStore, org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+        this.graphStore = graphStore;
+        this.digestStore = digestStore;
+        this.jdbc = jdbc;
+        return this;
+    }
+
+    /** 每個地區或年度節點最多取幾份文件、全部最多幾份。 */
+    private static final int GRAPH_DOCS_PER_NODE = 2;
+    private static final int GRAPH_DOCS_MAX = 8;
+
+    @Override
+    public GraphContexts graph(UUID projectId, String question) {
+        if (graphStore == null) {
+            return new GraphContexts(List.of(), "未設定圖譜");
+        }
+        List<io.docrefinery.pipeline.retrieval.GraphCoverage.NodeRef> nodes = new ArrayList<>();
+        for (String kind : List.of("REGION", "PERIOD")) {
+            graphStore.nodesOfKind(projectId, kind).forEach(n -> nodes.add(
+                    new io.docrefinery.pipeline.retrieval.GraphCoverage.NodeRef(n.id(), n.kind(), n.key(), n.label())));
+        }
+        var matched = io.docrefinery.pipeline.retrieval.GraphCoverage.match(question, nodes);
+        if (!io.docrefinery.pipeline.retrieval.GraphCoverage.triggered(question, matched)) {
+            return new GraphContexts(List.of(), matched.isEmpty() ? "問題沒有提到圖譜中的地區或年度"
+                    : "只提到 " + matched.stream().map(n -> n.label()).toList() + "，不需依節點補文件");
+        }
+        // 各節點相連的文件輪流挑，每個地區、年度都有代表
+        List<List<UUID>> perNode = matched.stream()
+                .map(n -> graphStore.documentsLinkedTo(n.id(), GRAPH_DOCS_PER_NODE)).toList();
+        List<UUID> docs = io.docrefinery.pipeline.retrieval.GraphCoverage.roundRobin(perNode, GRAPH_DOCS_MAX);
+        List<RetrievalModels.Context> out = new ArrayList<>();
+        for (UUID doc : docs) {
+            documentDigest(doc, matched.stream().map(n -> n.label()).toList()).ifPresent(out::add);
+        }
+        return new GraphContexts(out, "節點 " + matched.stream().map(n -> n.label()).toList() + " → "
+                + out.size() + " 份文件摘要");
+    }
+
+    /** 文件的文件摘要（含來源與頁碼）。 */
+    private Optional<RetrievalModels.Context> documentDigest(UUID documentId, List<String> nodes) {
+        if (digestStore == null || jdbc == null) {
+            return Optional.empty();
+        }
+        return jdbc.sql("""
+                SELECT t.document_id AS parsed, d.source_name FROM document d JOIN parse_task t ON t.id = d.task_id
+                WHERE d.id = ?
+                """).param(documentId).query((rs, i) -> new Object[] {rs.getObject("parsed", UUID.class),
+                rs.getString("source_name")}).optional().flatMap(row -> digestStore.list((UUID) row[0]).stream()
+                .filter(g -> io.docrefinery.storage.chunk.ChunkDigestStore.DOCUMENT.equals(g.level())).findFirst()
+                .map(g -> new RetrievalModels.Context("DOCUMENT_DIGEST", documentId, (String) row[1], g.pageFrom(),
+                        g.pageTo(), "圖譜：" + String.join("、", nodes), g.content(),
+                        io.docrefinery.pipeline.digest.DocumentDigester.tokens(g.content()))));
+    }
+
     /** 問題解析出的指標與原因。 */
     private record Indicators(List<String> list, String reason) {
     }

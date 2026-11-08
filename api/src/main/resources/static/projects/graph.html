@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    輕量 GraphRAG 圖形化頁面：瀏覽專案的節點（文件、表格種類、議題、指標、地區、年度）與連線，
+    點節點看內容（文件摘要、表格重點、指標各年數值），勾選地區／指標／年度後「查數值」組成表格事實查詢。
+    Cytoscape.js 3.30.4（MIT）放在 vendor/。之後隨前端 React 重構改版。
+    網址：/projects/graph.html?project=<專案 id>
+  -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>圖譜 — Docrefinery</title>
+  <link rel="stylesheet" href="projects.css">
+  <link rel="stylesheet" href="graph.css">
+  <script src="vendor/cytoscape-3.30.4.min.js" defer></script>
+  <script src="graph.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">文煉 <span>圖譜</span></div>
+</header>
+<main class="graph-page">
+  <section class="panel toolbar-panel">
+    <p><a href="index.html">← 回專案設定</a>　<span id="projectTitle">載入中…</span>　<span id="buildInfo" class="muted"></span></p>
+    <div class="kinds" id="kinds"></div>
+    <ul id="searchResults" class="search-results"></ul>
+    <div class="row">
+      <input id="searchBox" placeholder="搜尋節點（例如 可支配所得、臺中市、2023）">
+      <button type="button" id="searchBtn">搜尋</button>
+      <button type="button" id="rebuildBtn">重建圖譜</button>
+      <span class="muted">點節點看內容；勾選地區、指標、年度後按「查數值」。</span>
+    </div>
+  </section>
+  <section class="panel canvas-panel"><div id="cy"></div></section>
+  <aside class="panel side">
+    <h3 id="nodeTitle">（點選節點）</h3>
+    <p id="nodeMeta" class="muted"></p>
+    <label id="pickWrap" hidden><input type="checkbox" id="pick"> 加入查數值的選取</label>
+    <div id="nodeContent" class="content"></div>
+    <h4>相連節點</h4>
+    <ul id="neighbors" class="neighbors"></ul>
+  </aside>
+  <section class="panel selection">
+    <h3>選取 <small id="selectionText" class="muted">（尚未選取）</small></h3>
+    <div class="row"><button type="button" id="factsBtn">查數值</button><button type="button" id="clearBtn">清除選取</button></div>
+    <table class="facts"><thead><tr><th>年度</th><th>地區</th><th>指標</th><th>項目</th><th>數值</th><th>來源</th></tr></thead>
+      <tbody id="factRows"></tbody></table>
+  </section>
+</main>
+<footer class="status" id="status" role="status" aria-live="polite"></footer>
+</body>
+</html>

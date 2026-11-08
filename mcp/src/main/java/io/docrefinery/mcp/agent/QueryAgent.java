@@ -137,15 +137,29 @@ public class QueryAgent {
                     "before", before.result().contexts().size()));
         }
         QuestionType type = choice.analysis().type();
-        if (!ports().actionEnabled(r.projectId(), "facts") || (type != QuestionType.FACT && type != QuestionType.TREND)) {
+        if (type != QuestionType.FACT && type != QuestionType.TREND) {
             return new Enriched(current, List.of(), "不查表格事實（" + type + "）");
         }
-        Retrieved base = current;
-        return step(r, "facts", "查表格事實", () -> {
-            QueryAgentPorts.Facts f = ports().facts(r.projectId(), choice.analysis().question(),
-                    choice.analysis().request().answers() == null ? Map.of() : choice.analysis().request().answers());
-            return new Enriched(base, f.context().map(List::of).orElse(List.of()), f.note());
-        }, e -> Map.of("tokens", e.facts().isEmpty() ? 0 : e.facts().get(0).tokens(), "note", e.note()));
+        List<RetrievalModels.Context> extra = new java.util.ArrayList<>();
+        List<String> notes = new java.util.ArrayList<>();
+        if (ports().actionEnabled(r.projectId(), "facts")) {
+            QueryAgentPorts.Facts f = step(r, "facts", "查表格事實", () -> ports().facts(r.projectId(),
+                    choice.analysis().question(),
+                    choice.analysis().request().answers() == null ? Map.of() : choice.analysis().request().answers()),
+                    x -> Map.of("tokens", x.context().map(RetrievalModels.Context::tokens).orElse(0), "note", x.note()));
+            f.context().ifPresent(extra::add);
+            notes.add(f.note());
+        }
+        if (ports().actionEnabled(r.projectId(), "graph")) {
+            // 圖譜路線：多個地區或年度時，每個都補一份代表文件的摘要
+            QueryAgentPorts.GraphContexts g = step(r, "graph", "依圖譜補代表文件",
+                    () -> ports().graph(r.projectId(), choice.analysis().question()),
+                    x -> Map.of("contexts", x.contexts().size(), "tokens",
+                            x.contexts().stream().mapToInt(RetrievalModels.Context::tokens).sum(), "note", x.note()));
+            extra.addAll(g.contexts());
+            notes.add(g.note());
+        }
+        return new Enriched(current, extra, String.join("；", notes));
     }
 
     /** 依檢索內容與表格事實回答（目標之一）。 */

@@ -46,6 +46,18 @@ public interface QueryAgentPorts {
      */
     Facts facts(UUID projectId, String question, java.util.Map<String, String> answers);
 
+    /**
+     * 圖譜路線：問題提到多個地區或年度（或有比較字眼）時，依圖譜替每個地區、年度挑相連文件的摘要，
+     * 確保每個都有代表。沒觸發時 contexts 為空。
+     */
+    default GraphContexts graph(UUID projectId, String question) {
+        return new GraphContexts(List.of(), "未啟用圖譜");
+    }
+
+    /** 圖譜路線結果。 */
+    record GraphContexts(List<RetrievalModels.Context> contexts, String note) {
+    }
+
     /** 表格事實結果。 */
     record Facts(Optional<RetrievalModels.Context> context, String note) {
     }
