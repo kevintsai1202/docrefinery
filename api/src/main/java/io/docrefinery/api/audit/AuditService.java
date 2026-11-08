@@ -79,9 +79,11 @@ public class AuditService {
             List<SumCheck.Cell> cells = tables.summaryFacts(t.id()).stream().filter(TableFactStore.SummaryFact::valid)
                     .map(f -> new SumCheck.Cell(f.rowNo(), f.colNo(), f.rowLabels(), f.colLabels(), f.value(), f.unit()))
                     .toList();
-            for (SumCheck.Finding f : SumCheck.check(cells)) {
+            List<SumCheck.Finding> fs = SumCheck.check(cells);
+            for (SumCheck.Finding f : fs) {
                 found.add(new AuditStore.NewFinding(t.id(), t.documentId(), t.blockId(), t.pageNo(),
-                        AuditStore.SUM_MISMATCH, f.axis().name(), f.row(), f.col(), detail(f)));
+                        AuditStore.SUM_MISMATCH, f.axis().name(), f.row(), f.col(),
+                        detail(f, incomplete(t.title(), fs, f))));
             }
         }
         int n = store.replace(projectId, found, fp, refs.size(), clock.instant());
@@ -90,9 +92,37 @@ public class AuditService {
         return new Result(refs.size(), n, judged);
     }
 
+    /**
+     * 細項不全（需跨頁合併或補擷取）：細項加起來比合計少 5% 以上，且表名有「續」，或同一張表有 {@value #INCOMPLETE_MIN}
+     * 筆以上不符、全部都是加不滿（系統性缺欄或缺列，多半是表格接到下一頁還沒合併）。
+     */
+    static boolean incomplete(String title, List<SumCheck.Finding> all, SumCheck.Finding f) {
+        if (!materiallyShort(f)) {
+            return false;
+        }
+        if (title != null && title.contains("續")) {
+            return true;
+        }
+        return all.size() >= INCOMPLETE_MIN && all.stream().allMatch(AuditService::materiallyShort);
+    }
+
+    /** 加不滿且差距超過合計的 5%（小差距交給四捨五入判斷）。 */
+    private static boolean materiallyShort(SumCheck.Finding f) {
+        return f.diff().signum() > 0 && f.total().signum() > 0
+                && f.diff().compareTo(f.total().multiply(new java.math.BigDecimal("0.05"))) > 0;
+    }
+
+    /** 判定「系統性加不滿」的最少不符筆數。 */
+    static final int INCOMPLETE_MIN = 3;
+    /** 細項不全的原因代碼（不送 Jev，留待人工覆核：提醒需要跨頁合併）。 */
+    static final String INCOMPLETE = "INCOMPLETE";
+
     /** 發現的明細 JSON（頁面顯示、Jev state 共用）。 */
-    private String detail(SumCheck.Finding f) {
+    private String detail(SumCheck.Finding f, boolean incomplete) {
         Map<String, Object> d = new LinkedHashMap<>();
+        if (incomplete) {
+            d.put("incomplete", true);
+        }
         d.put("totalLabel", f.totalLabel());
         d.put("total", f.total());
         d.put("sum", f.sum());
@@ -102,14 +132,19 @@ public class AuditService {
         return json.writeValueAsString(d);
     }
 
-    /** 判斷尚未判斷的發現原因；沒有 Jev 時不判（留 OPEN）。 */
+    /** 判斷尚未判斷的發現原因：細項不全的直接標記（不送 Jev）；沒有 Jev 時其餘不判（留 OPEN）。 */
     private int judge(UUID projectId) {
-        if (jev == null) {
-            return 0;
-        }
         double min = settings.getDouble("audit.cause-min-confidence", projectId);
         int n = 0;
         for (AuditStore.Finding f : store.unjudged(projectId, 500)) {
+            if (f.detail().contains("\"incomplete\": true") || f.detail().contains("\"incomplete\":true")) {
+                store.judge(f.id(), INCOMPLETE, 1.0, "OPEN");
+                n++;
+                continue;
+            }
+            if (jev == null) {
+                continue;
+            }
             try {
                 Map<String, Object> state = Map.of("table", f.title() == null ? "" : f.title(),
                         "finding", json.readValue(f.detail(), Map.class));

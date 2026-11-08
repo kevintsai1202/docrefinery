@@ -10,6 +10,7 @@
   /** 原因代碼的中文。 */
   const CAUSES = {
     ROUNDING: '四捨五入', SOURCE_AS_IS: '原表如此', NOT_A_SUM: '不是加總', PARSE_ERROR: '解析錯誤',
+    INCOMPLETE: '細項不全：需跨頁合併或補擷取',
   };
   /** 狀態的中文。 */
   const STATUSES = {
@@ -41,7 +42,8 @@
     det.append(ul);
     title.append(det);
     const cause = el('td', `cause ${f.cause || ''}`,
-      f.cause ? `${CAUSES[f.cause] || f.cause}（${Math.round((f.confidence || 0) * 100)}%）` : '未判斷');
+      !f.cause ? '未判斷' : f.cause === 'INCOMPLETE' ? CAUSES.INCOMPLETE
+        : `${CAUSES[f.cause] || f.cause}（${Math.round((f.confidence || 0) * 100)}%）`);
     const act = el('td', 'actions');
     act.append(el('div', 'muted', STATUSES[f.status] || f.status));
     [['CONFIRMED', '確認錯誤'], ['DISMISSED', '排除'], ['OPEN', '改回待覆核']]

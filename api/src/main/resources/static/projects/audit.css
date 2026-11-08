@@ -8,4 +8,5 @@
 .audit .parts summary { cursor: pointer; }
 .audit .cause { white-space: nowrap; }
 .audit .cause.PARSE_ERROR { color: #b91c1c; font-weight: 600; }
+.audit .cause.INCOMPLETE { color: #b45309; white-space: normal; }
 .audit .actions button { margin: 0 4px 4px 0; }
