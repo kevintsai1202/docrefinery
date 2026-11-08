@@ -66,6 +66,8 @@ public class DocumentTimelineStore {
                     (SELECT coalesce(sum(fact_count), 0) FROM doc_table x WHERE x.document_id = d.id) AS facts,
                     (SELECT coalesce(sum(invalid_count), 0) FROM doc_table x WHERE x.document_id = d.id) AS invalid,
                     (SELECT count(*) FROM doc_table x WHERE x.document_id = d.id AND x.needs_review) AS table_review,
+                    (SELECT count(*) FROM doc_table x WHERE x.document_id = d.id AND x.summary IS NOT NULL
+                        AND x.summary -> 'error' IS NULL) AS table_summaries,
                     d.align_status, d.align_started_at, d.align_error,
                     (SELECT count(*) FROM table_fact f WHERE f.document_id = d.id AND f.dimensions <> '{}') AS with_dims,
                     (SELECT count(*) FROM doc_table x WHERE x.document_id = d.id AND x.category_code IS NOT NULL)
@@ -124,7 +126,8 @@ public class DocumentTimelineStore {
         String align = rs.getString("align_status");
         out.add(new Stage("align", "表格歸類與維度對齊", "EXTRACTED".equals(table)
                 ? status(align, "ALIGNING", "ALIGNED") : ("SKIPPED".equals(table) ? "SKIPPED" : "WAITING"), align,
-                counts("categorized", rs.getLong("categorized"), "factsWithDimensions", rs.getLong("with_dims")),
+                counts("categorized", rs.getLong("categorized"), "factsWithDimensions", rs.getLong("with_dims"),
+                        "summaries", rs.getLong("table_summaries")),
                 ts(rs, "align_started_at"), rs.getString("align_error")));
         return out;
     }

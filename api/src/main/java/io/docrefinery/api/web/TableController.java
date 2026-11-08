@@ -89,11 +89,21 @@ public class TableController {
      * @param table    表格詮釋資料與問題清單
      * @param rawTable 原始二維表格結構（若找得到對應區塊）
      * @param facts    結構化事實明細（含對齊結果）
+     * @param summary  表格摘要 JSON（程式計算；尚未產生為 null）
      */
     public record TableFullView(
             TableDetail table,
             DocumentViewService.RawTableAttachment rawTable,
-            List<FactDetail> facts) {
+            List<FactDetail> facts,
+            tools.jackson.databind.JsonNode summary) {
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper SUMMARY_JSON =
+            tools.jackson.databind.json.JsonMapper.builder().build();
+
+    /** 表格摘要 JSON。 */
+    private tools.jackson.databind.JsonNode summary(UUID tableId) {
+        return store.summary(tableId).map(SUMMARY_JSON::readTree).orElse(null);
     }
 
     /**
@@ -112,7 +122,7 @@ public class TableController {
                     detail.pageNo(), detail.blockId()).orElse(null);
         }
         List<FactDetail> facts = store.factDetails(id);
-        return new TableFullView(detail, rawTable, facts);
+        return new TableFullView(detail, rawTable, facts, summary(id));
     }
 
     /**

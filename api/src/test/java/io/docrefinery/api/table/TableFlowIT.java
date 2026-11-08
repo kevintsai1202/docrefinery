@@ -199,6 +199,14 @@ class TableFlowIT {
         assertThat(timeline.get(6).path("status").asString()).isEqualTo("DONE");
         assertThat(timeline.get(6).path("counts").path("facts").asInt()).isEqualTo(8);
         assertThat(timeline.get(7).path("status").asString()).isEqualTo("DONE");
+        // 表格摘要 JSON：對齊後由程式產生，時間軸對齊階段有數量，表格詳情帶出各欄總計
+        assertThat(timeline.get(7).path("counts").path("summaries").asInt()).isPositive();
+        String anyTable = json(mvc.perform(get("/api/v1/documents/{id}/tables", docId)).andExpect(status().isOk()))
+                .findValuesAsString("id").get(0);
+        JsonNode tableSummary = json(mvc.perform(get("/api/v1/tables/{id}", anyTable)).andExpect(status().isOk()))
+                .path("summary");
+        assertThat(tableSummary.path("version").asInt()).isEqualTo(1);
+        assertThat(tableSummary.path("columns").isArray()).isTrue();
 
         // 批次任務：接受候選標籤後自動建立「重新對齊」批次，進度由文件狀態推導；重新摘要（沒建索引的文件）不建批次
         JsonNode batches = json(mvc.perform(get("/api/v1/projects/{id}/batches", projectId)).andExpect(status().isOk()));

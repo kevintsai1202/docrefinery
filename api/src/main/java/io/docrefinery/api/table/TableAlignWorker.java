@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -62,7 +63,7 @@ public class TableAlignWorker {
     public boolean runOnce() {
         Optional<AlignClaim> claimed = store.claimAlign(clock.instant(), lease);
         if (claimed.isEmpty()) {
-            return false;
+            return backfillSummary();
         }
         AlignClaim c = claimed.get();
         try {
@@ -150,6 +151,7 @@ public class TableAlignWorker {
                             "PENDING"))
                     .toList();
             store.upsertCandidates(c.projectId(), candidates, clock.instant());
+            summarize(c.documentId());
             log.info("對齊完成 document={} tables={} facts={} unmatched={}", c.documentId(), tables.size(),
                     factResults.size(), candidates.size());
         } catch (RuntimeException e) {
@@ -196,4 +198,37 @@ public class TableAlignWorker {
         }
         return out;
     }
+
+    /**
+     * 產生文件所有表格的摘要 JSON（程式計算，不經 LLM；需要對齊寫入的 is_total）。失敗只記 log，不影響對齊結果。
+     */
+    void summarize(UUID documentId) {
+        for (io.docrefinery.storage.table.TableFactStore.SummaryTable t : store.summaryTables(documentId)) {
+            saveSummary(t);
+        }
+    }
+
+    /** 沒有待對齊的文件時，補一張沒有摘要（或版本較舊）的表。 */
+    private boolean backfillSummary() {
+        return store.tableNeedingSummary(io.docrefinery.pipeline.table.summary.TableSummaryBuilder.VERSION)
+                .map(t -> {
+                    saveSummary(t);
+                    return true;
+                }).orElse(false);
+    }
+
+    private void saveSummary(io.docrefinery.storage.table.TableFactStore.SummaryTable t) {
+        try {
+            store.saveSummary(t.id(), SUMMARY_JSON.writeValueAsString(
+                    io.docrefinery.pipeline.table.summary.TableSummaryBuilder.build(t, store.summaryFacts(t.id()))));
+        } catch (RuntimeException e) {
+            // 失敗的表寫入帶 error 的摘要（版本為目前版本），避免補產生時無限重試同一張
+            log.warn("表格摘要失敗 table={}: {}", t.id(), e.toString());
+            store.saveSummary(t.id(), "{\"version\": " + io.docrefinery.pipeline.table.summary.TableSummaryBuilder.VERSION
+                    + ", \"error\": \"" + e.getClass().getSimpleName() + "\"}");
+        }
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper SUMMARY_JSON =
+            tools.jackson.databind.json.JsonMapper.builder().build();
 }

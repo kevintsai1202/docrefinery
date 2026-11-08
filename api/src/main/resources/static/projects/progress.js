@@ -29,7 +29,7 @@
       case 'classify': return c.chunks ? `${c.chunks} 塊，待審 ${c.review}` : '';
       case 'summary': return c.summaries ? `${c.summaries} 則` : '';
       case 'table': return c.tables ? `${c.tables} 表 ${c.facts} 格，未過 ${c.invalid}` : '';
-      case 'align': return c.categorized ? `${c.categorized} 表歸類，${c.factsWithDimensions} 格有維度` : '';
+      case 'align': return c.categorized ? `${c.categorized} 表歸類，${c.factsWithDimensions} 格有維度${c.summaries ? `，${c.summaries} 表有摘要` : ''}` : '';
       default: return '';
     }
   }

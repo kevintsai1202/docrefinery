@@ -222,6 +222,68 @@ public class TableFactStore {
     }
 
     /**
+     * 表格摘要用的事實（一格一筆，依列、欄排序）。
+     *
+     * @param value 正規化後的數值（原表單位，不換算）；無法解析為 null
+     */
+    public record SummaryFact(int rowNo, int colNo, List<String> rowLabels, List<String> colLabels, String period,
+                              java.math.BigDecimal value, String unit, boolean total, boolean valid) {
+    }
+
+    /** 表格摘要用的表頭資訊。 */
+    public record SummaryTable(UUID id, UUID documentId, String title, String seriesTitle, String unit) {
+    }
+
+    /** 文件的表格（產生摘要用）。 */
+    public List<SummaryTable> summaryTables(UUID documentId) {
+        return jdbc.sql("SELECT id, document_id, title, series_title, unit FROM doc_table WHERE document_id = ? ORDER BY ordinal")
+                .param(documentId).query((rs, n) -> new SummaryTable(rs.getObject("id", UUID.class),
+                        rs.getObject("document_id", UUID.class), rs.getString("title"), rs.getString("series_title"),
+                        rs.getString("unit"))).list();
+    }
+
+    /** 一張表的事實。 */
+    public List<SummaryFact> summaryFacts(UUID tableId) {
+        return jdbc.sql("""
+                SELECT row_no, col_no, row_labels, col_labels, period, value, unit, is_total, valid FROM table_fact
+                WHERE table_id = ? ORDER BY row_no, col_no
+                """).param(tableId).query((rs, n) -> new SummaryFact(rs.getInt("row_no"), rs.getInt("col_no"),
+                json.readValue(rs.getString("row_labels"), STRING_LIST_SUMMARY),
+                json.readValue(rs.getString("col_labels"), STRING_LIST_SUMMARY), rs.getString("period"),
+                rs.getBigDecimal("value"), rs.getString("unit"), rs.getBoolean("is_total"), rs.getBoolean("valid")))
+                .list();
+    }
+
+    /** 表格摘要 JSON（尚未產生為 empty）。 */
+    public Optional<String> summary(UUID tableId) {
+        return jdbc.sql("SELECT summary::text FROM doc_table WHERE id = ? AND summary IS NOT NULL").param(tableId)
+                .query(String.class).optional();
+    }
+
+    /** 寫入表格摘要。 */
+    public void saveSummary(UUID tableId, String summaryJson) {
+        jdbc.sql("UPDATE doc_table SET summary = CAST(:s AS jsonb) WHERE id = :id").param("s", summaryJson)
+                .param("id", tableId).update();
+    }
+
+    /** 對齊完成、但沒有摘要或摘要版本較舊的一張表（補產生用）。 */
+    public Optional<SummaryTable> tableNeedingSummary(int version) {
+        return jdbc.sql("""
+                SELECT x.id, x.document_id, x.title, x.series_title, x.unit FROM doc_table x
+                JOIN document d ON d.id = x.document_id
+                WHERE d.align_status = 'ALIGNED'
+                  AND (x.summary IS NULL OR coalesce((x.summary ->> 'version')::int, 0) < :v)
+                ORDER BY x.created_at LIMIT 1
+                """).param("v", version).query((rs, n) -> new SummaryTable(rs.getObject("id", UUID.class),
+                rs.getObject("document_id", UUID.class), rs.getString("title"), rs.getString("series_title"),
+                rs.getString("unit"))).optional();
+    }
+
+    private static final tools.jackson.core.type.TypeReference<List<String>> STRING_LIST_SUMMARY =
+            new tools.jackson.core.type.TypeReference<>() {
+            };
+
+    /**
      * 寫入（取代）文件層 metadata。
      *
      * @param fieldsJson {欄位: {"source": "RULE", "evidence": "原文"}}
