@@ -45,8 +45,13 @@ public class ProjectSchemaService {
     /** 表格事實：定義或字典修改後重設對齊（背景重跑），以及待確認標籤。 */
     private final io.docrefinery.storage.table.TableFactStore tables;
 
+    /** 重新對齊時建立批次任務（可看進度）。 */
+    private final io.docrefinery.api.batch.BatchService batches;
+
     public ProjectSchemaService(ProjectSchemaStore store, ProjectService projects, Clock clock,
-                                io.docrefinery.storage.table.TableFactStore tables) {
+                                io.docrefinery.storage.table.TableFactStore tables,
+                                io.docrefinery.api.batch.BatchService batches) {
+        this.batches = batches;
         this.store = store;
         this.projects = projects;
         this.clock = clock;
@@ -91,7 +96,7 @@ public class ProjectSchemaService {
         boolean changed = store.replaceCategories(projectId, categories, actor(actor), clock.instant());
         changed |= store.replaceDimensions(projectId, dimensions, actor(actor), clock.instant());
         if (changed) {
-            tables.resetAlign(projectId);
+            realign(projectId, actor, "套用領域範本後重新對齊");
         }
         return get(projectId);
     }
@@ -119,7 +124,7 @@ public class ProjectSchemaService {
         List<CategoryRow> rows = validateCategories(input == null ? List.of() : input);
         if (store.replaceCategories(projectId, rows, actor(actor), clock.instant())) {
             // 種類改變：已入庫文件的對齊重設，背景重新歸類（不重新抽表格）
-            tables.resetAlign(projectId);
+            realign(projectId, actor, "修改表格種類後重新對齊");
         }
         return get(projectId);
     }
@@ -137,7 +142,7 @@ public class ProjectSchemaService {
         List<DimensionRow> rows = validateDimensions(input == null ? List.of() : input);
         if (store.replaceDimensions(projectId, rows, actor(actor), clock.instant())) {
             // 維度或字典改變：已入庫文件重新對齊
-            tables.resetAlign(projectId);
+            realign(projectId, actor, "修改維度與字典後重新對齊");
         }
         return get(projectId);
     }
@@ -374,5 +379,10 @@ public class ProjectSchemaService {
         } catch (DateTimeParseException e) {
             throw new IllegalStateException("範本日期格式錯誤：" + s, e);
         }
+    }
+
+    /** 重設對齊並建立重新對齊的批次任務。 */
+    private void realign(UUID projectId, String actor, String label) {
+        batches.recordRealign(projectId, tables.resetAlign(projectId), label, actor(actor));
     }
 }

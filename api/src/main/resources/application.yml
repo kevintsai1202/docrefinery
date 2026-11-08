@@ -32,6 +32,9 @@ spring:
     url: jdbc:postgresql://localhost:${POSTGRES_HOST_PORT:5433}/${POSTGRES_DB:docrefinery}
     username: ${POSTGRES_USER:docrefinery}
     password: ${POSTGRES_PASSWORD:docrefinery}
+    hikari:
+      # 各階段可同時處理多份文件（worker.concurrency.*）加上 SSE 輪詢，預設 10 條不夠
+      maximum-pool-size: 24
   jpa:
     # 資料表由 Flyway 管理，Hibernate 只驗證
     hibernate:

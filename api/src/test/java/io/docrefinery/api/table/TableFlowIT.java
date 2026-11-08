@@ -200,6 +200,20 @@ class TableFlowIT {
         assertThat(timeline.get(6).path("counts").path("facts").asInt()).isEqualTo(8);
         assertThat(timeline.get(7).path("status").asString()).isEqualTo("DONE");
 
+        // 批次任務：接受候選標籤後自動建立「重新對齊」批次，進度由文件狀態推導；重新摘要（沒建索引的文件）不建批次
+        JsonNode batches = json(mvc.perform(get("/api/v1/projects/{id}/batches", projectId)).andExpect(status().isOk()));
+        assertThat(batches.findValuesAsString("kind")).contains("REALIGN");
+        JsonNode realign = batches.get(batches.size() - 1);
+        assertThat(realign.path("batch").path("createdBy").asString()).isEqualTo("王小明");
+        assertThat(realign.path("total").asInt()).isEqualTo(1);
+        assertThat(realign.path("done").asInt()).isEqualTo(1);
+        assertThat(realign.path("batch").path("finishedAt").isNull()).isFalse();
+        JsonNode created = json(mvc.perform(post("/api/v1/projects/{id}/batches", projectId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"kind\":\"REDIGEST\"}")).andExpect(status().isOk()));
+        assertThat(created.path("documents").asInt()).isZero();
+        mvc.perform(post("/api/v1/projects/{id}/batches", projectId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kind\":\"OTHER\"}")).andExpect(status().isBadRequest());
+
         // 抽樣核對：抽 3 筆 → 核對一筆 OK、一筆 WRONG（填正確值）→ 依文件統計正確率；再抽不會重複
         JsonNode sampled = json(mvc.perform(post("/api/v1/projects/{id}/checks/sample", projectId)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"size\":3}")).andExpect(status().isOk()));

@@ -19,9 +19,45 @@ public final class WorkerLoop {
     private WorkerLoop() {
     }
 
+    /** 各階段的同時處理文件數（階段代碼 → 數量；未接上時為 1）。 */
+    private static volatile java.util.function.ToIntFunction<String> concurrency = stage -> 1;
+
     /** 接上設定頁的每輪上限。 */
     public static void configure(IntSupplier max) {
         maxPerTick = max;
+    }
+
+    /** 接上設定頁的同時處理文件數（worker.concurrency.&lt;階段&gt;）。 */
+    public static void configureConcurrency(java.util.function.ToIntFunction<String> perStage) {
+        concurrency = perStage;
+    }
+
+    /**
+     * 執行一輪，同時處理多份文件：開 N 條虛擬執行緒各自領取處理，合計不超過每輪上限。
+     * 領取用 FOR UPDATE SKIP LOCKED，多條執行緒不會領到同一份。
+     *
+     * @param stage 階段代碼（parse、index、digest、classify、summary、table、align）
+     * @return 本輪處理筆數
+     */
+    public static int drain(String stage, BooleanSupplier runOnce) {
+        int n = Math.max(1, concurrency.applyAsInt(stage));
+        if (n == 1) {
+            return drain(runOnce);
+        }
+        int max = Math.max(1, maxPerTick.getAsInt());
+        java.util.concurrent.atomic.AtomicInteger started = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger processed = new java.util.concurrent.atomic.AtomicInteger();
+        try (java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < n; i++) {
+                pool.submit(() -> {
+                    // 先佔名額再處理：沒領到（回 false）就結束這條執行緒
+                    while (started.getAndIncrement() < max && runOnce.getAsBoolean()) {
+                        processed.incrementAndGet();
+                    }
+                });
+            }
+        }
+        return processed.get();
     }
 
     /**

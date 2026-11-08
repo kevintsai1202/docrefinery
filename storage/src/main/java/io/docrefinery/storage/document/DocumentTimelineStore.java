@@ -54,6 +54,8 @@ public class DocumentTimelineStore {
                     p.digest_status, p.digest_started_at, p.digest_error,
                     (SELECT count(*) FROM chunk_digest g WHERE g.document_id = p.id AND g.level = 'SECTION')
                         AS sections,
+                    (SELECT count(*) FROM chunk_digest g WHERE g.document_id = p.id AND g.rewritten) AS rewritten,
+                    (SELECT count(*) FROM chunk_digest g WHERE g.document_id = p.id AND g.needs_review) AS digest_review,
                     d.classify_status, d.classify_started_at, d.classify_error,
                     (SELECT count(*) FROM chunk_topic ct WHERE ct.document_id = d.id) AS classified,
                     (SELECT count(*) FROM chunk_topic ct WHERE ct.document_id = d.id AND ct.needs_review) AS review,
@@ -97,7 +99,7 @@ public class DocumentTimelineStore {
 
         String digest = rs.getString("digest_status");
         out.add(new Stage("digest", "章節與文件摘要", "INDEXED".equals(index)
-                ? status(digest, "DIGESTING", "DIGESTED") : "WAITING", digest, counts("sections", rs.getLong("sections")),
+                ? status(digest, "DIGESTING", "DIGESTED") : "WAITING", digest, counts("sections", rs.getLong("sections"), "rewritten", rs.getLong("rewritten"), "review", rs.getLong("digest_review")),
                 ts(rs, "digest_started_at"), rs.getString("digest_error")));
 
         String classify = rs.getString("classify_status");

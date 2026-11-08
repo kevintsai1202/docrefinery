@@ -27,7 +27,11 @@ public class SettingsConfig {
     /** 背景工作每輪上限接上設定頁（每輪讀取）。 */
     @Bean
     org.springframework.boot.ApplicationRunner workerLoopSettings(RuntimeSettings settings) {
-        return args -> io.docrefinery.api.config.WorkerLoop.configure(() -> settings.getInt("worker.max-per-tick", null));
+        return args -> {
+            io.docrefinery.api.config.WorkerLoop.configure(() -> settings.getInt("worker.max-per-tick", null));
+            io.docrefinery.api.config.WorkerLoop.configureConcurrency(
+                    stage -> settings.getInt("worker.concurrency." + stage, null));
+        };
     }
 
     @Bean

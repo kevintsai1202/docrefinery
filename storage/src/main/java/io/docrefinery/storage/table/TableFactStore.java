@@ -268,13 +268,15 @@ public class TableFactStore {
      * 尚未處理的待確認標籤一併清除，由重新對齊重新產生（字典補上後已對得到的標籤就不會殘留）。
      */
     @Transactional
-    public int resetAlign(UUID projectId) {
+    public List<UUID> resetAlign(UUID projectId) {
         jdbc.sql("DELETE FROM alignment_candidate WHERE project_id = ? AND status = 'PENDING'").param(projectId)
                 .update();
+        // 回傳重設的文件（建立重新對齊的批次任務用）
         return jdbc.sql("""
                 UPDATE document SET align_status = 'PENDING', align_error = NULL
                 WHERE project_id = ? AND table_status = 'EXTRACTED'
-                """).param(projectId).update();
+                RETURNING id
+                """).param(projectId).query(UUID.class).list();
     }
 
     /** 累積對不到的標籤：新標籤新增；既有的更新次數（取較大值，重跑對齊不會重複累加）與樣本。已處理的不改狀態。 */

@@ -40,4 +40,36 @@ class WorkerLoopTest {
 
         assertThat(WorkerLoop.drain(() -> true)).isEqualTo(1);
     }
+
+    /** 同時處理：多條執行緒同時領取，合計不超過每輪上限，佇列空了就停。 */
+    @Test
+    void concurrentDrainRespectsMaxAndQueue() throws Exception {
+        WorkerLoop.configure(() -> 5);
+        WorkerLoop.configureConcurrency(stage -> "digest".equals(stage) ? 3 : 1);
+        try {
+            AtomicInteger inFlight = new AtomicInteger();
+            AtomicInteger peak = new AtomicInteger();
+            AtomicInteger left = new AtomicInteger(100);
+            int n = WorkerLoop.drain("digest", () -> {
+                if (left.getAndDecrement() <= 0) {
+                    return false;
+                }
+                peak.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+                try {
+                    Thread.sleep(30);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                inFlight.decrementAndGet();
+                return true;
+            });
+            assertThat(n).isEqualTo(5);
+            assertThat(peak.get()).isGreaterThan(1).isLessThanOrEqualTo(3);
+
+            AtomicInteger two = new AtomicInteger(2);
+            assertThat(WorkerLoop.drain("digest", () -> two.getAndDecrement() > 0)).isEqualTo(2);
+        } finally {
+            WorkerLoop.configureConcurrency(stage -> 1);
+        }
+    }
 }

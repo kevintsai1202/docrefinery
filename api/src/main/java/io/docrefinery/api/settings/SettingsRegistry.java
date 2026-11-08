@@ -139,6 +139,15 @@ public class SettingsRegistry {
                 SettingType.BOOLEAN, false, null, null, p.ocr().toTraditional());
         add("worker.max-per-tick", "背景處理", "每輪處理上限", "每個背景工作每次輪詢最多處理幾筆，其餘下一輪再接，避免某一階段長時間獨佔",
                 now, SettingType.INT, false, 1.0, 1000.0, 10);
+        // 同時處理文件數（各階段一次領幾份同時處理；受 LLM／Jev 速率限制與資料庫連線數限制）
+        for (String[] st : new String[][] {{"parse", "解析", "1", "吃本機解析引擎的 CPU／GPU，平行效果有限"},
+                {"index", "切塊與向量索引", "2", "向量模型 API"}, {"digest", "章節與文件摘要", "2", "每份另有章節並行（同時摘要章節數）"},
+                {"classify", "議題歸類", "2", "Jev"}, {"summary", "報告×議題摘要", "2", "LLM 與 Jev"},
+                {"table", "表格入庫", "2", "Jev"}, {"align", "表格歸類與維度對齊", "2", "Jev"}}) {
+            add("worker.concurrency." + st[0], "背景處理", "同時處理文件數：" + st[1],
+                    "此階段一次同時處理幾份文件（" + st[3] + "）；太多會撞到速率限制（429）反而變慢", now, SettingType.INT, false,
+                    1.0, 8.0, Integer.parseInt(st[2]));
+        }
         add("worker.enabled", "背景處理", "背景處理開關", "關閉後暫停解析、建索引、歸類、摘要的背景處理", now, SettingType.BOOLEAN,
                 false, null, null, p.worker().enabled());
     }

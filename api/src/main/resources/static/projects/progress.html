@@ -20,6 +20,13 @@
   <div class="brand">文煉 <span>處理進度</span></div>
 </header>
 <main class="progress-page">
+  <section class="panel" id="batchPanel">
+    <h3>批次任務</h3>
+    <p class="muted">多份文件的批量操作（重新摘要、修改定義後重新對齊）。即時更新；點批次看每份文件。
+      <button type="button" id="redigestReview">重新摘要含待審的文件</button></p>
+    <div id="batches"><p class="muted">沒有批次任務</p></div>
+    <div id="batchDetail" hidden></div>
+  </section>
   <section class="panel">
     <p><a href="index.html">← 回專案設定</a></p>
     <h2 id="projectTitle">載入中…</h2>

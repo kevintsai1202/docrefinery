@@ -29,6 +29,6 @@ public class ParseWorkerScheduler {
             return;
         }
         // 每輪最多處理 worker.max-per-tick 筆，其餘下一輪再接（不獨佔排程執行緒）
-        io.docrefinery.api.config.WorkerLoop.drain(worker::runOnce);
+        io.docrefinery.api.config.WorkerLoop.drain("parse", worker::runOnce);
     }
 }

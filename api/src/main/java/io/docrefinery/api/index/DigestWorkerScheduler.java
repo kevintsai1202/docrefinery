@@ -21,6 +21,6 @@ public class DigestWorkerScheduler {
         if (!enabled.getAsBoolean()) {
             return;
         }
-        io.docrefinery.api.config.WorkerLoop.drain(worker::runOnce);
+        io.docrefinery.api.config.WorkerLoop.drain("digest", worker::runOnce);
     }
 }
