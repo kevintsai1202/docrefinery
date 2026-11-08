@@ -58,7 +58,9 @@ def main(project, names):
         secs = 0.0
         missed = []
         for g in gold:
-            r, s = retrieve(project, {"question": g["q"], "expansion": "CHUNK", "tokenBudget": 40000, **opts})
+            # 「預設」不覆寫任何選項（實際使用者得到的結果）；其他變體固定 CHUNK 與寬預算，只比較篩選
+            body = {"question": g["q"]} if not opts else {"question": g["q"], "expansion": "CHUNK", "tokenBudget": 40000, **opts}
+            r, s = retrieve(project, body)
             secs += s
             if "error" in r:
                 missed.append(f"{g['q']}（錯誤 {r['error'][:80]}）")
