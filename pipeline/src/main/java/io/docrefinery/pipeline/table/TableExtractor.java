@@ -74,7 +74,7 @@ public class TableExtractor {
             TableBlock lastOnPage = null;
             String lastTitle = null;
             for (int i = 0; i < blocks.size(); i++) {
-                if (!(blocks.get(i) instanceof TableBlock t) || t.furniture()) {
+                if (!(blocks.get(i) instanceof TableBlock t) || t.furniture() || isTableOfContents(t.grid())) {
                     continue;
                 }
                 List<String> context = context(t, blocks, i);
@@ -141,6 +141,36 @@ public class TableExtractor {
     }
 
     /** 表名：依規則的表名樣式順序，上下文中第一個符合的文字；都沒有就用 caption。 */
+    /** 目錄的點線（引導線）：連續 5 個以上的點、全形點或刪節號。 */
+    private static final Pattern LEADER = Pattern.compile("[.．…·]{5,}|…{2,}");
+
+    /**
+     * 是否為目錄頁：過半的非空列有點線（章節名 ……… 頁碼）。引擎常把目錄當成表格，入庫會產生頁碼當數值的假資料。
+     *
+     * @param grid 表格儲存格
+     */
+    static boolean isTableOfContents(String[][] grid) {
+        int rows = 0;
+        int leaders = 0;
+        for (String[] row : grid) {
+            boolean any = false;
+            boolean leader = false;
+            for (String cell : row) {
+                if (cell != null && !cell.isBlank()) {
+                    any = true;
+                    leader |= LEADER.matcher(cell).find();
+                }
+            }
+            if (any) {
+                rows++;
+                if (leader) {
+                    leaders++;
+                }
+            }
+        }
+        return rows >= 2 && leaders * 2 > rows;
+    }
+
     private static String title(TableBlock t, List<String> context, List<Pattern> titles) {
         for (Pattern p : titles) {
             for (String s : context) {

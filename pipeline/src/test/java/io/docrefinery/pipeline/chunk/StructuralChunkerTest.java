@@ -126,6 +126,11 @@ class StructuralChunkerTest {
         List<Chunk> chunks = summary.chunk(doc(page(1, compare), page(2, mixed))).chunks();
 
         assertThat(chunks.get(0).content()).contains("個案管理與照顧計畫").contains("巷弄長照站");
+        // 文字矩陣：一列一筆紀錄，欄名和內容放在一起（檢索「C單位的主要功能」能命中同一行）
+        assertThat(chunks.get(0).content()).contains("長照服務體系")
+                .contains("- A單位｜服務對象：失能長者；主要功能：個案管理與照顧計畫")
+                .contains("- C單位｜服務對象：社區長者；主要功能：巷弄長照站")
+                .doesNotContain("| --- |");
         assertThat(chunks.get(1).content()).contains("文字內容：含部分工時").doesNotContain("443");
     }
 

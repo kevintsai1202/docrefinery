@@ -169,6 +169,9 @@ class TableExtractorTest {
         assertThat(TableNormalizer.cleanLabel("求學及準 備升學")).isEqualTo("求學及準備升學");
         assertThat(TableNormalizer.cleanLabel("Not expected  to seek")).isEqualTo("Not expected to seek");
         assertThat(TableNormalizer.cleanLabel("113年 5月")).isEqualTo("113年 5月");
+        // 逐字拆開的數字（「2 0 2 3」）接回；一般的數字間空白（「113年 5月」「1 2」）不動
+        assertThat(TableNormalizer.cleanLabel("2 0 2 3 經濟戶長性別")).isEqualTo("2023 經濟戶長性別");
+        assertThat(TableNormalizer.cleanLabel("第 1 2 組")).isEqualTo("第 1 2 組");
     }
 
     /** 量級異常：同欄數值差 100 倍以上（多格被合併成一個數，例如 5 540 948）標記無效，不進查詢。 */
@@ -186,5 +189,21 @@ class TableExtractorTest {
     /** 第 pageNo 頁的第 index 個表格。 */
     private static TableExtractor.ExtractedTable table(int pageNo, int index) {
         return tables.stream().filter(t -> t.pageNo() == pageNo).skip(index).findFirst().orElseThrow();
+    }
+
+    /** 目錄頁（章節名 + 點線 + 頁碼）被引擎當成表格：不入庫。一般表格不受影響。 */
+    @Test
+    void tableOfContentsIsNotATable() {
+        String[][] toc = {
+                {"貳、調查概況 ..........................", "........ (01)"},
+                {"參、統計結果提要分析 ..................", "(04)"},
+                {"一、勞工整體工作滿意度 ................", "(04)"},
+                {"二、勞工延長工時 ……………………", "(08)"}};
+        String[][] data = {
+                {"項目", "112年", "113年"},
+                {"總計", "100", "120"},
+                {"男", "60", "70"}};
+        assertThat(TableExtractor.isTableOfContents(toc)).isTrue();
+        assertThat(TableExtractor.isTableOfContents(data)).isFalse();
     }
 }

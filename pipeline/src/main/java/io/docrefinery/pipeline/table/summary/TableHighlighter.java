@@ -21,6 +21,8 @@ public class TableHighlighter {
             以下 `summary` 是程式從一張統計表計算出的重點（JSON）：
             - columns：每一欄的總計（total）與各列分組（groups）內的最高（max）、最低（min）。
             - rowsAcrossColumns：每一列跨欄的最高、最低。
+            - 標記：change＝增減列或欄；kind＝percent 是比率組、unit 為 %；auxiliary＝樣本數或標準差等輔助統計，
+              不是表格的主要數量，不寫進重點。列或組有自己的 unit 時以它為準，不套用表格單位。
             請以繁體中文寫 3 到 5 條重點，每條一行、不要編號：
             1. 先判斷哪個比較方向有意義：欄是同一指標的不同分組（例如年齡、教育程度）時用 columns.groups；
                列是不同項目（例如收入、支出、人數）、欄是分類（例如職業、地區、家庭人數）時用 rowsAcrossColumns；

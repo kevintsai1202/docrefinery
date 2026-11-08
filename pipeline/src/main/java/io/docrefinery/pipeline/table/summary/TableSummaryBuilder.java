@@ -24,11 +24,16 @@ import java.util.TreeMap;
 public final class TableSummaryBuilder {
 
     /** 產生邏輯版本：改版時遞增，既有摘要會自動重算。 */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
     /** 增減類標籤（增減數、年增率、較上年、百分點變動）：不和水準值互比。 */
     static final java.util.regex.Pattern CHANGE = java.util.regex.Pattern.compile("增減|年增|增加率|成長率|較.{0,6}年|變動");
     /** 最多列幾欄。 */
     public static final int MAX_COLUMNS = 30;
+    /** 輔助統計列（樣本數、標準差等）：不是表格的量，不和水準值比大小。 */
+    static final java.util.regex.Pattern AUX = java.util.regex.Pattern.compile("樣本|標準差|變異係數|標準誤|信賴區間");
+    /** 比率列：和人數、金額不同單位，另成一組。 */
+    static final java.util.regex.Pattern PERCENT =
+            java.util.regex.Pattern.compile("[%％]|比率|百分比|占.{0,10}比|結構比|比重");
     /** 最多列幾列（每列跨欄比較）。 */
     public static final int MAX_ROWS = 40;
 
@@ -103,8 +108,15 @@ public final class TableSummaryBuilder {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("row", e.getKey());
             m.put("label", String.join(" > ", cells.get(0).rowLabels()));
-            if (isChange(cells.get(0).rowLabels())) {
+            String kind = kind(cells.get(0).rowLabels());
+            if (kind.equals("change")) {
                 m.put("change", true);
+            }
+            if (kind.equals("aux")) {
+                m.put("auxiliary", true);
+            }
+            if (isPercent(cells.get(0).rowLabels())) {
+                m.put("unit", "%");
             }
             if (cells.get(0).total()) {
                 m.put("total", true);
@@ -141,14 +153,31 @@ public final class TableSummaryBuilder {
         if (changeColumn) {
             c.put("change", true);
         }
-        // 增減列不和水準值同組比較（增減欄本身全是增減，照常比）
-        cells.stream().filter(f -> !f.total() && (changeColumn || !isChange(f.rowLabels()))).forEach(f ->
-                byGroup.computeIfAbsent(Objects.requireNonNullElse(group(f), ""), k -> new ArrayList<>()).add(f));
+        // 增減列、輔助統計列不和水準值同組比較；比率列另成一組（增減欄本身全是增減，照常比）
+        Map<String, String> kindOf = new LinkedHashMap<>();
+        for (SummaryFact f : cells) {
+            if (f.total()) {
+                continue;
+            }
+            String kind = changeColumn ? "level" : kind(f.rowLabels());
+            if (kind.equals("change") || kind.equals("aux")) {
+                continue;
+            }
+            String g = Objects.requireNonNullElse(group(f), "");
+            String key = g + "\u0000" + kind;
+            kindOf.put(key, kind);
+            byGroup.computeIfAbsent(key, k -> new ArrayList<>()).add(f);
+        }
         List<Map<String, Object>> groups = new ArrayList<>();
-        byGroup.forEach((g, list) -> {
+        byGroup.forEach((key, list) -> {
             Map<String, Object> m = new LinkedHashMap<>();
+            String g = key.substring(0, key.indexOf('\u0000'));
             if (!g.isEmpty()) {
                 m.put("group", g);
+            }
+            if (kindOf.get(key).equals("percent")) {
+                m.put("kind", "percent");
+                m.put("unit", "%");
             }
             SummaryFact max = list.get(0);
             SummaryFact min = list.get(0);
@@ -185,6 +214,22 @@ public final class TableSummaryBuilder {
         m.put("label", f.rowLabels().isEmpty() ? "" : f.rowLabels().get(f.rowLabels().size() - 1));
         m.put("value", f.value());
         return m;
+    }
+
+    /** 列的性質：change（增減）、aux（樣本數、標準差）、percent（比率）、level（水準值）。 */
+    static String kind(List<String> labels) {
+        if (isChange(labels)) {
+            return "change";
+        }
+        if (labels.stream().anyMatch(l -> AUX.matcher(l).find())) {
+            return "aux";
+        }
+        return isPercent(labels) ? "percent" : "level";
+    }
+
+    /** 是否為比率類標籤。 */
+    static boolean isPercent(List<String> labels) {
+        return labels.stream().anyMatch(l -> PERCENT.matcher(l).find());
     }
 
     /** 是否為增減類標籤。 */

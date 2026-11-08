@@ -14,7 +14,9 @@ pipeline 是解析之後的**確定性**處理流程，由設定檔驅動，不�
 - `summary`：`TopicSummarizer` 依「報告×議題」做分段摘要（超過上限時 map-reduce），經引用白名單過濾後由 Jev Noul 檢查來源支持度。
 - `digest`：`DocumentDigester` 依標題路徑前 N 層分章節，以 LLM 摘要章節、合成文件摘要並向量化；短章節直接用原文，單一章節的文件摘要沿用章節。token 為估計值（中日韓字 1 字 1 token，其餘 4 字元 1 token）。有 Jev 時以 `JevDigestJudge` 兩題 Noul 檢查「有原文依據」「涵蓋主要結論」，不合格附原因重寫一次（只重做最後一步），仍不合格標待審；分段摘要的合成結果對照各段摘要判斷（不送截斷的原文）。摘要輸入先經兩步：`FullTableContent`（表格切塊換回含數值的完整表格）、`FigureFilter`（Jev 只留含關鍵數據的圖；文字不確定時看圖，見根目錄 CLAUDE.md 原則 2 的例外）。提示詞在 `DigestPrompts`（預設 V1，實驗見 `DigestPromptLiveTest`）。
 - `retrieval`：`RetrievalPipeline`（RAG 階段 2）：關鍵字（詞彙命中＋LLM 抽詞對照專案詞彙）→ 向量、章節摘要向量、關鍵字三軌合併去重 → 篩選（JEV／RERANK_JEV／RERANK／NONE）→ 擴展（CHUNK／SECTION／SUMMARY／DOCUMENT，AUTO 由 Jev 判斷）→ token 預算降級；每步寫 `TraceStep`。依賴都經 `Ports`（api 的 `StoreRetrievalPorts` 實作），步驟邏輯可單元測試。Jev 篩選題目用「有助於回答（即使只回答一部分）」，嚴格寫法在多面向問題下全判不相關。
-- `table/summary`：`TableSummaryBuilder`（程式計算表格摘要 JSON，以原表欄列為單位、增減類分開比較）、`TableHighlighter`（LLM 只看 JSON 寫重點，Jev 檢查依據）。
+- `table`：`TableExtractor` 略過目錄頁（過半列有點線引導線，`isTableOfContents`）；`TableNormalizer.cleanLabel` 接回逐字拆開的數字（「2 0 2 3」）。
+- `chunk`：只放結構的模式下，文字型表格（文字格 ≥ 50%）改成文字矩陣，一列一行「- 列名｜欄名：內容；…」（`StructuralChunker.textRecords`）；給摘要用的完整模式仍放 Markdown 表格。
+- `table/summary`：`TableSummaryBuilder`（程式計算表格摘要 JSON，以原表欄列為單位；列依性質分開比較：增減列另計、樣本數與標準差等輔助統計不比大小（auxiliary）、比率列另成一組（kind=percent、unit %），VERSION 變更會觸發重算）、`TableHighlighter`（LLM 只看 JSON 寫重點，Jev 檢查依據）。
 - `figure`：`FigureCaptionEnricher` 從全文抽取圖式說明配對回圖片區塊。
 - `table`：`TableExtractor`、`TableNormalizer`、`TableClassifier`、`TableNumbers`（表格抽取、一格一筆正規化、數值與期間解析、規則＋Jev 型態分類）。
 - `table/align`：`TableCategorizer`（歸入專案表格種類）、`TableAligner`（列／欄標籤對齊標準維度值、單位倍率換算、抽離指標名稱與未匹配標籤）、`IndicatorName`（清理指標雜訊）、`LabelKey`（標籤正規化鍵）。

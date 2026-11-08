@@ -372,10 +372,16 @@ public final class TableNormalizer {
     /**
      * 標籤清理：去頭尾空白、合併連續空白，並去掉中文字之間的空白（PDF 換行把「運輸及倉儲業」拆成「運輸及 倉儲業」）。
      * 英文、數字與中文之間的空白保留（「113年 5月」「Not expected」）。
+     * 逐字拆開的數字（三個以上單一數字以單一空白相隔，「2 0 2 3」）接回。
      */
     static String cleanLabel(String s) {
-        return clean(s).replaceAll("(?<=\\p{IsHan}) (?=\\p{IsHan})", "");
+        String t = clean(s).replaceAll("(?<=\\p{IsHan}) (?=\\p{IsHan})", "");
+        return SPACED_DIGITS.matcher(t).replaceAll(m -> m.group().replace(" ", ""));
     }
+
+    /** 逐字拆開的數字：前後不接其他數字。 */
+    private static final java.util.regex.Pattern SPACED_DIGITS =
+            java.util.regex.Pattern.compile("(?<![\\d.])\\d(?: \\d){2,}(?![\\d.])");
 
     /** 人數、戶數單位的合理上限（臺灣人口約 2,300 萬人、戶數約 900 萬戶，取約 4 倍寬限）。 */
     static final Map<String, BigDecimal> COUNT_CAPS = Map.of(

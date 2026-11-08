@@ -136,4 +136,48 @@ class TableSummaryBuilderTest {
         List<Map<String, Object>> rv = (List<Map<String, Object>>) s.get("rowsAcrossColumns");
         assertThat(rv).extracting(v -> v.get("row")).containsExactly(3);
     }
+
+    /**
+     * 同一欄混有不同性質的列（家庭收支表）：樣本數、標準差不和金額比大小；比率列另成一組（單位 %）；
+     * 增減% 列標成增減且單位 %。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void separatesAuxiliaryPercentAndChangeRows() {
+        List<SummaryFact> in = new ArrayList<>();
+        String[][] rows = {
+                {"1", "樣本戶數", "3000", "2800"},
+                {"2", "平均每戶可支配所得", "1200000", "1350000"},
+                {"3", "可支配所得標準差", "800000", "820000"},
+                {"4", "儲蓄率(%)", "20.5", "22.1"},
+                {"5", "所得收入者占比率", "60.1", "61.3"},
+                {"6", "較109年增減%", "5.27", "-38.38"}};
+        for (String[] r : rows) {
+            int row = Integer.parseInt(r[0]);
+            in.add(new SummaryFact(row, 1, List.of(r[1]), List.of("111年"), null, new BigDecimal(r[2]), "元", false, true));
+            in.add(new SummaryFact(row, 2, List.of(r[1]), List.of("112年"), null, new BigDecimal(r[3]), "元", false, true));
+        }
+
+        Map<String, Object> s = TableSummaryBuilder.build(
+                new SummaryTable(UUID.randomUUID(), UUID.randomUUID(), "家庭收支", null, "元"), in);
+
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) ((List<Map<String, Object>>) s.get("columns"))
+                .get(0).get("groups");
+        // 水準值只剩可支配所得一列；比率兩列另成一組
+        Map<String, Object> level = groups.stream().filter(g -> !g.containsKey("kind")).findFirst().orElseThrow();
+        assertThat(level.get("count")).isEqualTo(1);
+        assertThat((Map<String, Object>) level.get("max")).containsEntry("label", "平均每戶可支配所得");
+        Map<String, Object> pct = groups.stream().filter(g -> "percent".equals(g.get("kind"))).findFirst()
+                .orElseThrow();
+        assertThat(pct).containsEntry("unit", "%").containsEntry("count", 2);
+        assertThat(groups).noneMatch(g -> "aux".equals(g.get("kind")) || "change".equals(g.get("kind")));
+
+        List<Map<String, Object>> views = (List<Map<String, Object>>) s.get("rowsAcrossColumns");
+        Map<String, Object> sample = views.stream().filter(v -> v.get("row").equals(1)).findFirst().orElseThrow();
+        assertThat(sample).containsEntry("auxiliary", true).doesNotContainKey("unit");
+        Map<String, Object> change = views.stream().filter(v -> v.get("row").equals(6)).findFirst().orElseThrow();
+        assertThat(change).containsEntry("change", true).containsEntry("unit", "%");
+        Map<String, Object> saving = views.stream().filter(v -> v.get("row").equals(4)).findFirst().orElseThrow();
+        assertThat(saving).containsEntry("unit", "%");
+    }
 }

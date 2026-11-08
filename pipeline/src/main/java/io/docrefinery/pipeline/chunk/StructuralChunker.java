@@ -170,8 +170,14 @@ public class StructuralChunker {
             absorbPrecedingCaption(t.caption(), blocks, i, ids);
             ids.add(t.id());
             // 只放結構時：文字型表格（比較表、說明表）改放全文，否則內容會遺失
-            md.append(!options.tableSummaryOnly() || textRatio(t) >= TEXT_TABLE_RATIO
-                    ? MarkdownRenderer.renderTable(t).strip() : tableSummary(t));
+            if (!options.tableSummaryOnly()) {
+                md.append(MarkdownRenderer.renderTable(t).strip());
+            } else if (textRatio(t) >= TEXT_TABLE_RATIO) {
+                // 文字型表格（比較表、引用清單）：一列一筆紀錄，欄名和內容放同一行，檢索才對得上
+                md.append(textRecords(t));
+            } else {
+                md.append(tableSummary(t));
+            }
             int j = i + 1;
             while (j < blocks.size() && blocks.get(j) instanceof TextBlock next && !isFurniture(next)) {
                 String nt = next.text() == null ? "" : next.text().strip();
@@ -188,6 +194,68 @@ public class StructuralChunker {
             }
             emit(ChunkKind.TABLE, md.toString(), ids);
             return j - 1;
+        }
+
+        /**
+         * 文字矩陣：表名一行，之後每個資料列一行「- 列名｜欄名：內容；欄名：內容」。
+         * 表頭由多層合併時以「 / 」連接；沒有表頭的欄只放內容。空格與缺值記號略過。
+         */
+        String textRecords(TableBlock t) {
+            String[][] grid = t.grid();
+            java.util.Set<Integer> headerRows = new java.util.TreeSet<>();
+            for (io.docrefinery.core.doc.TableCell c : t.cells()) {
+                if (c.columnHeader()) {
+                    headerRows.add(c.row());
+                }
+            }
+            int cols = grid.length == 0 ? 0 : grid[0].length;
+            // 欄名：各表頭列同一欄的文字（去重）串起來
+            String[] names = new String[cols];
+            for (int c = 0; c < cols; c++) {
+                java.util.LinkedHashSet<String> parts = new java.util.LinkedHashSet<>();
+                for (int r : headerRows) {
+                    String v = cellText(grid, r, c);
+                    if (!v.isEmpty()) {
+                        parts.add(v);
+                    }
+                }
+                names[c] = String.join(" / ", parts);
+            }
+            StringBuilder sb = new StringBuilder();
+            if (t.caption() != null && !t.caption().isBlank()) {
+                sb.append(t.caption().strip()).append('\n');
+            }
+            for (int r = 0; r < grid.length; r++) {
+                if (headerRows.contains(r)) {
+                    continue;
+                }
+                String head = cellText(grid, r, 0);
+                List<String> fields = new ArrayList<>();
+                for (int c = 1; c < cols; c++) {
+                    String v = cellText(grid, r, c);
+                    if (v.isEmpty() || v.matches("[-－—…xX*]+") || (c > 1 && v.equals(cellText(grid, r, c - 1)))) {
+                        continue;
+                    }
+                    fields.add(names[c].isEmpty() ? v : names[c] + "：" + v);
+                }
+                if (head.isEmpty() && fields.isEmpty()) {
+                    continue;
+                }
+                sb.append("- ").append(head);
+                if (!fields.isEmpty()) {
+                    sb.append(head.isEmpty() ? "" : "｜").append(String.join("；", fields));
+                }
+                sb.append('\n');
+            }
+            return sb.toString().strip();
+        }
+
+        /** 儲存格文字（去頭尾、合併空白）。 */
+        private static String cellText(String[][] grid, int r, int c) {
+            if (r >= grid.length || c >= grid[r].length || grid[r][c] == null) {
+                return "";
+            }
+            return grid[r][c].strip().replaceAll("\\s+", " ");
         }
 
         /** 資料區（扣除表頭列與第一欄）中文字格的比例；沒有資料格為 0。 */
