@@ -30,6 +30,9 @@ import java.util.Set;
  */
 public class StructuralChunker {
 
+    /** 資料區文字格比例達此值視為文字型表格（比較表、說明表），只放結構時改放全文。 */
+    static final double TEXT_TABLE_RATIO = 0.5;
+
     private final ChunkerOptions options;
 
     public StructuralChunker(ChunkerOptions options) {
@@ -166,7 +169,9 @@ public class StructuralChunker {
             StringBuilder md = new StringBuilder();
             absorbPrecedingCaption(t.caption(), blocks, i, ids);
             ids.add(t.id());
-            md.append(options.tableSummaryOnly() ? tableSummary(t) : MarkdownRenderer.renderTable(t).strip());
+            // 只放結構時：文字型表格（比較表、說明表）改放全文，否則內容會遺失
+            md.append(!options.tableSummaryOnly() || textRatio(t) >= TEXT_TABLE_RATIO
+                    ? MarkdownRenderer.renderTable(t).strip() : tableSummary(t));
             int j = i + 1;
             while (j < blocks.size() && blocks.get(j) instanceof TextBlock next && !isFurniture(next)) {
                 String nt = next.text() == null ? "" : next.text().strip();
@@ -183,6 +188,51 @@ public class StructuralChunker {
             }
             emit(ChunkKind.TABLE, md.toString(), ids);
             return j - 1;
+        }
+
+        /** 資料區（扣除表頭列與第一欄）中文字格的比例；沒有資料格為 0。 */
+        double textRatio(TableBlock t) {
+            int[] counts = dataCells(t, null);
+            return counts[0] + counts[1] == 0 ? 0 : (double) counts[1] / (counts[0] + counts[1]);
+        }
+
+        /**
+         * 資料區的數值格與文字格數；texts 不為 null 時收集文字格內容（去重）。
+         * 缺值記號（-、－、…）不算。
+         */
+        int[] dataCells(TableBlock t, java.util.Set<String> texts) {
+            String[][] grid = t.grid();
+            java.util.Set<Integer> headerRows = new java.util.HashSet<>();
+            for (io.docrefinery.core.doc.TableCell c : t.cells()) {
+                if (c.columnHeader()) {
+                    headerRows.add(c.row());
+                }
+            }
+            if (headerRows.isEmpty() && grid.length > 0) {
+                headerRows.add(0);
+            }
+            int numeric = 0;
+            int text = 0;
+            for (int r = 0; r < grid.length; r++) {
+                if (headerRows.contains(r)) {
+                    continue;
+                }
+                for (int c = 1; c < grid[r].length; c++) {
+                    String v = grid[r][c] == null ? "" : grid[r][c].strip().replaceAll("\\s+", " ");
+                    if (v.isEmpty() || v.matches("[-－—…xX*]+")) {
+                        continue;
+                    }
+                    if (v.matches("[\\d.,，\\s%()（）\\-－+]+")) {
+                        numeric++;
+                    } else {
+                        text++;
+                        if (texts != null) {
+                            texts.add(v);
+                        }
+                    }
+                }
+            }
+            return new int[] {numeric, text};
         }
 
         /**
@@ -222,6 +272,12 @@ public class StructuralChunker {
             sb.append("欄：").append(String.join("、", cols)).append('\n');
             if (!rows.isEmpty()) {
                 sb.append("列：").append(String.join("、", rows)).append('\n');
+            }
+            // 混合表：附上資料區的文字格（例如說明、類別名稱），數值仍不放
+            java.util.Set<String> texts = new java.util.LinkedHashSet<>();
+            dataCells(t, texts);
+            if (!texts.isEmpty()) {
+                sb.append("文字內容：").append(String.join("、", texts.stream().limit(60).toList())).append('\n');
             }
             sb.append("（表格共 ").append(t.numRows()).append(" 列 × ").append(t.numCols())
                     .append(" 欄；數值請以表格資料查詢取得）");

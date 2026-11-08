@@ -103,6 +103,32 @@ class StructuralChunkerTest {
                 .doesNotContain("448").doesNotContain("356");
     }
 
+    /** 文字型表格（比較表、說明表）：只放結構時內容會遺失，改放全文；混合表附上文字格，數值仍不放。 */
+    @Test
+    void textTablesKeepTheirText() {
+        StructuralChunker summary = new StructuralChunker(new ChunkerOptions(2000,
+                ChunkerOptions.DEFAULT_TABLE_NOTE_PREFIXES, true));
+        TableBlock compare = new TableBlock("t1", 1, null, false, 3, 3, List.of(
+                new TableCell(0, 0, 1, 1, "單位", true, false), new TableCell(0, 1, 1, 1, "服務對象", true, false),
+                new TableCell(0, 2, 1, 1, "主要功能", true, false),
+                new TableCell(1, 0, 1, 1, "A單位", false, true), new TableCell(1, 1, 1, 1, "失能長者", false, false),
+                new TableCell(1, 2, 1, 1, "個案管理與照顧計畫", false, false),
+                new TableCell(2, 0, 1, 1, "C單位", false, true), new TableCell(2, 1, 1, 1, "社區長者", false, false),
+                new TableCell(2, 2, 1, 1, "巷弄長照站", false, false)), "長照服務體系", null);
+        TableBlock mixed = new TableBlock("t2", 1, null, false, 3, 3, List.of(
+                new TableCell(0, 0, 1, 1, "", true, false), new TableCell(0, 1, 1, 1, "人數", true, false),
+                new TableCell(0, 2, 1, 1, "說明", true, false),
+                new TableCell(1, 0, 1, 1, "男", false, true), new TableCell(1, 1, 1, 1, "443", false, false),
+                new TableCell(1, 2, 1, 1, "含部分工時", false, false),
+                new TableCell(2, 0, 1, 1, "女", false, true), new TableCell(2, 1, 1, 1, "356", false, false),
+                new TableCell(2, 2, 1, 1, "556", false, false)), "表2 人數", null);
+
+        List<Chunk> chunks = summary.chunk(doc(page(1, compare), page(2, mixed))).chunks();
+
+        assertThat(chunks.get(0).content()).contains("個案管理與照顧計畫").contains("巷弄長照站");
+        assertThat(chunks.get(1).content()).contains("文字內容：含部分工時").doesNotContain("443");
+    }
+
     /** 表格自成一塊；重複表名的 CAPTION 與緊接的註解（資料來源、說明、FOOTNOTE）併入表格切塊。 */
     @Test
     void tableOwnsChunkWithCaptionAndNotes() {
