@@ -279,6 +279,25 @@ public class TableFactStore {
                 rs.getString("unit"))).optional();
     }
 
+    /** 有摘要（目前版本、沒有錯誤）但還沒有 highlights 的一張表；只挑有數值的表。 */
+    public Optional<UUID> tableNeedingHighlights(int version) {
+        return jdbc.sql("""
+                SELECT x.id FROM doc_table x
+                WHERE x.summary IS NOT NULL AND (x.summary ->> 'version')::int = :v
+                  AND x.summary -> 'error' IS NULL AND x.summary -> 'highlights' IS NULL
+                  AND coalesce((x.summary ->> 'validFacts')::int, 0) > 0
+                ORDER BY x.created_at LIMIT 1
+                """).param("v", version).query(UUID.class).optional();
+    }
+
+    /** highlights 失敗：記空清單與錯誤類型。 */
+    public void markHighlightsFailed(UUID tableId, String error) {
+        jdbc.sql("""
+                UPDATE doc_table SET summary = summary || jsonb_build_object('highlights', '[]'::jsonb,
+                    'highlightError', CAST(:e AS text)) WHERE id = :id
+                """).param("e", error).param("id", tableId).update();
+    }
+
     private static final tools.jackson.core.type.TypeReference<List<String>> STRING_LIST_SUMMARY =
             new tools.jackson.core.type.TypeReference<>() {
             };

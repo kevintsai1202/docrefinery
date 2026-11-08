@@ -45,10 +45,39 @@ public class TableConfig {
     @Bean
     io.docrefinery.api.table.TableAlignWorker tableAlignWorker(TableFactStore store,
             io.docrefinery.storage.schema.ProjectSchemaStore schema, ObjectProvider<JevClient> jev,
-            RuntimeSettings settings, DocrefineryProperties props, Clock clock) {
-        return new io.docrefinery.api.table.TableAlignWorker(store, schema,
+            RuntimeSettings settings, DocrefineryProperties props, Clock clock,
+            ObjectProvider<io.docrefinery.llm.chat.LlmGateway> gateway,
+            io.docrefinery.storage.ai.AiResultCacheStore cacheStore, io.docrefinery.api.config.AiProperties ai) {
+        io.docrefinery.api.table.TableAlignWorker worker = new io.docrefinery.api.table.TableAlignWorker(store, schema,
                 new io.docrefinery.pipeline.table.align.TableCategorizer(jev.getIfAvailable()), settings, clock,
                 props.worker().classifyLease());
+        io.docrefinery.llm.chat.LlmGateway g = gateway.getIfAvailable();
+        if (g == null) {
+            return worker;
+        }
+        // 表格摘要的 highlights：LLM 只看程式算好的 JSON，Jev 檢查依據；設定 table.highlights 可關；結果快取
+        io.docrefinery.pipeline.digest.CachedDigestCalls.Cache cache =
+                io.docrefinery.pipeline.digest.CachedDigestCalls.of(cacheStore, clock);
+        return worker.withHighlighter(() -> {
+            if (!settings.getBool("table.highlights", null)) {
+                return null;
+            }
+            boolean cached = settings.getBool("ai.result-cache", null);
+            io.docrefinery.pipeline.digest.DocumentDigester.Summarize llm =
+                    (role, purpose, prompt) -> g.text(role, purpose, prompt, null);
+            if (cached) {
+                llm = io.docrefinery.pipeline.digest.CachedDigestCalls.llm(llm, cache, ai.llm().model());
+            }
+            JevClient j = jev.getIfAvailable();
+            io.docrefinery.pipeline.digest.DocumentDigester.Judge judge =
+                    j == null ? null : new io.docrefinery.pipeline.digest.JevDigestJudge(j, null);
+            if (judge != null && cached) {
+                judge = io.docrefinery.pipeline.digest.CachedDigestCalls.judge(judge, cache, ai.jev().model(),
+                        io.docrefinery.pipeline.digest.JevDigestJudge.QUESTIONS_VERSION);
+            }
+            return new io.docrefinery.pipeline.table.summary.TableHighlighter(llm, judge,
+                    settings.getDouble("digest.support-threshold", null));
+        });
     }
 
     @Bean

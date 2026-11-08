@@ -68,11 +68,21 @@ class TableSummaryBuilderTest {
                 .containsEntry("value", new BigDecimal("94.61"));
         assertThat((Map<String, Object>) age.get("min")).containsEntry("label", "65歲以上");
         assertThat(age.get("count")).isEqualTo(3);
+        assertThat(male).containsEntry("period", "2014");
 
         // 女性欄：無效格（國中及以下 99.99）不參與，教育程度只剩一格
         Map<String, Object> femaleEdu = ((List<Map<String, Object>>) cols.get(1).get("groups")).get(1);
         assertThat((Map<String, Object>) femaleEdu.get("max")).containsEntry("value", new BigDecimal("65.00"));
         assertThat(femaleEdu.get("count")).isEqualTo(1);
+
+        // 每列跨欄：25~44歲 男 94.61 > 女 79.37；國中及以下只有一欄有效 → 不比較
+        List<Map<String, Object>> rowViews = (List<Map<String, Object>>) s.get("rowsAcrossColumns");
+        Map<String, Object> r25 = rowViews.stream().filter(v -> v.get("row").equals(5)).findFirst().orElseThrow();
+        assertThat(r25.get("label")).isEqualTo("年齡 > 25~44歲");
+        assertThat((Map<String, Object>) r25.get("max")).containsEntry("col", 1);
+        assertThat((Map<String, Object>) r25.get("min")).containsEntry("col", 4);
+        assertThat(rowViews).noneMatch(v -> v.get("row").equals(11));
+        assertThat(rowViews.get(0)).containsEntry("total", true);
     }
 
     @Test
@@ -87,5 +97,19 @@ class TableSummaryBuilderTest {
 
         assertThat((List<Object>) s.get("columns")).hasSize(TableSummaryBuilder.MAX_COLUMNS);
         assertThat(s.get("truncatedColumns")).isEqualTo(5);
+    }
+
+    /** 時間序列表（列是年份）：整欄期間不一致時不寫欄期間。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void columnPeriodOnlyWhenUniform() {
+        List<SummaryFact> ts = List.of(f(1, 1, List.of("69年"), "勞動力", "1980", "6488", false, true),
+                f(2, 1, List.of("114年"), "勞動力", "2025", "12039", false, true));
+        Map<String, Object> s = TableSummaryBuilder.build(
+                new SummaryTable(UUID.randomUUID(), UUID.randomUUID(), "歷年", null, "千人"), ts);
+
+        Map<String, Object> col = ((List<Map<String, Object>>) s.get("columns")).get(0);
+        assertThat(col).doesNotContainKey("period");
+        assertThat(s.get("periods")).isEqualTo(List.of("1980", "2025"));
     }
 }

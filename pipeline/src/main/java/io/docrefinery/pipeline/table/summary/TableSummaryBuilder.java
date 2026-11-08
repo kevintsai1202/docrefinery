@@ -17,14 +17,18 @@ import java.util.TreeMap;
  *   <li>不依賴 indicator／dimensions：合併表頭被拆錯時（例如兩欄都叫「103年」），仍忠實反映原表；同標籤的欄不合併。</li>
  *   <li>最高最低只在同一列分組內比較（列標籤第一層，例如「年齡」「教育程度」），避免不同分組維度互比；排除總計列。</li>
  *   <li>數值用原表單位（table_fact.value／unit，不換算）；無效格不參與，只記數量。</li>
+ *   <li>另有每列跨欄的最高最低（rows）：列是不同項目、欄是分類的表（收支表按職業別：哪個職業的消費支出最高），
+ *       欄內比較沒有意義，要看這個方向。哪個方向有意義由之後的 highlights 步驟判斷。</li>
  * </ul>
  */
 public final class TableSummaryBuilder {
 
     /** 產生邏輯版本：改版時遞增，既有摘要會自動重算。 */
-    public static final int VERSION = 1;
+    public static final int VERSION = 3;
     /** 最多列幾欄。 */
     public static final int MAX_COLUMNS = 30;
+    /** 最多列幾列（每列跨欄比較）。 */
+    public static final int MAX_ROWS = 40;
 
     private TableSummaryBuilder() {
     }
@@ -69,6 +73,45 @@ public final class TableSummaryBuilder {
         if (byCol.size() > MAX_COLUMNS) {
             out.put("truncatedColumns", byCol.size() - MAX_COLUMNS);
         }
+
+        // 每列跨欄（至少兩欄有值才比較）
+        Map<Integer, List<SummaryFact>> byRow = new TreeMap<>();
+        valid.forEach(f -> byRow.computeIfAbsent(f.rowNo(), k -> new ArrayList<>()).add(f));
+        List<Map<String, Object>> rowViews = new ArrayList<>();
+        for (Map.Entry<Integer, List<SummaryFact>> e : byRow.entrySet()) {
+            List<SummaryFact> cells = e.getValue();
+            if (cells.size() < 2) {
+                continue;
+            }
+            if (rowViews.size() == MAX_ROWS) {
+                break;
+            }
+            SummaryFact max = cells.get(0);
+            SummaryFact min = cells.get(0);
+            for (SummaryFact f : cells) {
+                if (f.value().compareTo(max.value()) > 0) {
+                    max = f;
+                }
+                if (f.value().compareTo(min.value()) < 0) {
+                    min = f;
+                }
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("row", e.getKey());
+            m.put("label", String.join(" > ", cells.get(0).rowLabels()));
+            if (cells.get(0).total()) {
+                m.put("total", true);
+            }
+            m.put("max", colCell(max));
+            m.put("min", colCell(min));
+            m.put("count", cells.size());
+            rowViews.add(m);
+        }
+        out.put("rowsAcrossColumns", rowViews);
+        long rowsWithValues = byRow.values().stream().filter(l -> l.size() >= 2).count();
+        if (rowsWithValues > MAX_ROWS) {
+            out.put("truncatedRows", rowsWithValues - MAX_ROWS);
+        }
         return out;
     }
 
@@ -77,7 +120,11 @@ public final class TableSummaryBuilder {
         Map<String, Object> c = new LinkedHashMap<>();
         c.put("col", col);
         c.put("label", String.join(" ", cells.get(0).colLabels()));
-        cells.stream().map(SummaryFact::period).filter(Objects::nonNull).findFirst().ifPresent(p -> c.put("period", p));
+        // 欄期間：整欄同一期間才寫（時間序列表的列是年份，各格期間不同，不能拿第一格代表整欄）
+        List<String> periods = cells.stream().map(SummaryFact::period).filter(Objects::nonNull).distinct().toList();
+        if (periods.size() == 1) {
+            c.put("period", periods.get(0));
+        }
         cells.stream().map(SummaryFact::unit).filter(Objects::nonNull).findFirst().ifPresent(u -> c.put("unit", u));
         cells.stream().filter(SummaryFact::total).findFirst().ifPresent(t -> c.put("total", cell(t)));
 
@@ -108,6 +155,15 @@ public final class TableSummaryBuilder {
         });
         c.put("groups", groups);
         return c;
+    }
+
+    /** 一格（跨欄比較用）：欄號、欄標籤、數值。 */
+    private static Map<String, Object> colCell(SummaryFact f) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("col", f.colNo());
+        m.put("label", String.join(" ", f.colLabels()));
+        m.put("value", f.value());
+        return m;
     }
 
     /** 一格：列號、列標籤（最後一層）、數值。 */

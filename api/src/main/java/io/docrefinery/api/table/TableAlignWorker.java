@@ -208,13 +208,43 @@ public class TableAlignWorker {
         }
     }
 
-    /** 沒有待對齊的文件時，補一張沒有摘要（或版本較舊）的表。 */
+    /** 表格摘要 highlights（LLM＋Jev；回傳 null＝不產生）。 */
+    private java.util.function.Supplier<io.docrefinery.pipeline.table.summary.TableHighlighter> highlighter = () -> null;
+
+    /** 設定 highlights 產生器。 */
+    public TableAlignWorker withHighlighter(
+            java.util.function.Supplier<io.docrefinery.pipeline.table.summary.TableHighlighter> highlighter) {
+        this.highlighter = highlighter;
+        return this;
+    }
+
+    /** 沒有待對齊的文件時，補一張沒有摘要（或版本較舊）的表；都有了再補一張 highlights。 */
     private boolean backfillSummary() {
-        return store.tableNeedingSummary(io.docrefinery.pipeline.table.summary.TableSummaryBuilder.VERSION)
-                .map(t -> {
-                    saveSummary(t);
-                    return true;
-                }).orElse(false);
+        int version = io.docrefinery.pipeline.table.summary.TableSummaryBuilder.VERSION;
+        if (store.tableNeedingSummary(version).map(t -> {
+            saveSummary(t);
+            return true;
+        }).orElse(false)) {
+            return true;
+        }
+        io.docrefinery.pipeline.table.summary.TableHighlighter h = highlighter.get();
+        if (h == null) {
+            return false;
+        }
+        Optional<UUID> table = store.tableNeedingHighlights(version);
+        if (table.isEmpty()) {
+            return false;
+        }
+        try {
+            Map<String, Object> summary = SUMMARY_JSON.readValue(store.summary(table.get()).orElseThrow(),
+                    new tools.jackson.core.type.TypeReference<Map<String, Object>>() { });
+            store.saveSummary(table.get(), SUMMARY_JSON.writeValueAsString(h.highlight(summary)));
+        } catch (RuntimeException e) {
+            // 失敗記空 highlights，避免無限重試；改版（version）時會重算
+            log.warn("表格重點失敗 table={}: {}", table.get(), e.toString());
+            store.markHighlightsFailed(table.get(), e.getClass().getSimpleName());
+        }
+        return true;
     }
 
     private void saveSummary(io.docrefinery.storage.table.TableFactStore.SummaryTable t) {

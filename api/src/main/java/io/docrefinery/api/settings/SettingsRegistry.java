@@ -83,6 +83,8 @@ public class SettingsRegistry {
         // AI 結果快取
         add("ai.result-cache", "AI 呼叫", "結果快取", "同樣的模型、用途與完整輸入直接沿用先前結果，不再呼叫（目前用於章節與文件摘要）",
                 "立即生效", SettingType.BOOLEAN, false, null, null, true);
+        add("table.highlights", "表格入庫", "表格重點（LLM）", "表格摘要 JSON 算好後，由 LLM 只根據 JSON 寫 3～5 條重點，Jev 檢查依據",
+                "立即生效（補產生）", SettingType.BOOLEAN, false, null, null, true);
         // 章節與文件摘要（只能全域：摘要屬於解析結果，專案間共用）
         add("digest.enabled", "章節與文件摘要", "啟用", "建完索引後以 LLM 產生章節摘要與文件摘要（RAG 父層）", "立即生效",
                 SettingType.BOOLEAN, false, null, null, true);

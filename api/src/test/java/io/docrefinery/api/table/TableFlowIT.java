@@ -55,7 +55,7 @@ import tools.jackson.databind.json.JsonMapper;
  * SQL 查領域檢視 v_fact_gov_statistics；預設專案（沒有領域）標記 SKIPPED。
  * 解析器用假實作；PostgreSQL 與 RustFS 用 Testcontainers。
  */
-@SpringBootTest(properties = {"docrefinery.worker.enabled=false", "docrefinery.ai.jev.api-key="})
+@SpringBootTest(properties = {"docrefinery.worker.enabled=false", "docrefinery.ai.jev.api-key=", "docrefinery.ai.llm.api-key="})
 @AutoConfigureMockMvc
 @Testcontainers
 class TableFlowIT {
@@ -205,7 +205,8 @@ class TableFlowIT {
                 .findValuesAsString("id").get(0);
         JsonNode tableSummary = json(mvc.perform(get("/api/v1/tables/{id}", anyTable)).andExpect(status().isOk()))
                 .path("summary");
-        assertThat(tableSummary.path("version").asInt()).isEqualTo(1);
+        assertThat(tableSummary.path("version").asInt())
+                .isEqualTo(io.docrefinery.pipeline.table.summary.TableSummaryBuilder.VERSION);
         assertThat(tableSummary.path("columns").isArray()).isTrue();
 
         // 批次任務：接受候選標籤後自動建立「重新對齊」批次，進度由文件狀態推導；重新摘要（沒建索引的文件）不建批次
