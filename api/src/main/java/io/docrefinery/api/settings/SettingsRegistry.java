@@ -147,6 +147,10 @@ public class SettingsRegistry {
         add("query.batch-token-limit", "查詢 agent", "分批彙整門檻",
                 "送 LLM 的內容超過此 token 數時分批：每批先抽出相關事實（保留來源編號），再彙整成回答", "立即生效",
                 SettingType.INT, true, 1000.0, 200000.0, 12000);
+        add("audit.cause-min-confidence", "稽核", "原因判斷信心門檻",
+                "表內合計與細項加總不符時，Jev 判斷原因（四捨五入、原表如此、本來就不是加總、解析錯誤）；"
+                        + "信心低於此值或判為解析錯誤的留待人工覆核", "下次稽核生效", SettingType.DOUBLE, true, 0.0, 1.0,
+                0.7);
         add("query.min-support", "查詢 agent", "依據不足門檻",
                 "Jev 判斷回答與資料的對應度低於此值時，回答前標註「依據不足」提醒核對來源", "立即生效", SettingType.DOUBLE,
                 true, 0.0, 1.0, 0.5);

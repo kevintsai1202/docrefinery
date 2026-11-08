@@ -22,6 +22,7 @@ pipeline 是解析之後的**確定性**處理流程，由設定檔驅動，不�
 - `figure`：`FigureCaptionEnricher` 從全文抽取圖式說明配對回圖片區塊。
 - `table`：`TableExtractor`、`TableNormalizer`、`TableClassifier`、`TableNumbers`（表格抽取、一格一筆正規化、數值與期間解析、規則＋Jev 型態分類）。
 - `table/align`：`TableCategorizer`（歸入專案表格種類）、`TableAligner`（列／欄標籤對齊標準維度值、單位倍率換算、抽離指標名稱與未匹配標籤）、`IndicatorName`（清理指標雜訊）、`LabelKey`（標籤正規化鍵）。
+- `table/audit`：`SumCheck`（稽核第一項，表內加總一致性，確定性）。列、欄兩方向，候選細項組（同層兄弟、下一層分組、各組小計、小計＋未細分、未細分＋細項）任一組加得起來就一致。不判的情況：比率／平均／複選／分數標籤、合計小於最大細項（另一方向的比率）、細項有空值、單位不同；100% 分配表略過樣本數；隱含小計（臺灣地區）會辨識。容許誤差 (細項數＋1) × 0.5 × 10^-小數位數。驗收專案實測 409 → 77 筆，多數集中在尚未跨頁合併的續表。
 - `table/query`：`IndicatorResolver`（查詢前依雙字組重疊度初篩指標候選＋Jev 是非題打分，決定自動採用或請使用者選擇）。
 
 **不放這裡**

@@ -29,7 +29,7 @@
 | `adapters` | ✅ M1／M2a | `ParserAdapter` 實作：Docling（主力）、MinerU（僅單元測試）；`PdfPageCounter` | core |
 | `pipeline` | 🟡 M3／M3.5 | 已完成：結構切塊、覆蓋率檢查、向量化入庫、雙軌檢索合併、議題歸類與摘要、表格入庫（分類、正規化、驗證）。規劃中：跨頁表格合併 | core、llm、storage |
 | `llm` | ✅ M2c | `LLMGateway`：可稽核的 Spring AI `ChatModel`（遮罩、用量紀錄）、Jev 用戶端（分類／重排）、Voyage 向量化 | core |
-| `audit` | 規劃中（M3） | Embabel 稽核 agent：跨表一致性、evaluator 迴圈、人工覆核 | core、llm、storage |
+| `audit` | 🟡 不另立模組（2026-11-09） | 第一項「表內加總一致性」已做：程式檢查在 pipeline `table/audit/SumCheck`、存取在 storage `audit/AuditStore`、Jev 判斷原因與排程／API／頁面在 api `audit/`。暫不用 Embabel（目前只有一步判斷，沒有 evaluator 迴圈可包）；之後做對齊可疑度、異常值與 evaluator 迴圈時再評估 | core、llm、storage |
 | `storage` | ✅ M3 | PostgreSQL（JPA + Flyway）、pgvector、S3 物件儲存、表格事實（doc_table／table_fact、v_fact 檢視）；DuckDB 暫不需要 | core |
 | （graph） | ✅ 不另立模組（2026-11-08） | 輕量 GraphRAG：節點與邊由既有資料以 SQL 建出、不呼叫 LLM，也不用 JGraphT（目前只需鄰居與兩步查詢）。圖的存取在 storage `graph/GraphStore`、比對與挑選規則在 pipeline `retrieval/GraphCoverage`、建圖排程與 API 在 api `graph/`。見 docs/plans/2026-11-06-GraphRAG-整合規劃.md 第七節 | — |
 | `mcp` | 🟡 M4 工具 | MCP 工具（`@McpTool`：專案、目錄、指標選擇、查數據、來源、段落檢索），呼叫 pipeline 服務；查詢 agent（Embabel） | core、storage、llm、pipeline |

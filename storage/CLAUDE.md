@@ -52,6 +52,8 @@ V4 也在 `parsed_document` 加了索引狀態：`index_status`（PENDING → IN
 
 所有表都有 `tenant_id`（M2a 固定 `default`）。
 
+- V23 `audit_finding`、`audit_run`（稽核，`audit/AuditStore`）：以「文件＋區塊＋種類＋方向＋列＋欄」upsert，保留人工覆核（CONFIRMED／DISMISSED）；detail 改變時清掉原因，自動排除的改回 OPEN；沒再出現的刪除。
+
 ## 慣例與已知陷阱
 
 - **結構變更只加新的 Flyway 版本檔**（V2、V3…），不改已套用的版本。V1 在 2026-11-06 首次套用到本機 compose 資料庫。

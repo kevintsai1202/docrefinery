@@ -13,7 +13,7 @@
 
 **不放這裡**
 - 引擎轉換邏輯（adapters）、資料表與 Repository／Store（storage）、資料結構（core）、AI 出境閘道實作（llm）、切塊／歸類／摘要／表格正規化與對齊演算法（pipeline）。
-- 點數 Gateway（M2b）、Embabel 稽核（M3 `audit`）與 MCP Server（M4 `mcp`）尚未實作。
+- 點數 Gateway（M2b）、Embabel 版稽核（evaluator 迴圈）尚未實作；表內加總稽核見下方「稽核」。
 
 ## 相依
 
@@ -120,6 +120,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 
 - `TableWorker`（`TableConfig` 組裝，與解析 worker 共用開關）：專案領域的表格規則有類型才入庫，否則 SKIPPED。Jev 沒設金鑰時只用規則。
 - 圖譜（輕量 GraphRAG）：`GraphService`＋`GraphScheduler`（資料指紋變動時背景重建）；API `GET /projects/{id}/graph[?kinds=&limit=&include=]`、`GET /projects/{id}/graph/search?q=`、`GET /graph/nodes/{id}`（鄰居與內容）、`POST /projects/{id}/graph/facts`（地區×指標×年度查事實）、`POST /projects/{id}/graph/rebuild`；畫面 `/projects/graph.html`（Cytoscape.js 3.30.4 在 `static/projects/vendor/`，MIT，2026-11-08 取自 unpkg），e2e `e2e/scripts/graph-page.mjs`。
+- 稽核（第一項：表內加總一致性，2026-11-09）：`AuditService`＋`AuditScheduler`（已對齊表格的指紋變動時背景重跑）。程式 `SumCheck` 找出合計≠細項加總，Jev 判斷原因（ROUNDING／SOURCE_AS_IS／NOT_A_SUM／PARSE_ERROR），非錯誤且信心 ≥ `audit.cause-min-confidence` 自動排除，其餘待人工覆核；重跑時以位置 upsert，保留人工覆核。API `GET /projects/{id}/audit[?status=]`、`GET /projects/{id}/audit/cross-table`（跨表數值差異，參考用）、`POST /projects/{id}/audit/run`、`POST /audit/{findingId}/review`；畫面 `/projects/audit.html`，e2e `e2e/scripts/audit-page.mjs`。
 - 待審表格：`GET /api/v1/projects/{id}/table-review[?all=true]`，依 `TableReviewScore`（無效格比例×40、缺列名+20、LLM 重建未通過+15、表格重點「注意」+15、其他問題每項+3）由高到低；畫面 `/projects/review.html?project=<id>`，e2e `e2e/scripts/review-page.mjs`。
 - 重新解析舊版：`POST /api/v1/documents/reparse-outdated[?projectId=]`，把解析結構版本過期的文件改指向新任務（同檔已有新版解析則直接沿用），下游自動重跑。目前沒有權限機制，之後加權限時限管理者。
 - 表格 LLM 重建：`TableLlmSupport`（有 LLM 金鑰與物件儲存才啟用）由 `parse_task.object_key` 取原檔，以 `PdfRegions`（adapters）依表格範圍取文字或截圖，經 `LlmGateway` 呼叫，結果快取在 `ai_result_cache`（鍵含提示詞版本與輸入／圖片雜湊，重新抽取不重複花費）。稽核 purpose：`table-rebuild-text`、`table-rebuild-image`。

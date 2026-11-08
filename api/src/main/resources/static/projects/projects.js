@@ -83,6 +83,7 @@
     $('queryLink').href = `query.html?project=${encodeURIComponent(p.id)}`;
     $('reviewLink').href = `review.html?project=${encodeURIComponent(p.id)}`;
     $('graphLink').href = `graph.html?project=${encodeURIComponent(p.id)}`;
+    $('auditLink').href = `audit.html?project=${encodeURIComponent(p.id)}`;
     $('projectDomain').textContent = `領域：${domainName(p.domain)}`;
     $('suggestBtn').disabled = !p.domain;
     for (const b of $('projectList').querySelectorAll('button')) {
