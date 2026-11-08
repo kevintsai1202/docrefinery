@@ -80,6 +80,18 @@ public class StoreRetrievalPorts implements RetrievalPipeline.Ports {
     private final CachedDigestCalls.Cache cache;
     private final String llmModel;
     private final String jevModel;
+    /** 解析結果（表格補數值用）；可為 null。 */
+    private io.docrefinery.storage.document.ParsedDocumentRepository parsedDocuments;
+    /** 目前的切塊選項。 */
+    private java.util.function.Supplier<io.docrefinery.pipeline.chunk.ChunkerOptions> chunkerOptions;
+
+    /** 設定表格補數值的來源。 */
+    public StoreRetrievalPorts withTables(io.docrefinery.storage.document.ParsedDocumentRepository parsedDocuments,
+            java.util.function.Supplier<io.docrefinery.pipeline.chunk.ChunkerOptions> chunkerOptions) {
+        this.parsedDocuments = parsedDocuments;
+        this.chunkerOptions = chunkerOptions;
+        return this;
+    }
     private final tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
 
     public StoreRetrievalPorts(String tenant, DocumentChunkStore chunks, ChunkDigestStore digests, TableFactStore tables,
@@ -175,6 +187,34 @@ public class StoreRetrievalPorts implements RetrievalPipeline.Ports {
     public List<Candidate> keywordChunks(UUID projectId, String keyword, int k) {
         return chunks.searchKeyword(SearchScope.project(tenant, projectId), keyword, k).stream()
                 .map(h -> candidate(h, "keyword", Double.NaN)).toList();
+    }
+
+    @Override
+    public List<Candidate> withTableValues(List<Candidate> candidates) {
+        if (parsedDocuments == null || candidates.stream().noneMatch(c -> "TABLE".equals(c.kind()))) {
+            return candidates;
+        }
+        // 依解析結果分組，各讀一次 UnifiedDoc，以含數值的選項重切後依 Block id 換回
+        Map<UUID, Map<UUID, String>> full = new LinkedHashMap<>();
+        candidates.stream().filter(c -> "TABLE".equals(c.kind())).map(Candidate::parsedId).distinct().forEach(pid -> {
+            List<DigestChunk> tableChunks = candidates.stream()
+                    .filter(c -> "TABLE".equals(c.kind()) && c.parsedId().equals(pid))
+                    .map(c -> new DigestChunk(c.chunkId(), c.ordinal(), c.kind(), c.content(), c.headingPath(),
+                            c.pageFrom(), c.pageTo(), c.blockIds()))
+                    .toList();
+            io.docrefinery.core.doc.UnifiedDoc doc = io.docrefinery.core.doc.UnifiedDocJson.read(
+                    parsedDocuments.findById(pid).orElseThrow().getContent());
+            Map<UUID, String> m = new LinkedHashMap<>();
+            io.docrefinery.pipeline.digest.FullTableContent.apply(tableChunks, doc, chunkerOptions.get())
+                    .forEach(c -> m.put(c.id(), c.content()));
+            full.put(pid, m);
+        });
+        return candidates.stream().map(c -> {
+            String content = "TABLE".equals(c.kind()) ? full.getOrDefault(c.parsedId(), Map.of()).get(c.chunkId()) : null;
+            return content == null ? c : new Candidate(c.chunkId(), c.parsedId(), c.documentId(), c.sourceName(),
+                    c.ordinal(), c.kind(), content, c.headingPath(), c.pageFrom(), c.pageTo(), c.blockIds(), c.tracks(),
+                    c.vectorScore());
+        }).toList();
     }
 
     @Override

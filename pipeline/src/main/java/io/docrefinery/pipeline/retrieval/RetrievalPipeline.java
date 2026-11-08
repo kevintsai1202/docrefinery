@@ -53,6 +53,12 @@ public class RetrievalPipeline {
         /** 關鍵字檢索（內容包含關鍵字）。 */
         List<Candidate> keywordChunks(UUID projectId, String keyword, int k);
 
+        /**
+         * 表格切塊換成含數值的完整表格（檢索切塊為了向量品質只放結構；篩選與回答需要數值）。其他切塊原樣。
+         * 2026-11-08 評測：答不到的題目答案全在表格數值裡。
+         */
+        List<Candidate> withTableValues(List<Candidate> candidates);
+
         /** Jev：切塊是否含回答問題所需資料（機率）。 */
         double jevRelevance(String question, String content);
 
@@ -140,6 +146,12 @@ public class RetrievalPipeline {
         }
         trace.add(new TraceStep("merge", vec.size() + kwHits, candidates.size(), tokens(candidates), 0,
                 "去重後（上限 " + o.maxCandidates() + "）"));
+
+        // 表格切塊補上數值（篩選與回答都要看得到數字）
+        t0 = System.nanoTime();
+        int tablesBefore = (int) candidates.stream().filter(c -> "TABLE".equals(c.kind())).count();
+        candidates = ports.withTableValues(candidates);
+        trace.add(step("table-values", tablesBefore, tablesBefore, tokens(candidates), t0, "表格切塊換成含數值的內容"));
 
         // 3. 篩選
         List<Scored> kept = filter(question, candidates, o, trace);

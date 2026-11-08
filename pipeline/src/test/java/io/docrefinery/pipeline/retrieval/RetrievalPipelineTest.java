@@ -73,6 +73,11 @@ class RetrievalPipelineTest {
         }
 
         @Override
+        public List<Candidate> withTableValues(List<Candidate> candidates) {
+            return candidates;
+        }
+
+        @Override
         public double jevRelevance(String question, String content) {
             jevAsked.add(content);
             return content.contains("無關") ? 0.1 : 0.9;

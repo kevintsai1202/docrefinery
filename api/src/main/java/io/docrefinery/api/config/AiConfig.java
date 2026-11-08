@@ -284,11 +284,12 @@ public class AiConfig {
             io.docrefinery.storage.summary.TopicSummaryStore topicSummaries, TextEmbedder embedder,
             ObjectProvider<LlmGateway> gateway, ObjectProvider<JevClient> jev,
             ObjectProvider<io.docrefinery.llm.rerank.VoyageReranker> reranker,
-            io.docrefinery.storage.ai.AiResultCacheStore cacheStore, Clock clock, AiProperties ai) {
+            io.docrefinery.storage.ai.AiResultCacheStore cacheStore, Clock clock, AiProperties ai,
+            ParsedDocumentRepository parsedDocuments, RuntimeSettings settings) {
         return new io.docrefinery.pipeline.retrieval.RetrievalPipeline(new io.docrefinery.api.retrieval.StoreRetrievalPorts(
                 props.tenant(), chunks, digests, tables, facts, schema, topics, topicSummaries, embedder,
                 gateway.getIfAvailable(), jev.getIfAvailable(), reranker.getIfAvailable(), cacheStore, clock,
-                ai.llm().model(), ai.jev().model()));
+                ai.llm().model(), ai.jev().model()).withTables(parsedDocuments, settings::chunkerOptions));
     }
 
     /** 雙軌檢索（向量＋關鍵字）。 */

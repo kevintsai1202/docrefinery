@@ -24,6 +24,9 @@ VARIANTS = {
     "JEV@0.7": {"filter": "JEV", "jevThreshold": 0.7},
     "RERANK_JEV@0.5(30)": {"filter": "RERANK_JEV", "rerankThreshold": 0.3, "rerankKeep": 30, "jevThreshold": 0.5},
     "RERANK_JEV@0.5(15)": {"filter": "RERANK_JEV", "rerankThreshold": 0.3, "rerankKeep": 15, "jevThreshold": 0.5},
+    "RERANK_JEV@0.3(15)": {"filter": "RERANK_JEV", "rerankThreshold": 0.3, "rerankKeep": 15, "jevThreshold": 0.3},
+    "RERANK_JEV@0.3(30)": {"filter": "RERANK_JEV", "rerankThreshold": 0.3, "rerankKeep": 30, "jevThreshold": 0.3},
+    "RERANK_JEV@0.4(20)": {"filter": "RERANK_JEV", "rerankThreshold": 0.3, "rerankKeep": 20, "jevThreshold": 0.4},
 }
 
 

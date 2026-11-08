@@ -91,13 +91,13 @@ public class SettingsRegistry {
                 SettingType.INT, true, 10.0, 1000.0, 100);
         definitions.put("retrieval.filter", new Definition("retrieval.filter", "RAG 檢索", "篩選方式",
                 "JEV：每塊由 Jev 判斷；RERANK_JEV：重排粗篩後 Jev；RERANK：只用重排；NONE：不篩選", "立即生效", SettingType.ENUM,
-                true, null, null, List.of("JEV", "RERANK_JEV", "RERANK", "NONE"), "JEV"));
-        add("retrieval.jev-threshold", "RAG 檢索", "Jev 門檻", "Jev 判斷「含回答所需資料」的機率門檻", "立即生效",
-                SettingType.DOUBLE, true, 0.0, 1.0, 0.5);
+                true, null, null, List.of("JEV", "RERANK_JEV", "RERANK", "NONE"), "RERANK_JEV"));
+        add("retrieval.jev-threshold", "RAG 檢索", "Jev 門檻", "Jev 判斷「有助於回答」的機率門檻（2026-11-08 評測 24 題：0.3 找回 100%、0.5 找回 92%）", "立即生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, 0.3);
         add("retrieval.rerank-threshold", "RAG 檢索", "重排門檻", "重排分數門檻", "立即生效",
                 SettingType.DOUBLE, true, 0.0, 1.0, 0.3);
-        add("retrieval.rerank-keep", "RAG 檢索", "重排後送 Jev 筆數", "RERANK_JEV 時重排後最多送幾筆給 Jev", "立即生效",
-                SettingType.INT, true, 1.0, 200.0, 30);
+        add("retrieval.rerank-keep", "RAG 檢索", "重排後送 Jev 筆數", "RERANK_JEV 時重排後最多送幾筆給 Jev（評測：15 筆與 30 筆找回率相同、精確度較高）", "立即生效",
+                SettingType.INT, true, 1.0, 200.0, 15);
         definitions.put("retrieval.expansion", new Definition("retrieval.expansion", "RAG 檢索", "擴展方式",
                 "AUTO：由 Jev 依問題判斷；CHUNK 段落；SECTION 整個章節；SUMMARY 章節與文件摘要；DOCUMENT 全文", "立即生效",
                 SettingType.ENUM, true, null, null, List.of("AUTO", "CHUNK", "SECTION", "SUMMARY", "DOCUMENT"), "AUTO"));
