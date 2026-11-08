@@ -180,4 +180,13 @@ class TableSummaryBuilderTest {
         Map<String, Object> saving = views.stream().filter(v -> v.get("row").equals(4)).findFirst().orElseThrow();
         assertThat(saving).containsEntry("unit", "%");
     }
+
+    /** 「失聯率」「勞參率」等以「率」結尾的列是比率（增加率、成長率仍算增減）。 */
+    @Test
+    void rateSuffixIsPercent() {
+        assertThat(TableSummaryBuilder.kind(List.of("失聯率"))).isEqualTo("percent");
+        assertThat(TableSummaryBuilder.kind(List.of("女性", "勞動力參與率"))).isEqualTo("percent");
+        assertThat(TableSummaryBuilder.kind(List.of("成長率"))).isEqualTo("change");
+        assertThat(TableSummaryBuilder.kind(List.of("失聯人數"))).isEqualTo("level");
+    }
 }

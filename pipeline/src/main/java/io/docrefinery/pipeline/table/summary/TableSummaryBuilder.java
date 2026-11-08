@@ -24,7 +24,7 @@ import java.util.TreeMap;
 public final class TableSummaryBuilder {
 
     /** 產生邏輯版本：改版時遞增，既有摘要會自動重算。 */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
     /** 增減類標籤（增減數、年增率、較上年、百分點變動）：不和水準值互比。 */
     static final java.util.regex.Pattern CHANGE = java.util.regex.Pattern.compile("增減|年增|增加率|成長率|較.{0,6}年|變動");
     /** 最多列幾欄。 */
@@ -33,7 +33,7 @@ public final class TableSummaryBuilder {
     static final java.util.regex.Pattern AUX = java.util.regex.Pattern.compile("樣本|標準差|變異係數|標準誤|信賴區間");
     /** 比率列：和人數、金額不同單位，另成一組。 */
     static final java.util.regex.Pattern PERCENT =
-            java.util.regex.Pattern.compile("[%％]|比率|百分比|占.{0,10}比|結構比|比重");
+            java.util.regex.Pattern.compile("[%％]|比率|百分比|占.{0,10}比|結構比|比重|率$|率[(（]");
     /** 最多列幾列（每列跨欄比較）。 */
     public static final int MAX_ROWS = 40;
 
