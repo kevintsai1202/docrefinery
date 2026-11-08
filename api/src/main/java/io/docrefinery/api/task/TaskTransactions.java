@@ -83,6 +83,35 @@ public class TaskTransactions {
         return new UploadOutcome(doc.getId(), projectId, t.task(), t.kind());
     }
 
+    /**
+     * 重新解析結構版本過期的文件（例如舊版沒有圖片分類，圖表轉不出數據）：文件 id 不變，改指向新任務
+     * （已有同檔新版解析時直接沿用快取）。解析完成後，建索引、表格、摘要等下游依新解析結果自動重跑。
+     *
+     * @param projectId 只處理此專案；null 為全部
+     * @return 重新指向新任務的文件 id
+     */
+    @Transactional
+    public List<UUID> reparseOutdated(UUID projectId) {
+        Instant now = clock.instant();
+        String tenant = props.tenant();
+        List<UUID> out = new java.util.ArrayList<>();
+        for (DocumentEntity d : uploads.findAll()) {
+            if (!tenant.equals(d.getTenantId()) || (projectId != null && !projectId.equals(d.getProjectId()))) {
+                continue;
+            }
+            ParseTaskEntity task = load(d.getTaskId());
+            if (task.getStatus() != TaskStatus.PARSED || !needsReparse(task)) {
+                continue;
+            }
+            TaskOutcome t = resolveTask(task.getSourceName(), task.getContentType(), task.getSizeBytes(),
+                    task.getSourceSha256(), task.getObjectKey(), task.getEngine(), tenant, now);
+            d.relinkTask(t.task().id());
+            uploads.save(d);
+            out.add(d.getId());
+        }
+        return out;
+    }
+
     /** 既有任務是否需要重新解析：失敗，或解析結果不是目前的 UnifiedDoc 結構版本。 */
     private boolean needsReparse(ParseTaskEntity task) {
         if (task.getStatus() == TaskStatus.FAILED) {

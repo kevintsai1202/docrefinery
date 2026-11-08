@@ -109,6 +109,10 @@ public class TableWorker {
                 log.info("表格入庫結果過期捨棄 document={}", c.documentId());
                 return true;
             }
+            // 圖表轉出的數據還不在切塊裡（建索引早於表格入庫）：排回重建索引，向量才含圖上的數值
+            if (store.requestChartReindex(c.parsedId())) {
+                log.info("圖表數據併入切塊，重建索引 parsed={}", c.parsedId());
+            }
             log.info("表格入庫完成 document={} tables={} facts={} review={}", c.documentId(), rows.size(),
                     rows.stream().mapToInt(r -> r.facts().size()).sum(),
                     rows.stream().filter(TableRow::needsReview).count());

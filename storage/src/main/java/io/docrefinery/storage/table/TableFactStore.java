@@ -466,6 +466,25 @@ public class TableFactStore {
         return result;
     }
 
+    /**
+     * 圖表數據還沒進到切塊時，把該解析結果排回重建索引（建索引早於表格入庫，第一次建時還沒有圖表數據）。
+     * 只看「有對應圖片切塊」的圖表，切塊已含「圖表數據：」就不重建，不會反覆觸發。
+     *
+     * @return 是否排入重建
+     */
+    public boolean requestChartReindex(UUID parsedId) {
+        return jdbc.sql("""
+                UPDATE parsed_document p SET index_status = 'PENDING', index_error = NULL
+                WHERE p.id = :parsed AND p.index_status = 'INDEXED'
+                  AND EXISTS (
+                    SELECT 1 FROM doc_table x JOIN document_chunk c ON c.document_id = x.parsed_id
+                      AND c.kind = 'IMAGE'
+                      AND c.block_ids @> jsonb_build_array('#' || split_part(x.block_id, '#', 2))
+                    WHERE x.parsed_id = :parsed AND x.block_id LIKE '#/pictures/%'
+                      AND c.content NOT LIKE '%圖表數據：%')
+                """).param("parsed", parsedId).update() > 0;
+    }
+
     /** JSON 字串陣列標籤 → 以「 > 」相接。 */
     private String labels(String jsonArray) {
         if (jsonArray == null) {

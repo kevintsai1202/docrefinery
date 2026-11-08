@@ -84,6 +84,19 @@ public class DocumentController {
      * @param file      multipart 欄位 {@code file}
      * @param projectId 所屬專案；未指定時放預設專案
      */
+    /**
+     * 重新解析結構版本過期的文件（不必重新上傳）；文件 id 不變，下游自動重跑。
+     *
+     * @param projectId 只處理此專案；未指定為全部
+     * @return 重新解析的文件 id 與數量
+     */
+    @PostMapping("/reparse-outdated")
+    public java.util.Map<String, Object> reparseOutdated(
+            @RequestParam(value = "projectId", required = false) UUID projectId) {
+        java.util.List<UUID> ids = tx.reparseOutdated(projectId);
+        return java.util.Map.of("count", ids.size(), "documentIds", ids);
+    }
+
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<UploadResponse> upload(@RequestParam("file") MultipartFile file,
             @RequestParam(value = "projectId", required = false) UUID projectId) throws IOException {

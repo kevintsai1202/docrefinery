@@ -263,10 +263,12 @@ public class AiConfig {
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     IndexWorker indexWorker(DocumentChunkStore store, ParsedDocumentRepository documents, TextEmbedder embedder,
-            RuntimeSettings settings, Clock clock, DocrefineryProperties props) {
-        // 切塊參數每次建索引時讀取（設定頁調整後，新建的索引套用）
+            RuntimeSettings settings, Clock clock, DocrefineryProperties props,
+            io.docrefinery.storage.table.TableFactStore tableFacts) {
+        // 切塊參數每次建索引時讀取（設定頁調整後，新建的索引套用）；圖片切塊附上圖表轉出的數據
         return new IndexWorker(store, documents,
-                new ChunkIndexer(() -> new StructuralChunker(settings.chunkerOptions()), embedder, store), clock,
+                new ChunkIndexer(() -> new StructuralChunker(settings.chunkerOptions()), embedder, store)
+                        .withCharts(tableFacts::chartTexts), clock,
                 props.worker().indexLease());
     }
 

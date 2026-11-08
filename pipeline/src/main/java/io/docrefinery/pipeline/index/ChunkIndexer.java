@@ -36,6 +36,39 @@ public class ChunkIndexer {
         this.store = store;
     }
 
+    /** 解析結果 id → 圖表數據（圖片 Block id → 文字）；null 表示不附。 */
+    private java.util.function.Function<UUID, java.util.Map<String, String>> charts;
+
+    /** 建索引時圖片切塊附上圖表轉出的數據（向量才含圖上的數值與類別）。 */
+    public ChunkIndexer withCharts(java.util.function.Function<UUID, java.util.Map<String, String>> charts) {
+        this.charts = charts;
+        return this;
+    }
+
+    /** 圖片切塊後附「圖表數據：」（格式與 FullTableContent.withCharts 相同，摘要與檢索不會重複附加）。 */
+    static List<Chunk> withCharts(List<Chunk> chunks, java.util.Map<String, String> charts) {
+        if (charts.isEmpty()) {
+            return chunks;
+        }
+        List<Chunk> out = new ArrayList<>(chunks.size());
+        for (Chunk c : chunks) {
+            if (c.kind() != io.docrefinery.pipeline.chunk.ChunkKind.IMAGE) {
+                out.add(c);
+                continue;
+            }
+            StringBuilder content = new StringBuilder(c.content());
+            for (String id : c.blockIds()) {
+                String data = charts.get(id);
+                if (data != null && content.indexOf(data) < 0) {
+                    content.append("\n\n圖表數據：\n").append(data);
+                }
+            }
+            out.add(content.length() == c.content().length() ? c : new Chunk(c.ordinal(), c.kind(),
+                    content.toString(), c.headingPath(), c.pageFrom(), c.pageTo(), c.blockIds()));
+        }
+        return out;
+    }
+
     /**
      * 建立索引。
      *
@@ -48,7 +81,8 @@ public class ChunkIndexer {
                     + " 與資料表 vector(" + DocumentChunkStore.DIMENSIONS + ") 不符");
         }
         ChunkResult result = chunker.get().chunk(doc);
-        List<Chunk> chunks = result.chunks();
+        List<Chunk> chunks = withCharts(result.chunks(),
+                charts == null ? java.util.Map.of() : charts.apply(parsedDocumentId));
         // 在「index／解析結果 id」情境下呼叫向量 API，稽核紀錄才查得到是哪份文件
         List<float[]> vectors = chunks.isEmpty() ? List.of()
                 : AiCallContext.call("index", CorrelationIds.parsed(parsedDocumentId),
