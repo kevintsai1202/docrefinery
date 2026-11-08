@@ -129,6 +129,24 @@ public class DocumentChunkStore {
                 .list();
     }
 
+    /** 切塊明細（管理介面瀏覽用）。 */
+    public record ChunkDetail(UUID id, int ordinal, String kind, String content, List<String> headingPath, int pageFrom,
+                              int pageTo, List<String> blockIds) {
+    }
+
+    /** 解析結果的切塊明細（不含向量），依序號排序。 */
+    public List<ChunkDetail> listChunkDetails(UUID parsedDocumentId) {
+        return jdbc.sql("""
+                SELECT id, ordinal, kind, content, heading_path, page_from, page_to, block_ids FROM document_chunk
+                WHERE document_id = ? ORDER BY ordinal
+                """).param(parsedDocumentId)
+                .query((rs, n) -> new ChunkDetail(rs.getObject("id", UUID.class), rs.getInt("ordinal"),
+                        rs.getString("kind"), rs.getString("content"),
+                        json.readValue(rs.getString("heading_path"), STRING_LIST), rs.getInt("page_from"),
+                        rs.getInt("page_to"), json.readValue(rs.getString("block_ids"), STRING_LIST)))
+                .list();
+    }
+
     /** 標記建索引失敗（不自動重試；修正後可把狀態改回 PENDING 重跑）。 */
     public void markFailed(UUID parsedDocumentId, String error) {
         jdbc.sql("UPDATE parsed_document SET index_status = 'FAILED', index_error = :error WHERE id = :doc")

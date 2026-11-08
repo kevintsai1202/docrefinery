@@ -73,6 +73,24 @@ public interface QueryAgentPorts {
     record Generated(String answer, List<Citation> citations, Double support) {
     }
 
+    /**
+     * 圖文報告：依回答與送進回答的內容（編號 1..n），排出符合元件目錄的版面 JSON（json-render 的 flat spec），
+     * 圖表、關鍵數字與表格的數值須出現在所引用的內容中。預設不產生。
+     */
+    default Report report(UUID runId, UUID projectId, String question, String answer,
+                          List<RetrievalModels.Context> contexts) {
+        return new Report(null, "未提供圖文報告");
+    }
+
+    /**
+     * 圖文報告結果。
+     *
+     * @param spec 版面（null＝不產生或驗證失敗，前端只顯示文字回答）
+     * @param note 說明（拿掉幾個驗證不過的圖表等）
+     */
+    record Report(Object spec, String note) {
+    }
+
     /** 執行紀錄：開始步驟。 */
     long startStep(UUID runId, String action, String label);
 

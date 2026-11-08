@@ -1,0 +1,160 @@
+package io.docrefinery.api.agent;
+
+import io.docrefinery.llm.chat.LlmGateway;
+import io.docrefinery.llm.chat.ModelRole;
+import io.docrefinery.mcp.agent.QueryAgentPorts;
+import io.docrefinery.pipeline.retrieval.RetrievalModels;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.DoubleSupplier;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 查詢的圖文報告：把回答與編號資料交給 LLM，依元件目錄（json-render，說明檔由前端 `scripts/catalog-prompt.ts`
+ * 產生在 `prompts/report-catalog.txt`）排出 flat spec JSON，再以 {@link ReportSpec} 驗證數值與元件。
+ * JSON 解析失敗或驗證後沒有內容時，附上錯誤重試一次；仍失敗回 null（前端只顯示文字回答）。
+ */
+public class ReportComposer {
+
+    /** 提示詞版本（改提示要遞增，稽核紀錄分得出來）。 */
+    static final String PROMPT_VERSION = "2";
+    /** 每段資料送進提示的字元上限（報告只需要數字與標籤，不必整段長文）。 */
+    private static final int MAX_CHARS_PER_SOURCE = 4000;
+
+    private final LlmGateway gateway;
+    private final String catalog;
+    private final JsonMapper json = JsonMapper.builder().build();
+    /** 收尾檢查（簡轉繁＋Jev）。 */
+    private ReportChecker checker = new ReportChecker(null);
+    /** Jev 判斷不通過的門檻（設定 query.min-support）。 */
+    private DoubleSupplier threshold = () -> 0.5;
+
+    public ReportComposer(LlmGateway gateway) {
+        this(gateway, load());
+    }
+
+    ReportComposer(LlmGateway gateway, String catalog) {
+        this.gateway = gateway;
+        this.catalog = catalog;
+    }
+
+    /** 設定收尾檢查與門檻。 */
+    public ReportComposer withChecker(ReportChecker checker, DoubleSupplier threshold) {
+        this.checker = checker;
+        this.threshold = threshold;
+        return this;
+    }
+
+    /** 讀元件目錄說明。 */
+    private static String load() {
+        try (InputStream in = ReportComposer.class.getResourceAsStream("/prompts/report-catalog.txt")) {
+            if (in == null) {
+                throw new IllegalStateException("找不到 prompts/report-catalog.txt（請在 frontend 執行 scripts/catalog-prompt.ts）");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** 產生報告版面。 */
+    public QueryAgentPorts.Report compose(String correlationId, String question, String answer,
+                                          List<RetrievalModels.Context> contexts) {
+        String prompt = prompt(question, answer, contexts);
+        String error = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String reply = gateway.text(ModelRole.SYNTHESIS, "query-report",
+                    error == null ? prompt : prompt + "\n\n上一次的輸出有問題：" + error + "\n請修正後重新輸出完整 JSON。",
+                    correlationId);
+            JsonNode spec;
+            try {
+                spec = json.readTree(strip(reply));
+            } catch (JacksonException e) {
+                error = "不是合法的 JSON（" + e.getOriginalMessage() + "）";
+                continue;
+            }
+            ReportSpec.Result r = ReportSpec.validate(spec, contexts);
+            if (r.spec() != null) {
+                List<String> notes = new ArrayList<>();
+                if (!r.dropped().isEmpty()) {
+                    notes.add("拿掉 " + r.dropped().size() + " 個未通過驗證的元素：" + String.join("；", r.dropped()));
+                }
+                @SuppressWarnings("unchecked")
+                ReportChecker.Checked c = checker.check((Map<String, Object>) r.spec(), answer, source(contexts),
+                        threshold.getAsDouble(), correlationId);
+                notes.addAll(c.notes());
+                String note = notes.isEmpty() ? "版面驗證通過" : String.join("；", notes);
+                return new QueryAgentPorts.Report(c.spec(), c.spec() == null ? "未產生圖文報告：" + note : note);
+            }
+            error = String.join("；", r.dropped());
+        }
+        return new QueryAgentPorts.Report(null, "未產生圖文報告：" + error);
+    }
+
+    /** 給 Jev 核對的編號資料全文。 */
+    private static String source(List<RetrievalModels.Context> contexts) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < contexts.size(); i++) {
+            sb.append("〔").append(i + 1).append("〕").append(contexts.get(i).text()).append("\n\n");
+        }
+        return sb.toString();
+    }
+
+    /** 組提示：規則、元件目錄、問題、回答、編號資料（標出圖片切塊）。 */
+    String prompt(String question, String answer, List<RetrievalModels.Context> contexts) {
+        StringBuilder data = new StringBuilder();
+        for (int i = 0; i < contexts.size(); i++) {
+            RetrievalModels.Context c = contexts.get(i);
+            String text = c.text() == null ? "" : c.text();
+            data.append("〔").append(i + 1).append("〕")
+                    .append("IMAGE".equals(c.chunkKind()) ? "［圖片］" : "TABLE".equals(c.chunkKind()) ? "［表格］" : "")
+                    .append(c.sourceName()).append(" 第 ").append(c.pageFrom()).append(" 頁")
+                    .append(c.label() == null || c.label().isBlank() ? "" : "｜" + c.label()).append('\n')
+                    .append(text.length() > MAX_CHARS_PER_SOURCE ? text.substring(0, MAX_CHARS_PER_SOURCE) + "…" : text)
+                    .append("\n\n");
+        }
+        return """
+                你是統計報告的版面編排者。依下面的問題、已寫好的回答與編號資料，用元件目錄排出圖文並茂、精簡易讀的繁體中文報告。
+
+                輸出格式：只輸出一個 JSON 物件（不要 Markdown、不要說明文字），結構為
+                {"root": "<根元素鍵>", "elements": {"<鍵>": {"type": "<元件>", "props": {...}, "children": ["<子元素鍵>", ...]}}}
+                每個元素都要有 children 陣列（沒有子元素用 []）。
+
+                規則：
+                1. 只能用元件目錄中的元件；根元素必須是 Report，內容放在 Section 之下。
+                2. Chart、KeyFigures、DataTable 的每個數字都必須照抄自 source 引用的資料（可去掉千分位逗號），不得計算、換算、推估或捏造；資料中找不到的數字不要放。
+                3. 有可比較的數字時優先畫 Chart（時間趨勢、地區或類別比較、組成比例），不要直接搬原始表格；DataTable 只放回答需要的少數列欄。
+                4. Figure 只能引用標示［圖片］的資料，而且是照片、示意圖這類無法改畫成圖表的純圖；統計圖要改畫成 Chart。
+                5. Paragraph 沿用回答的內容與〔n〕引用編號，不要加入回答沒有的結論；資料限制或依據不足用 Callout。
+                6. 精簡：通常 1～3 個 Section，每個 Section 最多 1 個 Chart。
+                7. 所有文字一律用台灣繁體中文（不得出現簡體字或中國大陸用語）；Paragraph 的文字直接照抄回答原文，不要改寫或翻譯。
+
+                元件目錄：
+                %s
+                問題：%s
+
+                回答：
+                %s
+
+                資料：
+                %s""".formatted(catalog, question, answer, data);
+    }
+
+    /** 去掉模型可能包上的 ```json 圍欄與前後說明。 */
+    static String strip(String reply) {
+        if (reply == null) {
+            return "";
+        }
+        String s = reply.strip();
+        int start = s.indexOf('{');
+        int end = s.lastIndexOf('}');
+        return start >= 0 && end > start ? s.substring(start, end + 1) : s;
+    }
+}

@@ -80,6 +80,10 @@
             <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>tech.molecules</groupId>
+            <artifactId>external-umap-java</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

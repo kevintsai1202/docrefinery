@@ -105,6 +105,24 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
     private io.docrefinery.storage.chunk.ChunkDigestStore digestStore;
     private org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
+    /** 圖文報告（有 LLM 時才有）。 */
+    private ReportComposer reports;
+
+    /** 設定圖文報告的產生器（沒有 LLM 時不設定，報告步驟回「未提供」）。 */
+    public StoreQueryAgentPorts withReports(ReportComposer reports) {
+        this.reports = reports;
+        return this;
+    }
+
+    @Override
+    public Report report(UUID runId, UUID projectId, String question, String answer,
+                         List<RetrievalModels.Context> contexts) {
+        if (reports == null) {
+            return new Report(null, "未設定 LLM，不產生圖文報告");
+        }
+        return reports.compose("query:" + runId, question, answer, contexts);
+    }
+
     /** 設定圖譜路線的資料來源。 */
     public StoreQueryAgentPorts withGraph(io.docrefinery.storage.graph.GraphStore graphStore,
             io.docrefinery.storage.chunk.ChunkDigestStore digestStore, org.springframework.jdbc.core.simple.JdbcClient jdbc) {

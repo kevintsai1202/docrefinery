@@ -149,6 +149,19 @@ public class DocumentController {
                 .location(URI.create("/viewer/index.html?doc=" + id)).build();
     }
 
+    /**
+     * 文件的圖片清單（取圖網址、圖說、頁碼、區塊 id）。給前端依切塊的區塊 id 找原圖（報告的 Figure、切塊內容）。
+     *
+     * @param blocks 只取這些區塊（逗號分隔，例如 #/pictures/0）；不給為全部
+     */
+    @GetMapping("/{id}/figures")
+    public List<DocumentViewService.ImageAttachment> figures(@PathVariable UUID id,
+            @org.springframework.web.bind.annotation.RequestParam(value = "blocks", required = false) List<String> blocks) {
+        List<DocumentViewService.ImageAttachment> all = views.images(parsedId(id), id, null);
+        return blocks == null || blocks.isEmpty() ? all
+                : all.stream().filter(a -> blocks.contains(a.blockId())).toList();
+    }
+
     /** 取文件抽出的圖片；檔名格式 p{頁碼}-{序號}.{副檔名}。 */
     @GetMapping("/{id}/images/{file}")
     public ResponseEntity<byte[]> image(@PathVariable UUID id, @PathVariable String file) {

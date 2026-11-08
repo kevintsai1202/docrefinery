@@ -25,9 +25,9 @@ import java.util.Set;
 public final class OcrTextNormalizer {
 
     /**
-     * 轉換器會改成台灣異體、但本來就是正確繁體的字：保留原字（例：主計總處報告用「占」比率、「台」北）。
+     * 轉換器會改成台灣異體、但本來就是正確繁體的字：保留原字（例：主計總處報告用「占」比率、「台」北、勞動部用「雇」主）。
      */
-    private static final Set<Character> KEEP = Set.of('占', '台');
+    private static final Set<Character> KEEP = Set.of('占', '台', '雇');
 
     private OcrTextNormalizer() {
     }
@@ -74,7 +74,7 @@ public final class OcrTextNormalizer {
     /**
      * 轉繁並還原 {@link #KEEP} 中的原字。轉換前後長度相同時逐字還原；長度不同（極少見）則直接用轉換結果。
      */
-    static String text(String s) {
+    public static String text(String s) {
         if (s == null || s.isEmpty()) {
             return s;
         }

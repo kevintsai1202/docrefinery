@@ -51,7 +51,11 @@ public class AgentConfig {
             io.docrefinery.storage.chunk.ChunkDigestStore digests, org.springframework.jdbc.core.simple.JdbcClient jdbc) {
         return new io.docrefinery.api.agent.StoreQueryAgentPorts(retrieval, settings, runs, facts,
                 gateway.getIfAvailable(), jev.getIfAvailable(), cache, clock, ai.jev().model())
-                .withTableData(tableData.getIfAvailable()).withSchema(schema).withGraph(graph, digests, jdbc);
+                .withTableData(tableData.getIfAvailable()).withSchema(schema).withGraph(graph, digests, jdbc)
+                .withReports(gateway.getIfAvailable() == null ? null
+                        : new io.docrefinery.api.agent.ReportComposer(gateway.getIfAvailable()).withChecker(
+                                new io.docrefinery.api.agent.ReportChecker(jev.getIfAvailable()),
+                                () -> settings.getDouble("query.min-support", null)));
     }
 
     /** 查詢服務（QueryAgent 由 @Agent 掃描註冊）。 */

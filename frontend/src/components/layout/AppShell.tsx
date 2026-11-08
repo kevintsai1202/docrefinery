@@ -1,13 +1,11 @@
-import { Activity, FolderKanban, MessagesSquare, Moon, Network, Settings, ShieldCheck, Sun, SunMoon } from 'lucide-react'
+import { FolderKanban, Moon, Network, Settings, ShieldCheck, Sun, SunMoon } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router'
 import { type Theme, useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 
-/** 左側導覽的項目。 */
+/** 左側導覽的項目（文件、向量空間、查詢在專案工作區內）。 */
 const NAV = [
   { to: '/projects', label: '專案', icon: FolderKanban },
-  { to: '/documents', label: '上傳與進度', icon: Activity },
-  { to: '/query', label: '查詢', icon: MessagesSquare },
   { to: '/graph', label: '圖譜', icon: Network },
   { to: '/audit', label: '稽核', icon: ShieldCheck },
   { to: '/settings', label: '設定', icon: Settings },

@@ -48,23 +48,26 @@ export function Pipeline({
   onSelect?: (key: string) => void
   className?: string
 }) {
+  /** 步驟多時（文件處理有 8 步）縮小節點，避免超出寬度。 */
+  const compact = steps.length > 7
   return (
-    <ol className={cn('flex flex-wrap items-start gap-y-4', className)} aria-label="處理流程">
+    <ol className={cn('flex items-start overflow-x-auto pb-1', className)} aria-label="處理流程">
       {steps.map((s, i) => (
-        <li key={s.key} className="flex items-start" data-state={s.state}>
+        <li key={s.key} className={cn('flex items-start', i < steps.length - 1 && 'flex-1')} data-state={s.state}>
           <button
             type="button"
             disabled={!onSelect}
             onClick={() => onSelect?.(s.key)}
             aria-current={selected === s.key ? 'step' : undefined}
             className={cn(
-              'group flex w-28 flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-none',
+              'group flex shrink-0 flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-none',
+              compact ? 'w-[4.5rem]' : 'w-24',
               onSelect && 'cursor-pointer hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring',
               selected === s.key && 'bg-muted',
             )}
           >
             <StepNode state={s.state} />
-            <span className="text-sm font-medium leading-tight">{s.label}</span>
+            <span className={cn('font-medium leading-tight', compact ? 'text-xs' : 'text-sm')}>{s.label}</span>
             <span className="text-xs text-muted-foreground" aria-label={STATE_LABEL[s.state]}>
               {s.state === 'done' || s.state === 'failed' ? (s.detail ?? STATE_LABEL[s.state]) : STATE_LABEL[s.state]}
             </span>
@@ -109,12 +112,12 @@ function StepNode({ state }: { state: StepState }) {
 /** 步驟之間的連線；資料流經時有光點移動。 */
 function Connector({ active, done }: { active: boolean; done: boolean }) {
   return (
-    <span className="relative mt-[22px] h-0.5 w-10 overflow-hidden rounded bg-border" aria-hidden>
+    <span className="relative mt-[22px] h-0.5 min-w-4 flex-1 overflow-hidden rounded bg-border" aria-hidden>
       {done && <span className="absolute inset-0 bg-primary/60" />}
       {active && (
         <motion.span
           className="absolute top-0 h-full w-3 rounded bg-primary"
-          animate={{ x: [-12, 40] }}
+          animate={{ left: ['-12px', '100%'] }}
           transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
         />
       )}

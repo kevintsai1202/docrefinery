@@ -365,7 +365,8 @@ public class RetrievalPipeline {
 
     private static Context chunkContext(String kind, Candidate c) {
         return new Context(kind, c.documentId(), c.sourceName(), c.pageFrom(), c.pageTo(),
-                String.join(" > ", c.headingPath()), c.content(), DocumentDigester.tokens(c.content()));
+                String.join(" > ", c.headingPath()), c.content(), DocumentDigester.tokens(c.content()), c.chunkId(),
+                c.kind(), c.blockIds() == null ? List.of() : c.blockIds());
     }
 
     /** 合併：同一切塊在不同軌道命中時合併軌道、取較高的向量分數。 */

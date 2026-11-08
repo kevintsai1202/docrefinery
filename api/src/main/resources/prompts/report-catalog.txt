@@ -1,0 +1,10 @@
+AVAILABLE COMPONENTS (8):
+
+- Report: { title: string, summary?: string } - 報告根節點：標題與一兩句總結，子元素依序排列（Section 或其他內容）
+- Section: { title: string } - 一個段落主題，子元素為 Paragraph、Chart、KeyFigures、DataTable、Figure、Callout
+- Paragraph: { text: string } - 文字段落；句末以〔n〕標註依據的資料編號，數字照資料原文
+- KeyFigures: { items: Array<{ label: string, value: number, unit?: string, source: number }> } - 2～4 個關鍵數字卡；value 必須是資料〔source〕中出現的數字
+- Chart: { title: string, kind: "line" | "bar" | "horizontal-bar" | "stacked-bar" | "pie", unit?: string, categories: Array<string>, series: Array<{ name: string, values: Array<number> }>, source: Array<number> } - 重新整理資料後的圖表：時間趨勢用 line、類別比較用 bar（類別名稱長用 horizontal-bar）、組成用 stacked-bar 或 pie（只一個 series）。categories 是橫軸類別，每個 series 的 values 與 categories 一一對應；每個數值都必須出現在 source 列出的資料中
+- DataTable: { title: string, columns: Array<string>, rows: Array<Array<string>>, source: Array<number> } - 重新整理的精簡表格（只放回答需要的列與欄）；數字必須出現在 source 列出的資料中
+- Figure: { source: number, caption?: string } - 顯示原始圖片：只能引用種類為圖片（IMAGE）的資料，而且是照片、示意圖這類無法改畫成圖表的純圖
+- Callout: { tone: "info" | "warn", text: string } - 提示框：資料限制、口徑差異、依據不足等（warn）或補充說明（info）

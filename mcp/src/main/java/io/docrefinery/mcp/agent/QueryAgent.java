@@ -111,6 +111,8 @@ public class QueryAgent {
                     d.put("contexts", x.result().contexts().size());
                     d.put("tokens", x.result().totalTokens());
                     d.put("trace", x.result().trace());
+                    d.put("hits", hits(x.result()));
+                    d.put("items", items(x.result().contexts()));
                     return d;
                 });
     }
@@ -155,7 +157,8 @@ public class QueryAgent {
             QueryAgentPorts.GraphContexts g = step(r, "graph", "依圖譜補代表文件",
                     () -> ports().graph(r.projectId(), choice.analysis().question()),
                     x -> Map.of("contexts", x.contexts().size(), "tokens",
-                            x.contexts().stream().mapToInt(RetrievalModels.Context::tokens).sum(), "note", x.note()));
+                            x.contexts().stream().mapToInt(RetrievalModels.Context::tokens).sum(), "note", x.note(),
+                            "items", items(x.contexts())));
             extra.addAll(g.contexts());
             notes.add(g.note());
         }
@@ -170,14 +173,18 @@ public class QueryAgent {
         QueryRequest r = retrieved.choice().analysis().request();
         List<RetrievalModels.Context> contexts = new java.util.ArrayList<>(enriched.facts());
         contexts.addAll(retrieved.result().contexts());
-        return step(r, "generate", "生成回答", () -> {
+        List<QueryModels.Source> sources = new java.util.ArrayList<>();
+        for (int i = 0; i < contexts.size(); i++) {
+            sources.add(QueryModels.Source.of(i + 1, contexts.get(i)));
+        }
+        QueryOutcome text = step(r, "generate", "生成回答", () -> {
             if (contexts.isEmpty()) {
                 return new QueryOutcome("ANSWER", "在專案文件中找不到可回答這個問題的內容。", List.of(), null, null,
-                        retrieved.choice().name(), 0);
+                        retrieved.choice().name(), 0, List.of(), null);
             }
             QueryAgentPorts.Generated g = ports().generate(r.runId(), retrieved.choice().analysis().question(), contexts);
             return new QueryOutcome("ANSWER", g.answer(), g.citations(), g.support(), null, retrieved.choice().name(),
-                    contexts.stream().mapToInt(RetrievalModels.Context::tokens).sum());
+                    contexts.stream().mapToInt(RetrievalModels.Context::tokens).sum(), sources, null);
         }, o -> {
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("citations", o.citations().size());
@@ -185,6 +192,66 @@ public class QueryAgent {
             d.put("contextTokens", o.contextTokens());
             return d;
         });
+        if (contexts.isEmpty() || !ports().actionEnabled(r.projectId(), "report")) {
+            return text;
+        }
+        // 圖文報告失敗不影響文字回答
+        try {
+            QueryAgentPorts.Report report = step(r, "report", "整理圖文報告", () -> ports().report(r.runId(),
+                    r.projectId(), retrieved.choice().analysis().question(), text.answer(), contexts),
+                    x -> Map.of("note", x.note(), "ok", x.spec() != null));
+            return new QueryOutcome(text.kind(), text.answer(), text.citations(), text.support(), null, text.strategy(),
+                    text.contextTokens(), text.sources(), report.spec());
+        } catch (RuntimeException e) {
+            return text;
+        }
+    }
+
+    /** 檢索命中的切塊（給前端畫卡片；最多 40 筆，內文只留開頭）。 */
+    static List<Map<String, Object>> hits(RetrievalModels.Result result) {
+        return result.hits().stream().limit(40).map(h -> {
+            RetrievalModels.Candidate c = h.candidate();
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("chunkId", c.chunkId());
+            m.put("documentId", c.documentId());
+            m.put("sourceName", c.sourceName());
+            m.put("kind", c.kind());
+            m.put("pageFrom", c.pageFrom());
+            m.put("pageTo", c.pageTo());
+            m.put("heading", c.headingPath() == null || c.headingPath().isEmpty() ? null : c.headingPath().getLast());
+            m.put("snippet", snippet(c.content(), 90));
+            m.put("tracks", c.tracks());
+            // 注意：三元運算混用 null 與 double 會自動拆箱成 double 而 NPE，故明確用 Double
+            Double score = !Double.isNaN(h.rerankScore()) ? Double.valueOf(h.rerankScore())
+                    : Double.isNaN(c.vectorScore()) ? null : Double.valueOf(c.vectorScore());
+            m.put("score", score);
+            return m;
+        }).toList();
+    }
+
+    /** 送進回答的內容摘要（種類、文件、頁碼、標籤、token）。 */
+    static List<Map<String, Object>> items(List<RetrievalModels.Context> contexts) {
+        return contexts.stream().map(c -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("kind", c.kind());
+            m.put("chunkKind", c.chunkKind());
+            m.put("documentId", c.documentId());
+            m.put("sourceName", c.sourceName());
+            m.put("pageFrom", c.pageFrom());
+            m.put("pageTo", c.pageTo());
+            m.put("label", c.label());
+            m.put("tokens", c.tokens());
+            return m;
+        }).toList();
+    }
+
+    /** 內文開頭（去掉換行與 Markdown 標記）。 */
+    static String snippet(String text, int max) {
+        if (text == null) {
+            return "";
+        }
+        String t = text.replaceAll("[#|*`>\\-]+", " ").replaceAll("\\s+", " ").strip();
+        return t.length() <= max ? t : t.substring(0, max) + "…";
     }
 
     /** 執行一個步驟並寫紀錄。 */

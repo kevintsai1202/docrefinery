@@ -36,7 +36,13 @@ public final class RetrievalModels {
      * @param tokens 估計 token
      */
     public record Context(String kind, UUID documentId, String sourceName, int pageFrom, int pageTo, String label,
-                          String text, int tokens) {
+                          String text, int tokens, UUID chunkId, String chunkKind, List<String> blockIds) {
+
+        /** 不是單一切塊的內容（章節、摘要、表格事實…）：沒有切塊 id、種類與區塊。 */
+        public Context(String kind, UUID documentId, String sourceName, int pageFrom, int pageTo, String label,
+                       String text, int tokens) {
+            this(kind, documentId, sourceName, pageFrom, pageTo, label, text, tokens, null, null, List.of());
+        }
     }
 
     /**

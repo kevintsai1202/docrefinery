@@ -1,0 +1,193 @@
+/** 管理介面的 API 與型別：文件、處理時間軸、切塊、向量空間、設定。 */
+import { ApiError, getJson } from '@/lib/api'
+
+/** 專案內的文件。 */
+export interface DocumentRow {
+  documentId: string
+  projectId: string
+  sourceName: string
+  sizeBytes: number
+  taskStatus: string
+  pagesDone: number
+  totalPages: number
+  pageCount: number | null
+  issueCount: number
+  tableStatus: string | null
+  alignStatus: string | null
+  tableCount: number
+  createdAt: string
+}
+
+/** 處理時間軸的一個階段。 */
+export interface TimelineStage {
+  stage: string
+  label: string
+  /** QUEUED／RUNNING／DONE／FAILED／SKIPPED…（後端正規化過的狀態） */
+  status: string
+  rawStatus: string
+  counts: Record<string, unknown>
+  startedAt: string | null
+  error: string | null
+}
+
+/** 切塊。 */
+export interface Chunk {
+  id: string
+  ordinal: number
+  kind: string
+  headingPath: string[]
+  pageFrom: number
+  pageTo: number
+  blockIds: string[]
+  content: string
+}
+
+/** 向量空間的點。 */
+export interface VectorPoint {
+  chunkId: string
+  documentId: string
+  sourceName: string
+  kind: string
+  pageFrom: number
+  heading: string | null
+  snippet: string
+  x: number
+  y: number
+  z: number
+}
+
+/** 近鄰。 */
+export interface Neighbor extends Omit<VectorPoint, 'x' | 'y' | 'z'> {
+  similarity: number
+}
+
+/** 設定項。 */
+export interface Setting {
+  key: string
+  group: string
+  label: string
+  description: string
+  effect: string
+  type: 'INT' | 'DOUBLE' | 'BOOLEAN' | 'ENUM' | 'JSON' | 'STRING_LIST' | 'URL' | 'DATA_SIZE' | 'DURATION' | string
+  value: string
+  defaultValue: string
+  /** DEFAULT／GLOBAL／PROJECT：目前值來自哪一層 */
+  source: string
+  projectOverridable: boolean
+  min: number | null
+  max: number | null
+  options: string[]
+}
+
+/** 唯讀資訊（金鑰遮罩、模型名稱等）。 */
+export interface ReadOnlyItem {
+  group: string
+  label: string
+  value: string
+  note: string | null
+}
+
+export const documents = (projectId: string) =>
+  getJson<DocumentRow[]>(`/api/v1/projects/${encodeURIComponent(projectId)}/documents`)
+
+export const timeline = (documentId: string) =>
+  getJson<TimelineStage[]>(`/api/v1/documents/${encodeURIComponent(documentId)}/timeline`)
+
+export const chunks = (documentId: string) => getJson<Chunk[]>(`/api/v1/documents/${encodeURIComponent(documentId)}/chunks`)
+
+export const vectorSpace = (projectId: string) =>
+  getJson<{ build: { built_at?: string; points?: number }; points: VectorPoint[] }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/vector-space`,
+  )
+
+export const neighbors = (projectId: string, chunkId: string, k = 8) =>
+  getJson<Neighbor[]>(`/api/v1/projects/${encodeURIComponent(projectId)}/vector-space/neighbors?chunk=${encodeURIComponent(chunkId)}&k=${k}`)
+
+export const settings = (projectId?: string | null) =>
+  getJson<{ settings: Setting[]; readOnly: ReadOnlyItem[] }>(`/api/v1/settings${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`)
+
+/** 送出請求；非 2xx 時讀出後端的錯誤說明丟 ApiError。 */
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const res = await fetch(path, init)
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    try {
+      const body = (await res.json()) as { detail?: string; message?: string }
+      message = body.detail ?? body.message ?? message
+    } catch {
+      // 不是 JSON
+    }
+    throw new ApiError(res.status, message)
+  }
+  return res
+}
+
+/** 修改設定（projectId 為 null＝全域）；回傳修改後的完整設定清單。 */
+export async function saveSetting(key: string, value: string, projectId: string | null): Promise<Setting[]> {
+  const res = await send(`/api/v1/settings/${encodeURIComponent(key)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ value, projectId, actor: 'web' }),
+  })
+  return (await res.json()) as Setting[]
+}
+
+/** 重設為上一層的值。 */
+export async function resetSetting(key: string, projectId: string | null): Promise<Setting[]> {
+  const q = new URLSearchParams({ actor: 'web' })
+  if (projectId) q.set('projectId', projectId)
+  const res = await send(`/api/v1/settings/${encodeURIComponent(key)}?${q}`, { method: 'DELETE' })
+  return (await res.json()) as Setting[]
+}
+
+/** 上傳檔案；回傳文件 id 與是否重複。 */
+export async function upload(projectId: string, file: File): Promise<{ documentId: string; duplicate: boolean }> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('projectId', projectId)
+  const res = await send('/api/v1/documents', { method: 'POST', body: form })
+  return (await res.json()) as { documentId: string; duplicate: boolean }
+}
+
+/** 領域（建立專案時選擇）。 */
+export interface Domain {
+  id: string
+  name: string
+  description: string | null
+}
+
+export const domains = () => getJson<Domain[]>('/api/v1/domains')
+
+/** 建立專案；回傳新專案。 */
+export async function createProject(name: string, domain: string | null): Promise<{ id: string }> {
+  const res = await send('/api/v1/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, domain }),
+  })
+  return (await res.json()) as { id: string }
+}
+
+/** 文件的表格（清單）。 */
+export interface DocTable {
+  id: string
+  pageNo: number
+  blockId: string | null
+  title: string | null
+  unit: string | null
+  factCount: number
+}
+
+export const docTables = (documentId: string) =>
+  getJson<{ tables: DocTable[] }>(`/api/v1/documents/${encodeURIComponent(documentId)}/tables`).then((r) => r.tables ?? [])
+
+/** 表格的原始二維格子（解析出的儲存格，跨列跨欄已展開）。 */
+export interface RawTable {
+  caption: string | null
+  numRows: number
+  numCols: number
+  grid: string[][]
+}
+
+export const tableGrid = (tableId: string) =>
+  getJson<{ rawTable: RawTable | null }>(`/api/v1/tables/${encodeURIComponent(tableId)}`).then((r) => r.rawTable)

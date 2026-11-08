@@ -86,10 +86,38 @@ public final class QueryModels {
      * @param support Jev 判斷回答有依據的機率（沒有檢查為 null）
      */
     public record QueryOutcome(String kind, String answer, List<Citation> citations, Double support,
-                               Clarification clarification, String strategy, int contextTokens) {
+                               Clarification clarification, String strategy, int contextTokens, List<Source> sources,
+                               Object report) {
 
         public static QueryOutcome clarify(Clarification c) {
-            return new QueryOutcome("CLARIFY", null, List.of(), null, c, null, 0);
+            return new QueryOutcome("CLARIFY", null, List.of(), null, c, null, 0, List.of(), null);
+        }
+    }
+
+    /**
+     * 送進回答的一段資料（編號與回答中的〔n〕一致），給前端列出關聯的文件、表格、圖片。
+     *
+     * @param kind      CHUNK／SECTION／DOCUMENT_DIGEST／FACTS…（見 RetrievalModels.Context）
+     * @param chunkKind 單一切塊時的種類（TEXT／TABLE／IMAGE…）；其他為 null
+     * @param blockIds  單一切塊時的區塊參照（圖片用來找原圖）
+     * @param text      送進回答的內容（最多 {@value #MAX_TEXT} 字，超過截斷加「…」）；前端點引用時直接顯示，
+     *                  不是單一切塊的來源（表格事實、章節、文件摘要）只能靠這個看內容
+     */
+    public record Source(int n, String kind, String chunkKind, java.util.UUID documentId, String sourceName,
+                         int pageFrom, int pageTo, String label, java.util.UUID chunkId, List<String> blockIds,
+                         int tokens, String text) {
+
+        /** 內容保留的字數上限（章節、整份文件的內容可能很長，查詢紀錄不必整段存）。 */
+        public static final int MAX_TEXT = 6000;
+
+        /** 由送進回答的內容建立（n 從 1 起算）。 */
+        public static Source of(int n, RetrievalModels.Context c) {
+            String t = c.text();
+            if (t != null && t.length() > MAX_TEXT) {
+                t = t.substring(0, MAX_TEXT) + "…";
+            }
+            return new Source(n, c.kind(), c.chunkKind(), c.documentId(), c.sourceName(), c.pageFrom(), c.pageTo(),
+                    c.label(), c.chunkId(), c.blockIds() == null ? List.of() : c.blockIds(), c.tokens(), t);
         }
     }
 }

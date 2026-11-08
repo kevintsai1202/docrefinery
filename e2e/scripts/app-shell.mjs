@@ -1,5 +1,6 @@
 /**
- * 新版前端外框（/app/）：開專案頁 → 等專案卡片 → 用左側導覽切到查詢 → 重新整理（深層連結不 404）
+ * 新版前端外框（/app/）：開專案頁 → 等專案卡片 → 開「新增專案」對話框再取消（不建立資料）→ 點第一張卡片進工作區
+ * → 切到「查詢」分頁 → 重新整理（深層連結不 404）→ 舊網址 /app/documents?project= 轉到工作區
  * → 切換主題 → 確認沒有頁面錯誤與 CSP 違規 → 截圖。
  *
  * 用法（PowerShell 7，於 e2e 目錄；應用需執行中、前端已建置）：
@@ -25,10 +26,23 @@ await page.getByTestId('project-list').locator('li').first().waitFor({ timeout: 
 console.log(`專案卡片：${await page.getByTestId('project-list').locator('li').count()} 張`);
 await page.screenshot({ path: `${prefix}.png` });
 
-await page.getByRole('link', { name: '查詢' }).click();
-await page.waitForURL('**/app/query');
+await page.getByRole('button', { name: '新增專案' }).click();
+await page.getByRole('dialog').waitFor();
+console.log(`新增專案對話框：${(await page.getByRole('dialog').innerText()).replace(/\s+/g, ' ').slice(0, 60)}`);
+await page.getByRole('button', { name: '取消' }).click();
+
+await page.getByTestId('project-list').locator('a').first().click();
+await page.waitForURL(/\/app\/projects\/[^/]+\/documents/);
+const projectUrl = page.url().replace(/\/documents.*$/, '');
+console.log(`進入工作區：${new URL(page.url()).pathname}`);
+await page.getByRole('navigation', { name: '專案分頁' }).getByRole('link', { name: '查詢' }).click();
+await page.waitForURL(/\/query/);
 const res = await page.reload();
-console.log(`重新整理 /app/query：HTTP ${res.status()}，標題「${await page.locator('h1').textContent()}」`);
+console.log(`重新整理 ${new URL(page.url()).pathname}：HTTP ${res.status()}，標題「${await page.locator('h1').textContent()}」`);
+const projectId = projectUrl.split('/').pop();
+await page.goto(`${base}/app/documents?project=${projectId}`);
+await page.waitForURL(/\/app\/projects\/[^/]+\/documents/);
+console.log(`舊網址轉到：${new URL(page.url()).pathname}`);
 
 // 主題：跟隨系統 → 淺色 → 深色
 await page.getByTitle(/主題/).click();
