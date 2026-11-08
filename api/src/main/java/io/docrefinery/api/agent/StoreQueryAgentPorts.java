@@ -44,9 +44,6 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
                     "SECTION", "要一個主題的完整說明或一張表的比較（例如各年齡層的差異、某議題的分析）",
                     "TREND", "要整體概況，或跨多份報告、三個以上年度的趨勢（例如近十年變化、各報告的整體趨勢）",
                     "FULL", "要逐段細讀整份文件、完整列出所有項目"));
-    /** 問題已指明期間（年份、近年、歷年…）。 */
-    private static final Pattern HAS_PERIOD = Pattern.compile(
-            "(\\d{2,4}\\s*年|20\\d{2}|19\\d{2}|近\\s*\\d*\\s*年|今年|去年|最新|歷年|趨勢|變化|各年|期間|月)");
 
     private final RetrievalPipeline retrieval;
     private final RuntimeSettings settings;
@@ -61,6 +58,72 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
     private final JsonMapper json = JsonMapper.builder().build();
     /** 表格資料查詢（指標解析、事實查詢）；可為 null。 */
     private io.docrefinery.pipeline.table.query.TableDataService tableData;
+
+    /** 專案維度定義（反問選項的名稱與同義詞）；可為 null（不問維度）。 */
+    private io.docrefinery.storage.schema.ProjectSchemaStore schema;
+
+    /** 設定專案維度定義。 */
+    public StoreQueryAgentPorts withSchema(io.docrefinery.storage.schema.ProjectSchemaStore schema) {
+        this.schema = schema;
+        return this;
+    }
+
+    /** 反問用的維度分布：設定 query.clarify-dimensions 的每個維度，取定義（名稱、同義詞）與事實筆數。 */
+    private java.util.Map<String, ConditionClarifier.Dimension> dimensions(UUID projectId, List<String> indicators) {
+        java.util.Map<String, ConditionClarifier.Dimension> out = new java.util.LinkedHashMap<>();
+        if (schema == null || indicators.isEmpty()) {
+            return out;
+        }
+        List<String> codes = clarifyDimensions(projectId);
+        for (io.docrefinery.storage.schema.DimensionRow d : schema.dimensions(projectId)) {
+            if (!codes.contains(d.code())) {
+                continue;
+            }
+            java.util.Map<String, Long> counts = facts.dimensionCounts(projectId, d.code(), indicators);
+            List<ConditionClarifier.Value> values = new ArrayList<>();
+            d.values().forEach(v -> {
+                Long n = counts.get(v.value());
+                if (n != null && n > 0) {
+                    values.add(new ConditionClarifier.Value(v.value(), v.synonyms(), n));
+                }
+            });
+            out.put(d.code(), new ConditionClarifier.Dimension(d.code(), d.name(), values,
+                    counts.getOrDefault(null, 0L)));
+        }
+        return out;
+    }
+
+    private List<String> clarifyDimensions(UUID projectId) {
+        String raw = settings.raw("query.clarify-dimensions", projectId);
+        return raw == null || raw.isBlank() ? List.of()
+                : java.util.Arrays.stream(raw.split("[,，]")).map(String::strip).filter(s -> !s.isEmpty()).toList();
+    }
+
+    /** 問題解析出的指標與原因。 */
+    private record Indicators(List<String> list, String reason) {
+    }
+
+    /**
+     * 解析問題的指標：自動採用時用選定的指標；前幾名分數接近（常是同一指標的不同寫法）時，取分數過門檻的前 3 個。
+     * 同一次查詢內（反問判斷與查事實）結果相同，Jev 評分有快取。
+     */
+    private Indicators indicators(UUID projectId, String question) {
+        if (tableData == null) {
+            return new Indicators(List.of(), "未設定表格查詢");
+        }
+        var options = io.docrefinery.api.web.DataQueryController.resolveOptions(settings, projectId);
+        var resolution = tableData.resolve(projectId, question, null, options);
+        List<String> list = resolution.autoSelected() && resolution.chosen() != null
+                ? List.of(resolution.chosen().candidate().indicator())
+                : resolution.ranked().stream().filter(x -> x.score() >= options.threshold()).limit(3)
+                        .map(x -> x.candidate().indicator()).distinct().toList();
+        return new Indicators(list, resolution.reason());
+    }
+
+    /** 設定的維度是否都已回答（都答了就不必解析指標）。 */
+    private boolean answeredAll(UUID projectId, Set<String> answered) {
+        return answered.containsAll(clarifyDimensions(projectId));
+    }
 
     /** 設定表格資料查詢。 */
     public StoreQueryAgentPorts withTableData(io.docrefinery.pipeline.table.query.TableDataService tableData) {
@@ -110,20 +173,14 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
      * 規則判斷（不呼叫外部服務）。
      */
     @Override
-    public Optional<Clarification> missingCondition(UUID projectId, String question, Set<String> answered) {
-        if (answered.contains("period") || HAS_PERIOD.matcher(question).find()) {
-            return Optional.empty();
-        }
-        List<String> years = facts.years(projectId);
-        if (years.size() < 2) {
-            return Optional.empty();
-        }
-        // 選項同時寫民國與西元（報告多用民國年）；先給「最新一期」
-        List<String> options = new ArrayList<>();
-        options.add("最新一期");
-        years.stream().limit(5).forEach(y -> options.add("民國 " + (Integer.parseInt(y) - 1911) + " 年（" + y + "）"));
-        options.add("各年度（看趨勢）");
-        return Optional.of(new Clarification("period", "想看哪一個期間的資料？", options, true));
+    public Optional<Clarification> missingCondition(UUID projectId, String question, QuestionType type,
+            Set<String> answered) {
+        // 地區等維度：先解析問題的指標，只看這些指標的事實是否分地區
+        java.util.Map<String, ConditionClarifier.Dimension> dims = (type == QuestionType.FACT
+                || type == QuestionType.TREND) && !answeredAll(projectId, answered)
+                ? dimensions(projectId, indicators(projectId, question).list()) : java.util.Map.of();
+        return new ConditionClarifier(clarifyDimensions(projectId)).missing(question, type, answered,
+                facts.years(projectId), dims);
     }
 
     /** 策略：設定 query.strategy-by-type 對應名稱 → retrieval.strategies 的欄位覆寫在預設檢索選項上。 */
@@ -155,23 +212,21 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
     }
 
     @Override
-    public Facts facts(UUID projectId, String question) {
+    public Facts facts(UUID projectId, String question, java.util.Map<String, String> answers) {
         if (tableData == null) {
             return new Facts(Optional.empty(), "未設定表格查詢");
         }
-        var options = io.docrefinery.api.web.DataQueryController.resolveOptions(settings, projectId);
-        var resolution = tableData.resolve(projectId, question, null, options);
-        // 自動採用時用選定的指標；前幾名分數接近（常是同一指標的不同寫法）時，取分數過門檻的前 3 個一起查
-        List<String> indicators = resolution.autoSelected() && resolution.chosen() != null
-                ? List.of(resolution.chosen().candidate().indicator())
-                : resolution.ranked().stream().filter(x -> x.score() >= options.threshold()).limit(3)
-                        .map(x -> x.candidate().indicator()).distinct().toList();
+        Indicators found = indicators(projectId, question);
+        List<String> indicators = found.list();
         if (indicators.isEmpty()) {
-            return new Facts(Optional.empty(), "找不到有把握的指標（" + resolution.reason() + "），只用檢索內容");
+            return new Facts(Optional.empty(), "找不到有把握的指標（" + found.reason() + "），只用檢索內容");
         }
         String indicator = String.join("、", indicators);
+        // 反問的回答（地區等）轉成維度篩選：「臺中市」只查臺中市、「全國」只查沒有地區的事實
+        java.util.Map<String, List<String>> filters = new ConditionClarifier(clarifyDimensions(projectId))
+                .filters(question, answers, dimensions(projectId, indicators));
         var result = tableData.query(projectId, new io.docrefinery.pipeline.table.query.TableDataService.Query(null,
-                null, null, null, null, true, null, null, null, null, 300, indicators));
+                filters.isEmpty() ? null : filters, null, null, null, true, null, null, null, null, 300, indicators));
         if (result.facts() == null || result.facts().isEmpty()) {
             return new Facts(Optional.empty(), "指標「" + indicator + "」沒有數值");
         }
@@ -202,13 +257,45 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
         if (gateway == null) {
             throw new IllegalStateException("未設定 LLM 金鑰，無法生成回答");
         }
-        StringBuilder sb = new StringBuilder();
+        // 每段內容先編好全域編號〔n〕，分批時編號不變，引用才對得回來源
+        List<String> blocks = new ArrayList<>();
         for (int i = 0; i < contexts.size(); i++) {
             RetrievalModels.Context c = contexts.get(i);
-            sb.append("〔").append(i + 1).append("〕").append(c.sourceName()).append(" 第 ").append(c.pageFrom())
-                    .append(c.pageTo() > c.pageFrom() ? "～" + c.pageTo() : "").append(" 頁")
-                    .append(c.label() == null || c.label().isBlank() ? "" : "｜" + c.label()).append('\n')
-                    .append(c.text()).append("\n\n");
+            blocks.add("〔" + (i + 1) + "〕" + c.sourceName() + " 第 " + c.pageFrom()
+                    + (c.pageTo() > c.pageFrom() ? "～" + c.pageTo() : "") + " 頁"
+                    + (c.label() == null || c.label().isBlank() ? "" : "｜" + c.label()) + "\n" + c.text() + "\n\n");
+        }
+        StringBuilder sb = new StringBuilder();
+        int limit = settings.getInt("query.batch-token-limit", null);
+        List<Integer> tokens = contexts.stream().map(RetrievalModels.Context::tokens).toList();
+        if (contexts.size() > 1 && tokens.stream().mapToInt(Integer::intValue).sum() > limit) {
+            // 多文件分批彙整：每批先抽出與問題相關的事實（保留編號），再以各批摘錄回答
+            List<List<Integer>> batches = ContextBatches.split(tokens, limit);
+            for (int b = 0; b < batches.size(); b++) {
+                StringBuilder part = new StringBuilder();
+                batches.get(b).forEach(i -> part.append(blocks.get(i)));
+                long step = startStep(runId, "batch", "分批彙整 " + (b + 1) + "／" + batches.size());
+                try {
+                    String notes = gateway.text(ModelRole.SUMMARY, "query-batch", """
+                            從下面編號的資料中，抽出所有與問題有關的事實與數字，條列寫出，每項後面保留來源編號（例如〔3〕）。
+                            數字、單位、年份照原文，不要推論。沒有相關內容就只回答「無」。
+
+                            問題：{question}
+
+                            資料：
+                            {context}""".replace("{question}", question).replace("{context}", part.toString()),
+                            "query:" + runId);
+                    sb.append("【第 ").append(b + 1).append(" 批摘錄】\n").append(notes == null ? "" : notes.strip())
+                            .append("\n\n");
+                    finishStep(step, "DONE", java.util.Map.of("contexts", batches.get(b).size(),
+                            "tokens", batches.get(b).stream().mapToInt(tokens::get).sum()));
+                } catch (RuntimeException e) {
+                    finishStep(step, "FAILED", java.util.Map.of("error", String.valueOf(e.getMessage())));
+                    throw e;
+                }
+            }
+        } else {
+            blocks.forEach(sb::append);
         }
         String prompt = """
                 你是政府統計與文件查詢助理。只根據下面編號的資料回答問題，以繁體中文作答：
@@ -242,7 +329,12 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
             String source = sb.length() > 30_000 ? sb.substring(0, 30_000) : sb.toString();
             support = new JevDigestJudge(jev, null).judge(answer, source).support();
         }
-        return new Generated(answer == null ? "" : answer.strip(), citations, support);
+        String text = answer == null ? "" : answer.strip();
+        // 依據偏低（Jev 判斷回答與資料對應度低）：回答前標註，提醒使用者核對來源（設定 query.min-support）
+        if (support != null && support < settings.getDouble("query.min-support", null)) {
+            text = "（依據不足：回答與資料的對應度 %.2f，請以下方來源核對）\n\n".formatted(support) + text;
+        }
+        return new Generated(text, citations, support);
     }
 
     @Override

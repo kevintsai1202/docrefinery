@@ -77,6 +77,13 @@ public class RetrievalPipeline {
         /** 文件摘要。 */
         Optional<Context> documentDigest(DocRef doc);
 
+        /**
+         * 多文件路徑的 token 上限（文件摘要全部交給回答階段分批彙整）；不大於一般預算時沿用一般預算。
+         */
+        default int multiDocBudget(UUID projectId) {
+            return 0;
+        }
+
         /** 文件的議題摘要（專案專屬）。 */
         List<Context> topicSummaries(DocRef doc);
 
@@ -201,18 +208,20 @@ public class RetrievalPipeline {
             int total = contexts.stream().mapToInt(Context::tokens).sum();
             trace.add(step("route", candidates.size(), contexts.size(), total, t0, "相關文件 " + relevantDocs
                     + " 份 > " + o.multiDocThreshold() + "，改走多文件路徑：各文件摘要（不逐段篩選）"));
-            if (total > o.tokenBudget()) {
+            // 多文件路徑的上限較大：超過一般預算的部分由回答階段分批彙整
+            int cap = Math.max(o.tokenBudget(), ports.multiDocBudget(projectId));
+            if (total > cap) {
                 List<Context> fit = new ArrayList<>();
                 int sum = 0;
                 for (Context c : contexts) {
-                    if (sum + c.tokens() > o.tokenBudget()) {
+                    if (sum + c.tokens() > cap) {
                         break;
                     }
                     fit.add(c);
                     sum += c.tokens();
                 }
                 trace.add(new TraceStep("budget", contexts.size(), fit.size(), sum, 0,
-                        "文件摘要仍超過預算，截斷到 " + o.tokenBudget() + "（需分批彙整，見多文件彙整）"));
+                        "文件摘要超過多文件上限，截斷到 " + cap));
                 contexts = fit;
                 total = sum;
             }

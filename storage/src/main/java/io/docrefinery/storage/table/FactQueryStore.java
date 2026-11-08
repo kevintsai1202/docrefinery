@@ -192,6 +192,24 @@ public class FactQueryStore {
 
     /** 專案各表格種類的表格數、事實數與期間範圍。 */
     /** 專案資料的年度（期間的前 4 碼，新到舊）；查詢 agent 反問期間時當選項。 */
+    /** 維度篩選值「沒有此維度」（例如全國資料沒有地區）。 */
+    public static final String NO_VALUE = "(無)";
+
+    /**
+     * 專案中某些指標的事實在某維度的分布：各值的筆數（key 為 null 表示沒有此維度）。查詢 agent 判斷要不要反問用。
+     */
+    public Map<String, Long> dimensionCounts(UUID projectId, String code, List<String> indicators) {
+        check(code);
+        Map<String, Long> out = new java.util.LinkedHashMap<>();
+        // 只看問題所問指標的事實：指標本身沒有分地區（只有全國）就不必問地區
+        named.query("""
+                SELECT f.dimensions ->> :code AS v, count(*) AS n FROM table_fact f JOIN document d ON d.id = f.document_id
+                WHERE d.project_id = :p AND f.valid AND f.indicator IN (:ind) GROUP BY 1 ORDER BY 2 DESC
+                """, new MapSqlParameterSource("p", projectId).addValue("code", code).addValue("ind", indicators),
+                (rs, n) -> out.put(rs.getString("v"), rs.getLong("n")));
+        return out;
+    }
+
     public List<String> years(UUID projectId) {
         return named.queryForList("""
                 SELECT DISTINCT left(f.period, 4) AS y FROM table_fact f JOIN document d ON d.id = f.document_id
@@ -240,7 +258,11 @@ public class FactQueryStore {
         int i = 0;
         for (Map.Entry<String, List<String>> e : c.dimensions().entrySet()) {
             check(e.getKey());
-            if (e.getValue() == null || e.getValue().isEmpty()) {
+            if (e.getValue() != null && e.getValue().equals(List.of(NO_VALUE))) {
+                // 沒有此維度的事實（例如全國資料沒有地區）
+                w.add("dimensions -> :dk" + i + " IS NULL");
+                p.addValue("dk" + i, e.getKey());
+            } else if (e.getValue() == null || e.getValue().isEmpty()) {
                 // 只要求有此維度
                 // 不用 jsonb 的「?」運算子：會被 JDBC 當成參數佔位
                 w.add("dimensions -> :dk" + i + " IS NOT NULL");

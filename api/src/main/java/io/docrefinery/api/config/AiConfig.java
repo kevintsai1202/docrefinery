@@ -294,7 +294,9 @@ public class AiConfig {
         return new io.docrefinery.pipeline.retrieval.RetrievalPipeline(new io.docrefinery.api.retrieval.StoreRetrievalPorts(
                 props.tenant(), chunks, digests, tables, facts, schema, topics, topicSummaries, embedder,
                 gateway.getIfAvailable(), jev.getIfAvailable(), reranker.getIfAvailable(), cacheStore, clock,
-                ai.llm().model(), ai.jev().model()).withTables(parsedDocuments, settings::chunkerOptions));
+                ai.llm().model(), ai.jev().model()).withTables(parsedDocuments, settings::chunkerOptions)
+                // 多文件路徑保留較多文件摘要，交給回答階段分批彙整
+                .withMultiDocBudget(p -> settings.getInt("query.multi-doc-budget", p)));
     }
 
     /** 雙軌檢索（向量＋關鍵字）。 */

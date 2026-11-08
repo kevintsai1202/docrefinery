@@ -218,6 +218,20 @@ public class StoreRetrievalPorts implements RetrievalPipeline.Ports {
         }).toList();
     }
 
+    /** 多文件路徑的 token 上限（設定 query.multi-doc-budget）；null 時沿用一般預算。 */
+    private java.util.function.ToIntFunction<UUID> multiDocBudget;
+
+    /** 設定多文件路徑的 token 上限。 */
+    public StoreRetrievalPorts withMultiDocBudget(java.util.function.ToIntFunction<UUID> multiDocBudget) {
+        this.multiDocBudget = multiDocBudget;
+        return this;
+    }
+
+    @Override
+    public int multiDocBudget(UUID projectId) {
+        return multiDocBudget == null ? 0 : multiDocBudget.applyAsInt(projectId);
+    }
+
     /** 圖片切塊附上圖表轉出的數據（圖表轉數據），重排與回答才看得到圖上的數值。 */
     private List<Candidate> withChartValues(List<Candidate> candidates) {
         if (tables == null || candidates.stream().noneMatch(c -> "IMAGE".equals(c.kind()))) {

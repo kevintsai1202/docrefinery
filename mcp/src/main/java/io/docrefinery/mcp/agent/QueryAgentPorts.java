@@ -22,9 +22,11 @@ public interface QueryAgentPorts {
     /**
      * 問題缺的條件（例如未指定期間而專案資料有多期）；不缺時為 empty。
      *
+     * @param type     問題類型（地區等維度只在查數字、趨勢時問）
      * @param answered 已回答過的條件（不再問）
      */
-    Optional<QueryModels.Clarification> missingCondition(UUID projectId, String question, java.util.Set<String> answered);
+    Optional<QueryModels.Clarification> missingCondition(UUID projectId, String question, QuestionType type,
+            java.util.Set<String> answered);
 
     /** 依問題類型（或指定名稱）取策略：名稱與檢索選項。 */
     Strategy strategy(UUID projectId, QuestionType type, String override);
@@ -39,9 +41,10 @@ public interface QueryAgentPorts {
     /**
      * 表格事實：解析問題中的指標（有把握才採用），查全部文件、全部期間的數值，整理成一段內容。
      *
+     * @param answers 使用者對反問的回答（地區等維度轉成篩選）
      * @return 事實內容與說明（沒有把握的指標為 empty，說明寫原因）
      */
-    Facts facts(UUID projectId, String question);
+    Facts facts(UUID projectId, String question, java.util.Map<String, String> answers);
 
     /** 表格事實結果。 */
     record Facts(Optional<RetrievalModels.Context> context, String note) {

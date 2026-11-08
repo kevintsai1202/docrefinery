@@ -58,7 +58,7 @@ public class QueryAgent {
             ports().plan(request.runId(), type.name(), null);
             // 缺條件只判斷一次，放在分析結果上（反問與選策略兩個分支共用）
             Clarification missing = ports().actionEnabled(request.projectId(), "clarify")
-                    ? ports().missingCondition(request.projectId(), question,
+                    ? ports().missingCondition(request.projectId(), question, type,
                             request.answers() == null ? java.util.Set.of() : request.answers().keySet()).orElse(null)
                     : null;
             return new QuestionAnalysis(request, question, type, missing);
@@ -142,7 +142,8 @@ public class QueryAgent {
         }
         Retrieved base = current;
         return step(r, "facts", "查表格事實", () -> {
-            QueryAgentPorts.Facts f = ports().facts(r.projectId(), choice.analysis().question());
+            QueryAgentPorts.Facts f = ports().facts(r.projectId(), choice.analysis().question(),
+                    choice.analysis().request().answers() == null ? Map.of() : choice.analysis().request().answers());
             return new Enriched(base, f.context().map(List::of).orElse(List.of()), f.note());
         }, e -> Map.of("tokens", e.facts().isEmpty() ? 0 : e.facts().get(0).tokens(), "note", e.note()));
     }

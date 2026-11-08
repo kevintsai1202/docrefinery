@@ -141,6 +141,19 @@ public class SettingsRegistry {
                   "trend": {"label": "跨文件趨勢", "filter": "RERANK", "rerankThreshold": 0.3, "expansion": "SUMMARY", "perDocument": 5, "multiDocThreshold": 1},
                   "full": {"label": "全文細讀", "filter": "RERANK_JEV", "jevThreshold": 0.3, "rerankKeep": 15, "expansion": "DOCUMENT", "tokenBudget": 30000}
                 }"""));
+        add("query.multi-doc-budget", "查詢 agent", "多文件 token 上限",
+                "跨文件題走多文件路徑時，最多保留多少 token 的文件摘要；超過「分批彙整門檻」的部分由回答階段分批彙整",
+                "立即生效", SettingType.INT, true, 1000.0, 500000.0, 60000);
+        add("query.batch-token-limit", "查詢 agent", "分批彙整門檻",
+                "送 LLM 的內容超過此 token 數時分批：每批先抽出相關事實（保留來源編號），再彙整成回答", "立即生效",
+                SettingType.INT, true, 1000.0, 200000.0, 12000);
+        add("query.min-support", "查詢 agent", "依據不足門檻",
+                "Jev 判斷回答與資料的對應度低於此值時，回答前標註「依據不足」提醒核對來源", "立即生效", SettingType.DOUBLE,
+                true, 0.0, 1.0, 0.5);
+        add("query.clarify-dimensions", "查詢 agent", "反問的維度",
+                "期間之外，問題沒指明、資料又有多種值時要反問的維度代碼（依序，逗號分隔），例如 region、sex、age；"
+                        + "只在查數字與趨勢的問題問，回答會當成表格事實的篩選", "立即生效", SettingType.STRING_LIST, true,
+                null, null, "region");
         definitions.put("query.strategy-by-type", new Definition("query.strategy-by-type", "查詢 agent", "問題類型對應策略",
                 "Jev 判斷的問題類型（FACT 單一事實、SECTION 章節說明、TREND 跨文件趨勢、FULL 全文）要用哪個檢索策略（JSON）",
                 "立即生效", SettingType.JSON, true, null, null, List.of(), """
