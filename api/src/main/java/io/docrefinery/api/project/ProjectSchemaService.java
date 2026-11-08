@@ -136,13 +136,29 @@ public class ProjectSchemaService {
      */
     @Transactional
     public Optional<SchemaView> replaceDimensions(UUID projectId, List<DimensionRow> input, String actor) {
+        return replaceDimensions(projectId, input, actor, null);
+    }
+
+    /**
+     * 整批取代維度；給了 scopeLabels 時只重新對齊表格標籤含這些文字的文件（例如公開資料只新增地名）。
+     *
+     * @param scopeLabels 新增的標籤文字；null 表示全部文件重新對齊（值可能被刪改時用）
+     */
+    @Transactional
+    public Optional<SchemaView> replaceDimensions(UUID projectId, List<DimensionRow> input, String actor,
+            java.util.Collection<String> scopeLabels) {
         if (!projects.exists(projectId)) {
             return Optional.empty();
         }
         List<DimensionRow> rows = validateDimensions(input == null ? List.of() : input);
         if (store.replaceDimensions(projectId, rows, actor(actor), clock.instant())) {
             // 維度或字典改變：已入庫文件重新對齊
-            realign(projectId, actor, "修改維度與字典後重新對齊");
+            if (scopeLabels == null) {
+                realign(projectId, actor, "修改維度與字典後重新對齊");
+            } else if (!scopeLabels.isEmpty()) {
+                batches.recordRealign(projectId, tables.resetAlign(projectId, scopeLabels),
+                        "字典新增值後重新對齊（僅含新值的文件）", actor(actor));
+            }
         }
         return get(projectId);
     }

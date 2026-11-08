@@ -65,4 +65,15 @@ class RegionDictionarySyncTest {
         // 合併結果須通過字典驗證（同義詞不衝突、改制目標存在）
         ProjectSchemaService.validateDimensions(merged);
     }
+
+    /** 重新對齊的範圍：只看新增的值與同義詞（既有值不列入）。 */
+    @Test
+    void addedLabelsListsOnlyNewValuesAndSynonyms() {
+        List<DimensionRow> merged = RegionDictionarySync.merged(schema(), source());
+
+        List<String> labels = RegionDictionarySync.addedLabels(schema(), merged);
+
+        assertThat(labels).contains("嘉義市", "臺中市中區", "臺南市中西區", "中西區", "嘉義市西區", "西區")
+                .doesNotContain("臺中市", "台中市", "臺中市大里區", "東區");
+    }
 }

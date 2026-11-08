@@ -382,6 +382,37 @@ public class TableFactStore {
                 """).param(projectId).query(UUID.class).list();
     }
 
+    /**
+     * 只重設表格標題或欄列名含任一標籤文字的文件（字典只新增值時用，其他文件的對齊結果不會變）。
+     * 待確認標籤只清掉含這些文字的，由重新對齊重新產生。
+     *
+     * @param labels 新增的值與同義詞
+     * @return 重設的文件
+     */
+    @Transactional
+    public List<UUID> resetAlign(UUID projectId, java.util.Collection<String> labels) {
+        if (labels.isEmpty()) {
+            return List.of();
+        }
+        // LIKE 的萬用字元先跳脫，再包成 %標籤%
+        String[] patterns = labels.stream()
+                .map(l -> "%" + l.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+                .toArray(String[]::new);
+        named.update("""
+                DELETE FROM alignment_candidate WHERE project_id = :project AND status = 'PENDING'
+                  AND normalized_label LIKE ANY (:patterns)
+                """, new MapSqlParameterSource("project", projectId).addValue("patterns", patterns));
+        return named.queryForList("""
+                UPDATE document d SET align_status = 'PENDING', align_error = NULL
+                WHERE d.project_id = :project AND d.table_status = 'EXTRACTED'
+                  AND EXISTS (SELECT 1 FROM doc_table t WHERE t.document_id = d.id
+                    AND (coalesce(t.title, '') LIKE ANY (:patterns)
+                      OR EXISTS (SELECT 1 FROM table_fact f WHERE f.table_id = t.id
+                        AND (f.row_labels::text || f.col_labels::text) LIKE ANY (:patterns))))
+                RETURNING d.id
+                """, new MapSqlParameterSource("project", projectId).addValue("patterns", patterns), UUID.class);
+    }
+
     /** 累積對不到的標籤：新標籤新增；既有的更新次數（取較大值，重跑對齊不會重複累加）與樣本。已處理的不改狀態。 */
     public void upsertCandidates(UUID projectId, List<CandidateRow> rows, Instant now) {
         io.docrefinery.storage.BatchWriter.run(named, """

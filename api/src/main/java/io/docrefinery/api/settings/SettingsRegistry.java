@@ -50,7 +50,7 @@ public class SettingsRegistry {
                 SettingType.DOUBLE, true, 0.0, 1.0, 0.6);
         // 公開資料更新字典（P2-3）
         add("dictionary.region-source-url", "表格入庫", "行政區公開資料來源", "內政部國土測繪中心行政區代碼 API 的位址（ListCounty、ListTown1）",
-                now, SettingType.STRING_LIST, false, null, null, "https://api.nlsc.gov.tw/other");
+                now, SettingType.URL, false, null, null, "https://api.nlsc.gov.tw/other");
         // 表格資料查詢：指標選擇
         add("query.indicator-candidates", "表格資料查詢", "指標候選數", "依字面相近度先撈幾個候選指標交給 Jev 評分",
                 now, SettingType.INT, true, 1.0, 100.0, 20);
@@ -276,6 +276,14 @@ public class SettingsRegistry {
                     } catch (IllegalArgumentException e) {
                         throw new InvalidSettingException(d.label() + "：" + e.getMessage());
                     }
+                }
+                case URL -> {
+                    java.net.URI uri = java.net.URI.create(v);
+                    if (uri.getHost() == null
+                            || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+                        throw new InvalidSettingException(d.label() + " 須為 http 或 https 網址");
+                    }
+                    yield v;
                 }
                 case ENUM -> {
                     if (!d.options().contains(v)) {

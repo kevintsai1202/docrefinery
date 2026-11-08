@@ -145,5 +145,5 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 
 - 時間軸：`GET /api/v1/documents/{id}/timeline`（七階段狀態、成果數量、錯誤；專案沒有議題時歸類與摘要為 SKIPPED）、`GET .../events`（SSE，每 2 秒檢查、變動才推、全部結束送 done）；畫面 `/projects/progress.html?project=<id>`。
 - MCP：`McpConfig` 組裝 `docrefinery-mcp` 的工具，伺服器由 `spring-ai-starter-mcp-server-webmvc` 提供（`/mcp`，Streamable HTTP）。`DataQueryController`、`SearchController` 改呼叫 pipeline 的 `TableDataService`、`DocumentSearchService`。
-- 公開資料字典：`RegionDictionarySync`（內政部國土測繪中心 ListCounty／ListTown1，位址在設定 `dictionary.region-source-url`）；`POST /projects/{id}/schema/sync/region/preview`、`.../apply`。行政區值為「縣市＋區名」，重名區名不加同義詞。
+- 公開資料字典：`RegionDictionarySync`（內政部國土測繪中心 ListCounty／ListTown1，位址在設定 `dictionary.region-source-url`）；`POST /projects/{id}/schema/sync/region/preview`、`.../apply`。行政區值為「縣市＋區名」，重名區名不加同義詞。套用時只重新對齊表格標題或欄列名含新增地名的文件（`TableFactStore.resetAlign(projectId, labels)`）；手動修改維度仍全部重新對齊。設定型別 `URL` 為單一 http(s) 網址，逗號不拆。
 - 抽樣核對：`/api/v1/projects/{id}/checks`（sample、PUT 核對、summary）。

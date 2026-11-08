@@ -81,7 +81,10 @@ public class RegionDictionarySync {
         }
         Source src = fetch();
         Diff d = diff(current.get(), src);
-        schema.replaceDimensions(projectId, merged(current.get(), src), actor == null ? "公開資料同步" : actor);
+        List<DimensionRow> merged = merged(current.get(), src);
+        // 只重新對齊用到新增地名的文件（新增的值不會改變其他文件的對齊結果）
+        schema.replaceDimensions(projectId, merged, actor == null ? "公開資料同步" : actor,
+                addedLabels(current.get(), merged));
         return Optional.of(d);
     }
 
@@ -138,6 +141,37 @@ public class RegionDictionarySync {
                     districts(src, dup, List.of())));
         }
         return out;
+    }
+
+    /**
+     * 合併後新增的縣市與行政區值、同義詞（重新對齊的範圍）。
+     *
+     * @param before 同步前的定義
+     * @param merged 合併後的維度
+     * @return 新出現的標籤文字
+     */
+    static List<String> addedLabels(SchemaView before, List<DimensionRow> merged) {
+        Set<String> have = new java.util.HashSet<>();
+        for (DimensionRow d : before.dimensions()) {
+            if (d.code().equals(REGION) || d.code().equals(DISTRICT)) {
+                d.values().forEach(v -> {
+                    have.add(v.value());
+                    have.addAll(v.synonyms());
+                });
+            }
+        }
+        Set<String> out = new LinkedHashSet<>();
+        for (DimensionRow d : merged) {
+            if (d.code().equals(REGION) || d.code().equals(DISTRICT)) {
+                d.values().forEach(v -> {
+                    if (!have.contains(v.value())) {
+                        out.add(v.value());
+                    }
+                    v.synonyms().stream().filter(x -> !have.contains(x)).forEach(out::add);
+                });
+            }
+        }
+        return List.copyOf(out);
     }
 
     /** 公開資料的行政區值（略過使用者已手動建立的同名值）。 */

@@ -142,4 +142,20 @@ class RuntimeSettingsTest {
                 });
         verify(store).values(eq("default"), eq(PROJECT));
     }
+
+    /** 行政區資料來源是單一網址：逗號不拆、須為 http(s)。 */
+    @Test
+    void regionSourceUrlIsSingleUrl() {
+        SettingsRegistry registry = new SettingsRegistry(
+                new Binder(new MapConfigurationPropertySource(Map.of())).bindOrCreate("docrefinery",
+                        Bindable.of(DocrefineryProperties.class)),
+                new Binder(new MapConfigurationPropertySource(Map.of())).bindOrCreate("docrefinery.ai",
+                        Bindable.of(AiProperties.class)),
+                DataSize.ofMegabytes(200));
+        SettingsRegistry.Definition d = registry.find("dictionary.region-source-url").orElseThrow();
+        assertThat(d.type()).isEqualTo(SettingType.URL);
+        assertThat(registry.normalize(d, " https://api.nlsc.gov.tw/other?a=1,2 ")).isEqualTo("https://api.nlsc.gov.tw/other?a=1,2");
+        assertThatThrownBy(() -> registry.normalize(d, "ftp://x")).isInstanceOf(InvalidSettingException.class);
+        assertThatThrownBy(() -> registry.normalize(d, "not a url")).isInstanceOf(InvalidSettingException.class);
+    }
 }
