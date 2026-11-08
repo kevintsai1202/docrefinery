@@ -173,7 +173,8 @@ public class AiConfig {
     io.docrefinery.api.index.DigestWorker digestWorker(io.docrefinery.storage.chunk.ChunkDigestStore store,
             LlmGateway gateway, TextEmbedder embedder, ObjectProvider<JevClient> jev, RuntimeSettings settings,
             DocrefineryProperties props, AiProperties ai, Clock clock,
-            io.docrefinery.storage.ai.AiResultCacheStore cacheStore, ParsedDocumentRepository parsedDocuments) {
+            io.docrefinery.storage.ai.AiResultCacheStore cacheStore, ParsedDocumentRepository parsedDocuments,
+            io.docrefinery.core.storage.ObjectStore objects) {
         io.docrefinery.pipeline.digest.CachedDigestCalls.Cache cache =
                 io.docrefinery.pipeline.digest.CachedDigestCalls.of(cacheStore, clock);
         // 有 Jev 才做品質檢查；稽核紀錄帶解析結果 id；結果快取由設定 ai.result-cache 即時開關
@@ -198,10 +199,10 @@ public class AiConfig {
                 props.worker().summaryLease(), embedder.modelId(), ai.llm().model())
                 // 檢索用的表格切塊可能只有結構；摘要改用含數值的完整表格（2026-11-08 實驗：不合格 13→3）
                 .withInput((id, chunks) -> {
+                    io.docrefinery.core.doc.UnifiedDoc doc = io.docrefinery.core.doc.UnifiedDocJson.read(
+                            parsedDocuments.findById(id).orElseThrow().getContent());
                     java.util.List<io.docrefinery.storage.chunk.ChunkDigestStore.DigestChunk> full =
-                            io.docrefinery.pipeline.digest.FullTableContent.apply(chunks,
-                                    io.docrefinery.core.doc.UnifiedDocJson.read(parsedDocuments.findById(id).orElseThrow()
-                                            .getContent()), settings.chunkerOptions());
+                            io.docrefinery.pipeline.digest.FullTableContent.apply(chunks, doc, settings.chunkerOptions());
                     // 圖片只留含關鍵數據的（Jev 只看圖片切塊的文字；設定 digest.figure-filter／figure-threshold）
                     JevClient j = jev.getIfAvailable();
                     if (j == null || !settings.getBool("digest.figure-filter", null)) {
@@ -212,8 +213,27 @@ public class AiConfig {
                     if (settings.getBool("ai.result-cache", null)) {
                         judge = io.docrefinery.pipeline.digest.CachedDigestCalls.figure(judge, cache, ai.jev().model());
                     }
-                    return io.docrefinery.pipeline.digest.FigureFilter.apply(full, judge,
-                            settings.getDouble("digest.figure-threshold", null));
+                    // 文字判斷不確定時看圖（圖片出境：使用者 2026-11-08 核可，設定 digest.figure-visual-fallback 可關）
+                    java.util.function.Function<io.docrefinery.storage.chunk.ChunkDigestStore.DigestChunk, Double> visual =
+                            null;
+                    if (settings.getBool("digest.figure-visual-fallback", null)) {
+                        java.util.Map<String, String> refs = new java.util.HashMap<>();
+                        doc.pages().forEach(pg -> pg.blocks().forEach(b -> {
+                            if (b instanceof io.docrefinery.core.doc.ImageBlock img && img.sourceRef() != null) {
+                                refs.put(img.id(), img.sourceRef());
+                            }
+                        }));
+                        visual = io.docrefinery.pipeline.digest.FigureFilter.jevVisual(j,
+                                io.docrefinery.llm.audit.CorrelationIds.parsed(id),
+                                c -> c.blockIds().stream().map(refs::get).filter(java.util.Objects::nonNull).findFirst()
+                                        .flatMap(objects::get),
+                                settings.getBool("ai.result-cache", null) ? cache : null, ai.jev().model());
+                    }
+                    return io.docrefinery.pipeline.digest.FigureFilter.apply(full, judge, visual,
+                            new io.docrefinery.pipeline.digest.FigureFilter.Options(
+                                    settings.getDouble("digest.figure-threshold", null),
+                                    settings.getDouble("digest.figure-visual-low", null),
+                                    settings.getDouble("digest.figure-visual-high", null)));
                 });
     }
 

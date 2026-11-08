@@ -1,6 +1,7 @@
 package io.docrefinery.llm.jev;
 
 import io.docrefinery.llm.audit.AiCallException;
+import io.docrefinery.llm.audit.AiCallRecord;
 import io.docrefinery.llm.audit.AiCallRecorder;
 import io.docrefinery.llm.audit.AuditSettings;
 import io.docrefinery.llm.audit.CallAuditor;
@@ -79,7 +80,42 @@ public class JevClient {
 
         permits.acquireUninterruptibly();
         try {
-            return retry.get().execute(() -> send(purpose, correlationId, requestJson));
+            return retry.get().execute(() -> send(purpose, correlationId, requestJson, requestJson, false));
+        } finally {
+            permits.release();
+        }
+    }
+
+    /**
+     * 帶圖片問（Jev 1.13 起支援 PNG／JPEG；需 TypeSafe-Danger-Zone-Images 標頭）。圖片會出境，只用在使用者核可的地方
+     * （2026-11-08：摘要前的圖片篩選，只看文字判斷不確定時才送）。圖片在 state 以參照字串出現，稽核紀錄只記圖片的 SHA-256。
+     *
+     * @param images 參照字串 → PNG 位元組（參照字串須是全請求唯一的，例如 UUID）
+     */
+    public Map<String, JevAnswer> askWithImages(String purpose, Map<String, ?> state, Map<String, byte[]> images,
+            Map<String, JevQuestion> questions, String correlationId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", settings.model());
+        body.put("state", maskValue(state));
+        Map<String, Object> q = new LinkedHashMap<>();
+        questions.forEach((id, question) -> q.put(id, question.toRequest()));
+        body.put("questions", q);
+        Map<String, Object> assets = new LinkedHashMap<>();
+        Map<String, Object> auditAssets = new LinkedHashMap<>();
+        images.forEach((ref, png) -> {
+            assets.put(ref, Map.of("type", "image", "format", "png",
+                    "data_base64", java.util.Base64.getEncoder().encodeToString(png)));
+            auditAssets.put(ref, Map.of("type", "image", "format", "png", "sha256", AiCallRecord.sha256Bytes(png),
+                    "bytes", png.length));
+        });
+        body.put("assets", assets);
+        String requestJson = json.writeValueAsString(body);
+        body.put("assets", auditAssets);
+        String auditJson = json.writeValueAsString(body);
+
+        permits.acquireUninterruptibly();
+        try {
+            return retry.get().execute(() -> send(purpose, correlationId, requestJson, auditJson, true));
         } finally {
             permits.release();
         }
@@ -116,28 +152,34 @@ public class JevClient {
     }
 
     /** 送出一次請求並寫稽核紀錄；暫時性錯誤標為可重試。 */
-    private Map<String, JevAnswer> send(String purpose, String correlationId, String requestJson) {
+    private Map<String, JevAnswer> send(String purpose, String correlationId, String requestJson, String auditJson,
+            boolean images) {
         {
             Instant start = Instant.now();
             try {
                 String response = restClient.post().uri(settings.baseUrl() + PATH)
                         .header("Authorization", "Bearer " + settings.apiKey())
+                        .headers(h -> {
+                            if (images) {
+                                h.set("TypeSafe-Danger-Zone-Images", "true");
+                            }
+                        })
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(requestJson)
                         .retrieve()
                         .body(String.class);
                 JsonNode root = json.readTree(response);
                 JsonNode usage = root.path("usage");
-                auditor.record(root.path("model").asString(settings.model()), purpose, correlationId, requestJson,
+                auditor.record(root.path("model").asString(settings.model()), purpose, correlationId, auditJson,
                         root.path("answers").toString(), intOrNull(usage.path("input_tokens")),
                         intOrNull(usage.path("output_tokens")), null, null, start);
                 return parseAnswers(root.path("answers"));
             } catch (HttpClientErrorException.TooManyRequests | HttpServerErrorException | ResourceAccessException e) {
-                auditor.record(settings.model(), purpose, correlationId, requestJson, null, null, null, null,
+                auditor.record(settings.model(), purpose, correlationId, auditJson, null, null, null, null,
                         e.getMessage(), start);
                 throw new AiCallException("Jev 呼叫失敗：" + e.getMessage(), e, true);
             } catch (RuntimeException e) {
-                auditor.record(settings.model(), purpose, correlationId, requestJson, null, null, null, null,
+                auditor.record(settings.model(), purpose, correlationId, auditJson, null, null, null, null,
                         e.getMessage(), start);
                 throw new AiCallException("Jev 呼叫失敗：" + e.getMessage(), e);
             }

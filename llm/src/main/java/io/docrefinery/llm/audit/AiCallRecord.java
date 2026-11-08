@@ -71,6 +71,15 @@ public record AiCallRecord(
     }
 
     /** 計算字串的 SHA-256 十六進位。 */
+    /** 位元組的 SHA-256（十六進位）。 */
+    public static String sha256Bytes(byte[] bytes) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public static String sha256(String text) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")

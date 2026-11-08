@@ -292,6 +292,32 @@ class DigestPromptLiveTest {
         System.out.println("已輸出 image-visual-experiment.md");
     }
 
+    /** 正式路徑驗證：JevClient.askWithImages 經 FigureFilter.jevVisual 判斷「只有圖名」的統計圖（VISUAL_EXPERIMENT 時執行）。 */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "VISUAL_EXPERIMENT", matches = ".+")
+    void visualFallbackThroughJevClient() {
+        Map<String, Object> r = jdbc.sql("""
+                SELECT c.id, c.document_id, c.content, c.block_ids::text AS block_ids FROM document_chunk c
+                WHERE c.kind = 'IMAGE' AND c.content LIKE '%失業者曾遇就業機會%' AND c.content NOT LIKE '%圓餅圖%' LIMIT 1
+                """).query().singleRow();
+        UnifiedDoc doc = UnifiedDocJson.read(parsed.findById((UUID) r.get("document_id")).orElseThrow().getContent());
+        Map<String, String> refs = new LinkedHashMap<>();
+        doc.pages().forEach(pg -> pg.blocks().forEach(b -> {
+            if (b instanceof io.docrefinery.core.doc.ImageBlock img && img.sourceRef() != null) {
+                refs.put(img.id(), img.sourceRef());
+            }
+        }));
+        List<String> blocks = tools.jackson.databind.json.JsonMapper.builder().build().readValue(
+                (String) r.get("block_ids"), new tools.jackson.core.type.TypeReference<List<String>>() { });
+        DigestChunk chunk = new DigestChunk((UUID) r.get("id"), 0, "IMAGE", (String) r.get("content"), List.of(), 1, 1,
+                blocks);
+        Double p = io.docrefinery.pipeline.digest.FigureFilter.jevVisual(jev, "experiment",
+                c -> c.blockIds().stream().map(refs::get).filter(java.util.Objects::nonNull).findFirst()
+                        .flatMap(objects::get), null, ai.jev().model()).apply(chunk);
+        System.out.println("看圖判斷：" + p);
+        org.assertj.core.api.Assertions.assertThat(p).isGreaterThan(0.5);
+    }
+
     /** 縮放到 Jev 的限制（每邊 256～1568 px、總像素 ≥ 78,400），輸出 PNG；比例太極端無法同時滿足時回傳 null。 */
     static byte[] fitForJev(byte[] raw) {
         try {

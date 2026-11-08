@@ -98,6 +98,12 @@ public class SettingsRegistry {
                 "下次摘要生效", SettingType.BOOLEAN, false, null, null, true);
         add("digest.figure-threshold", "章節與文件摘要", "圖片篩選門檻", "Jev 判斷「含關鍵數據」的機率不低於此值才放進摘要（實測統計圖約 0.96，工程圖、條碼約 0.05）",
                 "下次摘要生效", SettingType.DOUBLE, false, 0.0, 1.0, 0.5);
+        add("digest.figure-visual-fallback", "章節與文件摘要", "圖片篩選看圖", "只看文字判斷不確定時，把圖片送給 Jev 看圖再判斷（圖片會出境；2026-11-08 核可的例外）",
+                "下次摘要生效", SettingType.BOOLEAN, false, null, null, true);
+        add("digest.figure-visual-low", "章節與文件摘要", "看圖區間下限", "文字判斷機率不低於此值（且低於上限）才看圖", "下次摘要生效",
+                SettingType.DOUBLE, false, 0.0, 1.0, 0.2);
+        add("digest.figure-visual-high", "章節與文件摘要", "看圖區間上限", "文字判斷機率低於此值（且不低於下限）才看圖", "下次摘要生效",
+                SettingType.DOUBLE, false, 0.0, 1.0, 0.8);
         add("digest.quality-check", "章節與文件摘要", "Jev 品質檢查", "摘要後以 Jev 判斷「數字與敘述有原文依據」與「涵蓋主要結論」（需 Jev 金鑰）",
                 "下次摘要生效", SettingType.BOOLEAN, false, null, null, true);
         add("digest.support-threshold", "章節與文件摘要", "依據門檻", "「有原文依據」機率低於此值為不合格", "下次摘要生效",
