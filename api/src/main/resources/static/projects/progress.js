@@ -8,7 +8,7 @@
   const $ = (id) => document.getElementById(id);
   const projectId = new URLSearchParams(location.search).get('project');
   /** 階段順序（與後端一致）。 */
-  const STAGES = ['upload', 'parse', 'index', 'classify', 'summary', 'table', 'align'];
+  const STAGES = ['upload', 'parse', 'index', 'digest', 'classify', 'summary', 'table', 'align'];
   /** 狀態中文。 */
   const STATUS = { WAITING: '未輪到', QUEUED: '排隊', RUNNING: '執行中', DONE: '完成', FAILED: '失敗', SKIPPED: '略過' };
   let source = null;
@@ -25,6 +25,7 @@
     switch (s.stage) {
       case 'parse': return c.totalPages ? `${c.pagesDone}/${c.totalPages} 頁` : '';
       case 'index': return c.chunks ? `${c.chunks} 塊` : '';
+      case 'digest': return c.sections ? `${c.sections} 節` : '';
       case 'classify': return c.chunks ? `${c.chunks} 塊，待審 ${c.review}` : '';
       case 'summary': return c.summaries ? `${c.summaries} 則` : '';
       case 'table': return c.tables ? `${c.tables} 表 ${c.facts} 格，未過 ${c.invalid}` : '';

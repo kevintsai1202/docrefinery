@@ -43,6 +43,8 @@ class DocumentChunkStoreIT {
     @Autowired
     JdbcClient jdbc;
     @Autowired
+    ChunkDigestStore digests;
+    @Autowired
     io.docrefinery.storage.task.ParseTaskRepository tasks;
     @Autowired
     io.docrefinery.storage.document.DocumentRepository uploads;
@@ -54,6 +56,7 @@ class DocumentChunkStoreIT {
         jdbc.sql("DELETE FROM chunk_topic").update();
         jdbc.sql("DELETE FROM document").update();
         jdbc.sql("DELETE FROM parse_task").update();
+        jdbc.sql("DELETE FROM chunk_digest").update();
         jdbc.sql("DELETE FROM document_chunk").update();
         jdbc.sql("DELETE FROM parsed_document").update();
         jdbc.sql("DELETE FROM project WHERE id <> ?").param(DocumentEntity.DEFAULT_PROJECT_ID).update();
@@ -84,6 +87,40 @@ class DocumentChunkStoreIT {
         assertThat(jdbc.sql("SELECT count(*) FROM document_chunk WHERE document_id = ?").param(docId)
                 .query(Long.class).single()).isEqualTo(1);
         assertThat(store.indexStatus(docId)).contains("INDEXED");
+    }
+
+    /** 章節摘要：建完索引才領取、切塊找得到所屬章節、重建索引清掉摘要並重新排入、途中被重設的結果捨棄。 */
+    @Test
+    void digestLifecycle() {
+        UUID docId = newDocument("d");
+        assertThat(digests.claimPending(NOW, Duration.ofMinutes(10))).isEmpty();
+        store.claimPending(NOW, Duration.ofMinutes(10));
+        store.replaceChunks(docId, "default", List.of(row(0, "非典型工作者", vec(1, 0)), row(1, "失業者", vec(0, 1))),
+                "voyage:voyage-4-large", NOW);
+
+        assertThat(digests.claimPending(NOW, Duration.ofMinutes(10))).contains(docId);
+        List<ChunkDigestStore.DigestChunk> chunks = digests.chunks(docId);
+        List<UUID> ids = chunks.stream().map(ChunkDigestStore.DigestChunk::id).toList();
+        assertThat(digests.replace(docId, List.of(
+                new ChunkDigestStore.DigestRow("DOCUMENT", -1, List.of(), ids, 1, 1, "文件摘要", 4, 8, vec(1, 1), 0.9, 0.8, false, false),
+                new ChunkDigestStore.DigestRow("SECTION", 0, List.of("壹、就業"), ids, 1, 1, "章節摘要", 4, 8, vec(1, 0), null, null, false, false)),
+                "voyage:voyage-4-large", "muse", NOW)).isTrue();
+        assertThat(digests.list(docId)).extracting(ChunkDigestStore.StoredDigest::level)
+                .containsExactly("DOCUMENT", "SECTION");
+        assertThat(digests.sectionOf(ids.get(1))).get().extracting(ChunkDigestStore.StoredDigest::content)
+                .isEqualTo("章節摘要");
+        // 未檢查品質的章節：補檢查後寫入
+        assertThat(digests.uncheckedDocument()).contains(docId);
+        UUID section = digests.list(docId).get(1).id();
+        digests.updateQuality(section, 0.4, 0.9, true);
+        assertThat(digests.uncheckedDocument()).isEmpty();
+        assertThat(digests.list(docId).get(1).needsReview()).isTrue();
+
+        // 重建索引：摘要刪除、狀態回 PENDING；舊的領取結果寫入被捨棄
+        store.replaceChunks(docId, "default", List.of(row(0, "非典型工作者", vec(1, 0))), "voyage:voyage-4-large", NOW);
+        assertThat(digests.list(docId)).isEmpty();
+        assertThat(digests.replace(docId, List.of(), "voyage:voyage-4-large", "muse", NOW)).isFalse();
+        assertThat(digests.claimPending(NOW, Duration.ofMinutes(10))).contains(docId);
     }
 
     @Test

@@ -51,6 +51,9 @@ public class DocumentTimelineStore {
                     t.updated_at AS parse_updated,
                     p.index_status, p.index_started_at, p.index_error,
                     (SELECT count(*) FROM document_chunk c WHERE c.document_id = p.id) AS chunks,
+                    p.digest_status, p.digest_started_at, p.digest_error,
+                    (SELECT count(*) FROM chunk_digest g WHERE g.document_id = p.id AND g.level = 'SECTION')
+                        AS sections,
                     d.classify_status, d.classify_started_at, d.classify_error,
                     (SELECT count(*) FROM chunk_topic ct WHERE ct.document_id = d.id) AS classified,
                     (SELECT count(*) FROM chunk_topic ct WHERE ct.document_id = d.id AND ct.needs_review) AS review,
@@ -91,6 +94,11 @@ public class DocumentTimelineStore {
         String index = rs.getString("index_status");
         out.add(new Stage("index", "切塊與向量索引", parsed ? status(index, "INDEXING", "INDEXED") : "WAITING", index,
                 counts("chunks", rs.getLong("chunks")), ts(rs, "index_started_at"), rs.getString("index_error")));
+
+        String digest = rs.getString("digest_status");
+        out.add(new Stage("digest", "章節與文件摘要", "INDEXED".equals(index)
+                ? status(digest, "DIGESTING", "DIGESTED") : "WAITING", digest, counts("sections", rs.getLong("sections")),
+                ts(rs, "digest_started_at"), rs.getString("digest_error")));
 
         String classify = rs.getString("classify_status");
         // 專案沒有議題：不做議題歸類與摘要

@@ -38,6 +38,8 @@ class AiConfigTest {
             .withUserConfiguration(Props.class, AiConfig.class)
             .withBean(AiCallLogRepository.class, () -> mock(AiCallLogRepository.class))
             .withBean(DocumentChunkStore.class, () -> mock(DocumentChunkStore.class))
+            .withBean(io.docrefinery.storage.chunk.ChunkDigestStore.class,
+                    () -> mock(io.docrefinery.storage.chunk.ChunkDigestStore.class))
             .withBean(ParsedDocumentRepository.class, () -> mock(ParsedDocumentRepository.class))
             .withBean(Clock.class, Clock::systemUTC)
             .withBean(io.docrefinery.storage.chunk.ChunkTopicStore.class,

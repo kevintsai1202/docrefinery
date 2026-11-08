@@ -98,9 +98,12 @@ public class DocumentChunkStore {
                 .addValue("now", Timestamp.from(now)))
                 .toArray(org.springframework.jdbc.core.namedparam.MapSqlParameterSource[]::new));
         jdbc.sql("""
-                UPDATE parsed_document SET index_status = 'INDEXED', index_error = NULL, indexed_at = :now
+                UPDATE parsed_document SET index_status = 'INDEXED', index_error = NULL, indexed_at = :now,
+                    digest_status = 'PENDING', digest_error = NULL
                 WHERE id = :doc
                 """).param("now", Timestamp.from(now)).param("doc", parsedDocumentId).update();
+        // 切塊 id 換了：章節與文件摘要引用舊切塊，刪除後重新排入摘要（同一交易）
+        jdbc.sql("DELETE FROM chunk_digest WHERE document_id = ?").param(parsedDocumentId).update();
         // 切塊 id 換了，舊的議題歸類已隨 FK 連帶刪除；共用這份解析結果的文件重新排入歸類
         jdbc.sql("""
                 UPDATE document SET classify_status = 'PENDING', classify_error = NULL,
@@ -208,7 +211,7 @@ public class DocumentChunkStore {
     }
 
     /** pgvector 文字格式：[0.1,0.2,...]。 */
-    private static String vectorLiteral(float[] v) {
+    static String vectorLiteral(float[] v) {
         StringBuilder sb = new StringBuilder(v.length * 8).append('[');
         for (int i = 0; i < v.length; i++) {
             if (i > 0) {

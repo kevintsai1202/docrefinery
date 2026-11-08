@@ -162,6 +162,15 @@ public class RuntimeSettings {
                 getInt("summary.max-source-chars-support", projectId), getDouble("summary.support-threshold", projectId));
     }
 
+    /** 章節與文件摘要選項（全域：摘要屬於解析結果，專案間共用）。 */
+    public io.docrefinery.pipeline.digest.DigestOptions digestOptions() {
+        return new io.docrefinery.pipeline.digest.DigestOptions(getInt("digest.section-depth", null),
+                getInt("digest.max-input-chars", null), getInt("digest.min-source-chars", null),
+                getInt("digest.concurrency", null), getBool("digest.quality-check", null),
+                getDouble("digest.support-threshold", null), getDouble("digest.coverage-threshold", null),
+                getInt("digest.max-judge-chars", null), getBool("digest.rewrite", null));
+    }
+
     public double reviewThreshold(UUID projectId) {
         return getDouble("classify.review-threshold", projectId);
     }

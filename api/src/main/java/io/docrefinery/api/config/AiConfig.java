@@ -167,6 +167,33 @@ public class AiConfig {
         return new SummarizeWorkerScheduler(worker, () -> props.worker().enabled() && settings.workerEnabled());
     }
 
+    /** 章節與文件摘要 worker（LLM 與向量模型都有才建立）；選項每次處理時由設定頁讀取。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    io.docrefinery.api.index.DigestWorker digestWorker(io.docrefinery.storage.chunk.ChunkDigestStore store,
+            LlmGateway gateway, TextEmbedder embedder, ObjectProvider<JevClient> jev, RuntimeSettings settings,
+            DocrefineryProperties props, AiProperties ai, Clock clock) {
+        // 有 Jev 才做品質檢查；稽核紀錄帶解析結果 id
+        return new io.docrefinery.api.index.DigestWorker(store, id -> {
+            String correlation = io.docrefinery.llm.audit.CorrelationIds.parsed(id);
+            JevClient j = jev.getIfAvailable();
+            return new io.docrefinery.pipeline.digest.DocumentDigester(
+                    (role, purpose, prompt) -> gateway.text(role, purpose, prompt, correlation),
+                    embedder::embedDocuments,
+                    j == null ? null : new io.docrefinery.pipeline.digest.JevDigestJudge(j, correlation),
+                    settings.digestOptions());
+        }, () -> settings.getBool("digest.enabled", null), clock,
+                props.worker().summaryLease(), embedder.modelId(), ai.llm().model());
+    }
+
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    io.docrefinery.api.index.DigestWorkerScheduler digestWorkerScheduler(io.docrefinery.api.index.DigestWorker worker,
+            RuntimeSettings settings, DocrefineryProperties props) {
+        return new io.docrefinery.api.index.DigestWorkerScheduler(worker,
+                () -> props.worker().enabled() && settings.workerEnabled());
+    }
+
     /** 背景建索引（只在有向量模型時建立）。 */
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")

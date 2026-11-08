@@ -12,6 +12,7 @@ pipeline 是解析之後的**確定性**處理流程，由設定檔驅動，不�
 - `search`：`HybridSearch` 在指定範圍內合併兩軌結果：兩軌都命中的排最前，其次只中向量的，最後只中關鍵字的。`TieredSearch` 是多層檢索：依專案＋議題 → 專案 → 全庫由窄到寬查，再用 Jev 重排。
 - `classify`：`ChunkClassifier` 為每個切塊送一題 Jev Choice，選項是專案議題加「其他」；歸到「其他」或信心低於門檻的標為待審。
 - `summary`：`TopicSummarizer` 依「報告×議題」做分段摘要（超過上限時 map-reduce），經引用白名單過濾後由 Jev Noul 檢查來源支持度。
+- `digest`：`DocumentDigester` 依標題路徑前 N 層分章節，以 LLM 摘要章節、合成文件摘要並向量化；短章節直接用原文，單一章節的文件摘要沿用章節。token 為估計值（中日韓字 1 字 1 token，其餘 4 字元 1 token）。有 Jev 時以 `JevDigestJudge` 兩題 Noul 檢查「有原文依據」「涵蓋主要結論」，不合格附原因重寫一次（只重做最後一步），仍不合格標待審；分段摘要的合成結果對照各段摘要判斷（不送截斷的原文）。
 - `figure`：`FigureCaptionEnricher` 從全文抽取圖式說明配對回圖片區塊。
 - `table`：`TableExtractor`、`TableNormalizer`、`TableClassifier`、`TableNumbers`（表格抽取、一格一筆正規化、數值與期間解析、規則＋Jev 型態分類）。
 - `table/align`：`TableCategorizer`（歸入專案表格種類）、`TableAligner`（列／欄標籤對齊標準維度值、單位倍率換算、抽離指標名稱與未匹配標籤）、`IndicatorName`（清理指標雜訊）、`LabelKey`（標籤正規化鍵）。

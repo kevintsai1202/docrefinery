@@ -21,7 +21,7 @@ spring:
       # 背景工作（解析、建索引、歸類、摘要、表格入庫、對齊）各自一條執行緒，慢的不會擋住快的
       thread-name-prefix: worker-
       pool:
-        size: 6
+        size: 8
       shutdown:
         await-termination: true
         await-termination-period: 30s

@@ -38,6 +38,7 @@ mvn -pl storage -am clean verify 2>&1 | Tee-Object -FilePath logs/mvn-storage-ve
 | `project_topic`（V6） | 專案議題清單（名稱唯一、來源 AI／USER、順序）；整批取代 |
 | `chunk_topic`（V7、V8） | 切塊議題歸類（文件 × 切塊）：議題或「其他」、confidence、各議題機率（jsonb）、是否待審。`chunk_id` 以 ON DELETE CASCADE 參照 `document_chunk`。以 `ChunkTopicStore`（JdbcClient）存取。V8 加 `ai_topic`（Jev 原判）、`reviewed_by`、`reviewed_at`（人工改判） |
 | `topic_summary`（V9） | 報告×議題摘要：重點陣列（jsonb，含來源切塊與支持機率）、用到的切塊、輸入指紋、因待審未納入數。唯一鍵 (document_id, topic)。以 `TopicSummaryStore`（JdbcClient）存取 |
+| `chunk_digest`（V16） | 章節摘要與文件摘要（RAG 父層）：掛在 parsed_document（專案間共用），`chunk_ids` jsonb 記涵蓋的切塊（切塊→章節用 `@>`，不用 `?`）、估計 token、向量。狀態在 `parsed_document.digest_status`；`replaceChunks` 會刪摘要並重設為 PENDING。以 `ChunkDigestStore` 存取 |
 | `setting_value`、`setting_audit`（V10） | 執行期設定（只存改過的值，`UNIQUE NULLS NOT DISTINCT` 讓全域值同鍵唯一）與每次修改的稽核（舊值 → 新值，重設為 NULL）。以 `SettingStore` 存取 |
 | `doc_table`、`table_fact`（V11、V13、V14） | 統計表（一表一筆，含溯源、形狀類型、專案表格種類 `category_code`、驗證與對齊問題）與事實（一格一筆，含列／欄標籤路徑、期間、原值與單位、維度 `dimensions` JSONB、標準值 `std_value`／`std_unit`、是否彙總格 `is_total`、指標名稱 `indicator`）。以 `TableFactStore`、`FactQueryStore` 存取 |
 | `project_table_category`、`project_dimension`、`project_dimension_value`、`project_schema_audit`（V12） | 專案的表格種類、維度與標準值對照表（含同義詞、行政區上層值、縣市改制生效期間與 `replaced_by`）及定義修改紀錄。以 `ProjectSchemaStore` 存取 |

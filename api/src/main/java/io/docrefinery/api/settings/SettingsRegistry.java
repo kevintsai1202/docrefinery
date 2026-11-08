@@ -80,6 +80,27 @@ public class SettingsRegistry {
                 SettingType.DOUBLE, true, 0.0, 1.0, p.summary().supportThreshold());
         add("summary.include-pending-review", "報告×議題摘要", "納入待審切塊", "待審（未確認）的切塊是否納入摘要", "下次摘要生效",
                 SettingType.BOOLEAN, true, null, null, p.summary().includePendingReview());
+        // 章節與文件摘要（只能全域：摘要屬於解析結果，專案間共用）
+        add("digest.enabled", "章節與文件摘要", "啟用", "建完索引後以 LLM 產生章節摘要與文件摘要（RAG 父層）", "立即生效",
+                SettingType.BOOLEAN, false, null, null, true);
+        add("digest.section-depth", "章節與文件摘要", "章節分組深度", "取標題路徑前幾層當一個章節（1＝最上層標題）",
+                "下次摘要生效；已摘要的文件要重建索引才會套用", SettingType.INT, false, 1.0, 6.0, 1);
+        add("digest.max-input-chars", "章節與文件摘要", "單次摘要字數上限", "超過就分段摘要再合成", "下次摘要生效",
+                SettingType.INT, false, 1000.0, 50000.0, 12000);
+        add("digest.min-source-chars", "章節與文件摘要", "免摘要字數", "原文不超過此字數的章節不呼叫 LLM，直接以原文當摘要",
+                "下次摘要生效", SettingType.INT, false, 0.0, 5000.0, 300);
+        add("digest.concurrency", "章節與文件摘要", "同時摘要章節數", "同一份文件同時送 LLM 的章節數", "下次摘要生效",
+                SettingType.INT, false, 1.0, 16.0, 4);
+        add("digest.quality-check", "章節與文件摘要", "Jev 品質檢查", "摘要後以 Jev 判斷「數字與敘述有原文依據」與「涵蓋主要結論」（需 Jev 金鑰）",
+                "下次摘要生效", SettingType.BOOLEAN, false, null, null, true);
+        add("digest.support-threshold", "章節與文件摘要", "依據門檻", "「有原文依據」機率低於此值為不合格", "下次摘要生效",
+                SettingType.DOUBLE, false, 0.0, 1.0, 0.5);
+        add("digest.coverage-threshold", "章節與文件摘要", "涵蓋門檻", "「涵蓋主要結論」機率低於此值為不合格", "下次摘要生效",
+                SettingType.DOUBLE, false, 0.0, 1.0, 0.5);
+        add("digest.max-judge-chars", "章節與文件摘要", "檢查原文字數上限", "送 Jev 檢查的原文字數，超過截斷（太短會把後段內容誤判為無依據）",
+                "下次摘要生效", SettingType.INT, false, 1000.0, 50000.0, 12000);
+        add("digest.rewrite", "章節與文件摘要", "不合格重寫", "不合格時附上原因重寫一次，取較好的一版；仍不合格標記待審",
+                "下次摘要生效", SettingType.BOOLEAN, false, null, null, true);
         // 切塊（只能全域：切塊依內容在專案間共用）
         add("chunk.max-chars", "切塊", "正文切塊字數上限", "影響所有專案；已建索引的文件要重建索引才會套用", "重建索引後生效",
                 SettingType.INT, false, 200.0, 4000.0, 800);
