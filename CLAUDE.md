@@ -7,7 +7,7 @@
 - 使用說明與指令：[README.md](README.md)
 
 本檔只放跨模組的規則。各模組目錄有自己的 CLAUDE.md，只開發單一模組時讀該模組的即可：
-[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[llm/CLAUDE.md](llm/CLAUDE.md)、[pipeline/CLAUDE.md](pipeline/CLAUDE.md)、[mcp/CLAUDE.md](mcp/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)。
+[core/CLAUDE.md](core/CLAUDE.md)、[adapters/CLAUDE.md](adapters/CLAUDE.md)、[storage/CLAUDE.md](storage/CLAUDE.md)、[llm/CLAUDE.md](llm/CLAUDE.md)、[pipeline/CLAUDE.md](pipeline/CLAUDE.md)、[mcp/CLAUDE.md](mcp/CLAUDE.md)、[api/CLAUDE.md](api/CLAUDE.md)、[deploy/CLAUDE.md](deploy/CLAUDE.md)、[frontend/CLAUDE.md](frontend/CLAUDE.md)。
 
 ## 不可違反的架構原則
 
@@ -35,6 +35,7 @@
 | `mcp` | 🟡 M4 工具 | MCP 工具（`@McpTool`：專案、目錄、指標選擇、查數據、來源、段落檢索），呼叫 pipeline 服務；查詢 agent（Embabel） | core、storage、llm、pipeline |
 | `api` | ✅ M2a（點數 M2b） | Spring Boot 應用：REST 上傳、任務查詢、背景解析 worker；之後加點數 Gateway | 全部 |
 | `profiles/` | 🟡 領域與預設議題 | 行業 YAML（非 Maven 模組）：id、name、description、seedTopics。表格規則、種類與維度改存資料庫（設定頁、專案定義），內建預設在 api 的 `table-rules/`、`domain-templates/` | — |
+| `frontend/` | 🟡 架構（2026-11-09） | 新版前端（React 19＋Vite＋TS＋Tailwind＋shadcn/ui），建置輸出提交到 api 的 `static/app/`，在 `/app/` 提供；見 [frontend/CLAUDE.md](frontend/CLAUDE.md)（非 Maven 模組） | 只呼叫 api 的 REST／SSE |
 | `deploy/` | ✅ M1 | docker-compose 與環境設定（非 Maven 模組） | — |
 
 `ParserAdapter` 介面刻意放在 core（不在 adapters），讓 pipeline 只相依 core，換引擎不必動下游。

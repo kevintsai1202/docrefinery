@@ -120,6 +120,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 
 - `TableWorker`（`TableConfig` 組裝，與解析 worker 共用開關）：專案領域的表格規則有類型才入庫，否則 SKIPPED。Jev 沒設金鑰時只用規則。
 - 圖譜（輕量 GraphRAG）：`GraphService`＋`GraphScheduler`（資料指紋變動時背景重建）；API `GET /projects/{id}/graph[?kinds=&limit=&include=]`、`GET /projects/{id}/graph/search?q=`、`GET /graph/nodes/{id}`（鄰居與內容）、`POST /projects/{id}/graph/facts`（地區×指標×年度查事實）、`POST /projects/{id}/graph/rebuild`；畫面 `/projects/graph.html`（Cytoscape.js 3.30.4 在 `static/projects/vendor/`，MIT，2026-11-08 取自 unpkg），e2e `e2e/scripts/graph-page.mjs`。
+- 新版前端：`static/app/` 是 `frontend/` 的建置輸出（提交進版控），不要手改；`config/FrontendConfig` 讓 `/app/**` 找不到檔案且沒有副檔名時回 index.html（前端路由）。
 - 稽核（第一項：表內加總一致性，2026-11-09）：`AuditService`＋`AuditScheduler`（已對齊表格的指紋變動時背景重跑）。程式 `SumCheck` 找出合計≠細項加總，Jev 判斷原因（ROUNDING／SOURCE_AS_IS／NOT_A_SUM／PARSE_ERROR），非錯誤且信心 ≥ `audit.cause-min-confidence` 自動排除，其餘待人工覆核。細項比合計少 5% 以上、且表名有「續」或同表 3 筆以上都加不滿的，標 INCOMPLETE（細項不全：需跨頁合併或補擷取，不送 Jev，留待覆核當作跨頁合併的提醒）；重跑時以位置 upsert，保留人工覆核。API `GET /projects/{id}/audit[?status=]`、`GET /projects/{id}/audit/cross-table`（跨表數值差異，參考用）、`POST /projects/{id}/audit/run`、`POST /audit/{findingId}/review`；畫面 `/projects/audit.html`，e2e `e2e/scripts/audit-page.mjs`。
 - 待審表格：`GET /api/v1/projects/{id}/table-review[?all=true]`，依 `TableReviewScore`（無效格比例×40、缺列名+20、LLM 重建未通過+15、表格重點「注意」+15、其他問題每項+3）由高到低；畫面 `/projects/review.html?project=<id>`，e2e `e2e/scripts/review-page.mjs`。
 - 重新解析舊版：`POST /api/v1/documents/reparse-outdated[?projectId=]`，把解析結構版本過期的文件改指向新任務（同檔已有新版解析則直接沿用），下游自動重跑。目前沒有權限機制，之後加權限時限管理者。
