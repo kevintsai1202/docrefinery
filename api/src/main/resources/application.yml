@@ -122,6 +122,8 @@ docrefinery:
     voyage:
       api-key: ${VOYAGE_API_KEY:}
       model: ${EMBEDDING_MODEL:voyage-4}
+      # 重排模型（檢索篩選用）；空白時不提供 Voyage 重排
+      rerank-model: ${RERANK_MODEL:}
       # 換維度須重建向量索引
       dimensions: 1024
       batch-size: 64

@@ -186,6 +186,40 @@ public class ChunkDigestStore {
                 rs.getBoolean("needs_review"));
     }
 
+    /**
+     * 摘要向量命中。
+     *
+     * @param documentId 專案內的文件（document.id；共用解析結果時為該專案的那一份）
+     * @param score      cosine 相似度
+     */
+    public record DigestHit(StoredDigest digest, UUID documentId, String sourceName, double score) {
+    }
+
+    /**
+     * 摘要向量檢索（章節與文件摘要），限定專案；依相似度由高到低，最多 k 筆。
+     * 專案範圍在 SQL 內過濾：共用解析結果的其他專案文件不會混入。
+     */
+    @Transactional
+    public List<DigestHit> searchVector(String tenantId, UUID projectId, float[] query, int k) {
+        jdbc.sql("SET LOCAL hnsw.iterative_scan = relaxed_order").update();
+        jdbc.sql("SET LOCAL hnsw.ef_search = " + Math.max(40, Math.min(1000, k * 2))).update();
+        return jdbc.sql("""
+                SELECT * FROM (
+                    SELECT g.*, d.id AS doc_id, d.source_name AS doc_name,
+                        g.embedding <=> CAST(:q AS vector) AS dist
+                    FROM chunk_digest g
+                    JOIN parse_task t ON t.document_id = g.document_id
+                    JOIN document d ON d.task_id = t.id
+                    WHERE d.tenant_id = :tenant AND d.project_id = :project
+                    ORDER BY g.embedding <=> CAST(:q AS vector) LIMIT :k) r
+                ORDER BY r.dist
+                """).param("tenant", tenantId).param("project", projectId)
+                .param("q", DocumentChunkStore.vectorLiteral(query)).param("k", k)
+                .query((rs, n) -> new DigestHit(map(rs), rs.getObject("doc_id", UUID.class), rs.getString("doc_name"),
+                        1 - rs.getDouble("dist")))
+                .list();
+    }
+
     /** 有尚未做品質檢查的摘要、且已摘要完成的一份解析結果（補檢查用）。 */
     public Optional<UUID> uncheckedDocument() {
         return jdbc.sql("""

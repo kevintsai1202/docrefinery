@@ -40,6 +40,12 @@ class AiConfigTest {
             .withBean(DocumentChunkStore.class, () -> mock(DocumentChunkStore.class))
             .withBean(io.docrefinery.core.storage.ObjectStore.class,
                     () -> mock(io.docrefinery.core.storage.ObjectStore.class))
+            .withBean(io.docrefinery.storage.table.TableFactStore.class,
+                    () -> mock(io.docrefinery.storage.table.TableFactStore.class))
+            .withBean(io.docrefinery.storage.table.FactQueryStore.class,
+                    () -> mock(io.docrefinery.storage.table.FactQueryStore.class))
+            .withBean(io.docrefinery.storage.schema.ProjectSchemaStore.class,
+                    () -> mock(io.docrefinery.storage.schema.ProjectSchemaStore.class))
             .withBean(io.docrefinery.storage.ai.AiResultCacheStore.class,
                     () -> mock(io.docrefinery.storage.ai.AiResultCacheStore.class))
             .withBean(io.docrefinery.storage.chunk.ChunkDigestStore.class,

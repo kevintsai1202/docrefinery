@@ -254,6 +254,28 @@ public class TableFactStore {
                 .list();
     }
 
+    /**
+     * 表格摘要（檢索附帶用）。
+     *
+     * @param summaryJson 摘要 JSON（含 highlights）
+     */
+    public record BlockSummary(UUID tableId, String title, int pageNo, String summaryJson) {
+    }
+
+    /** 文件中對應這些 Block 的表格摘要（檢索命中表格切塊時附帶）。 */
+    public List<BlockSummary> summariesForBlocks(UUID documentId, List<String> blockIds) {
+        if (blockIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                SELECT id, coalesce(series_title, title, '') AS title, page_no, summary::text AS s FROM doc_table
+                WHERE document_id = :doc AND block_id IN (:blocks) AND summary IS NOT NULL ORDER BY ordinal
+                """).param("doc", documentId).param("blocks", blockIds)
+                .query((rs, n) -> new BlockSummary(rs.getObject("id", UUID.class), rs.getString("title"),
+                        rs.getInt("page_no"), rs.getString("s")))
+                .list();
+    }
+
     /** 表格摘要 JSON（尚未產生為 empty）。 */
     public Optional<String> summary(UUID tableId) {
         return jdbc.sql("SELECT summary::text FROM doc_table WHERE id = ? AND summary IS NOT NULL").param(tableId)

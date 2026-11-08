@@ -171,6 +171,18 @@ public class RuntimeSettings {
                 getInt("digest.max-judge-chars", null), getBool("digest.rewrite", null));
     }
 
+    /** RAG 檢索選項（專案可覆寫）。 */
+    public io.docrefinery.pipeline.retrieval.RetrievalOptions retrievalOptions(UUID projectId) {
+        return new io.docrefinery.pipeline.retrieval.RetrievalOptions(getBool("retrieval.keywords", projectId),
+                getBool("retrieval.use-digests", projectId), getDouble("retrieval.vector-min-score", projectId),
+                getInt("retrieval.max-candidates", projectId),
+                io.docrefinery.pipeline.retrieval.RetrievalOptions.Filter.valueOf(raw("retrieval.filter", projectId)),
+                getDouble("retrieval.jev-threshold", projectId), getDouble("retrieval.rerank-threshold", projectId),
+                getInt("retrieval.rerank-keep", projectId),
+                io.docrefinery.pipeline.retrieval.RetrievalOptions.Expansion.valueOf(raw("retrieval.expansion", projectId)),
+                getInt("retrieval.token-budget", projectId));
+    }
+
     public double reviewThreshold(UUID projectId) {
         return getDouble("classify.review-threshold", projectId);
     }

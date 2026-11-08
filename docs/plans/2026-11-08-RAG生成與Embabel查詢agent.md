@@ -36,3 +36,19 @@
 ## 階段 5：輕量 GraphRAG
 
 跨多份文件的趨勢題（例如十年趨勢）走圖譜路徑，依 [GraphRAG 整合規劃](2026-11-06-GraphRAG-整合規劃.md)；由問題類型判斷路徑。
+
+## 階段 2 詳細設計（2026-11-08）
+
+服務 `RetrievalPipeline`（pipeline/retrieval），每步可由設定開關，每步記錄 `RetrievalTrace`（命中數、剩餘數、估計 token、耗時），之後直接接 Embabel 與時間軸。
+API：`POST /api/v1/projects/{id}/retrieve {question, overrides}` → 送 LLM 的內容（附來源）＋ trace。
+
+1. 關鍵字：LLM（結構化輸出）從問題抽詞 → 對照專案詞彙（指標名稱、維度值與同義詞、議題名稱）正規化；問題原文直接命中詞彙者也納入。
+2. 檢索（各自設上限只為保護資料庫，篩選靠分數）：
+   - 向量：切塊向量，相似度 ≥ `retrieval.vector-min-score`
+   - 摘要向量：chunk_digest（章節、文件摘要），相似度 ≥ 同門檻；命中摘要帶出其切塊
+   - 關鍵字：每個關鍵字 ILIKE＋trigram
+   合併去重（記錄每塊由哪條軌道命中）。
+3. 篩選（`retrieval.filter`）：JEV（每塊 Noul「是否含回答問題所需資料」）／RERANK_JEV（Voyage rerank 粗篩後 Jev）／RERANK（只用 rerank 分數），各有門檻。
+4. 擴展（Jev Choice，整題一次）：精確段落／整個章節／文件摘要＋議題摘要／整份文件；表格命中時附表格摘要 JSON。
+5. 預算（`retrieval.token-budget`）：超過時依序降級（整份文件→相關章節→章節摘要→文件摘要），trace 記錄降級。
+

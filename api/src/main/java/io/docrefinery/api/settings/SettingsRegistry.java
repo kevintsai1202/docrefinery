@@ -80,6 +80,29 @@ public class SettingsRegistry {
                 SettingType.DOUBLE, true, 0.0, 1.0, p.summary().supportThreshold());
         add("summary.include-pending-review", "報告×議題摘要", "納入待審切塊", "待審（未確認）的切塊是否納入摘要", "下次摘要生效",
                 SettingType.BOOLEAN, true, null, null, p.summary().includePendingReview());
+        // RAG 檢索（階段 2）：專案可覆寫，方便不同情境選不同組合
+        add("retrieval.keywords", "RAG 檢索", "LLM 抽關鍵字", "以 LLM 從問題抽關鍵字並對照專案詞彙（關閉時只用問題原文命中的詞彙）", "立即生效",
+                SettingType.BOOLEAN, true, null, null, true);
+        add("retrieval.use-digests", "RAG 檢索", "檢索章節摘要", "同時以章節摘要的向量檢索，命中時帶出該章節的切塊", "立即生效",
+                SettingType.BOOLEAN, true, null, null, true);
+        add("retrieval.vector-min-score", "RAG 檢索", "向量相似度門檻", "不設 top-k，以相似度篩選（voyage 中文查詢多在 0.35～0.55）", "立即生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, 0.35);
+        add("retrieval.max-candidates", "RAG 檢索", "候選上限", "合併後最多保留的候選數（保護資料庫與 Jev 成本的安全上限，不是 top-k）", "立即生效",
+                SettingType.INT, true, 10.0, 1000.0, 100);
+        definitions.put("retrieval.filter", new Definition("retrieval.filter", "RAG 檢索", "篩選方式",
+                "JEV：每塊由 Jev 判斷；RERANK_JEV：重排粗篩後 Jev；RERANK：只用重排；NONE：不篩選", "立即生效", SettingType.ENUM,
+                true, null, null, List.of("JEV", "RERANK_JEV", "RERANK", "NONE"), "JEV"));
+        add("retrieval.jev-threshold", "RAG 檢索", "Jev 門檻", "Jev 判斷「含回答所需資料」的機率門檻", "立即生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, 0.5);
+        add("retrieval.rerank-threshold", "RAG 檢索", "重排門檻", "重排分數門檻", "立即生效",
+                SettingType.DOUBLE, true, 0.0, 1.0, 0.3);
+        add("retrieval.rerank-keep", "RAG 檢索", "重排後送 Jev 筆數", "RERANK_JEV 時重排後最多送幾筆給 Jev", "立即生效",
+                SettingType.INT, true, 1.0, 200.0, 30);
+        definitions.put("retrieval.expansion", new Definition("retrieval.expansion", "RAG 檢索", "擴展方式",
+                "AUTO：由 Jev 依問題判斷；CHUNK 段落；SECTION 整個章節；SUMMARY 章節與文件摘要；DOCUMENT 全文", "立即生效",
+                SettingType.ENUM, true, null, null, List.of("AUTO", "CHUNK", "SECTION", "SUMMARY", "DOCUMENT"), "AUTO"));
+        add("retrieval.token-budget", "RAG 檢索", "送 LLM 的 token 上限", "超過時依序降級：全文 → 章節 → 摘要，仍超過則截斷", "立即生效",
+                SettingType.INT, true, 1000.0, 200000.0, 12000);
         // AI 結果快取
         add("ai.result-cache", "AI 呼叫", "結果快取", "同樣的模型、用途與完整輸入直接沿用先前結果，不再呼叫（目前用於章節與文件摘要）",
                 "立即生效", SettingType.BOOLEAN, false, null, null, true);

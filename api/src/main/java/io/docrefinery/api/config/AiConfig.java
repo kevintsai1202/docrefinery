@@ -125,6 +125,17 @@ public class AiConfig {
                 v.dimensions(), v.batchSize()), recorder, masker, audit, retry);
     }
 
+    /** Voyage 重排（有 Voyage 金鑰與 RERANK_MODEL 時建立）。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank() && !'${docrefinery.ai.voyage.rerank-model:}'.isBlank()")
+    io.docrefinery.llm.rerank.VoyageReranker voyageReranker(AiProperties ai, AiCallRecorder recorder, Masker masker,
+            Supplier<AuditSettings> audit, Supplier<RetryPolicy> retry) {
+        AiProperties.Voyage v = ai.voyage();
+        return new io.docrefinery.llm.rerank.VoyageReranker(restClient(v.timeout()),
+                new io.docrefinery.llm.rerank.VoyageReranker.Settings(v.baseUrl(), v.apiKey(), v.rerankModel()),
+                recorder, masker, audit, retry);
+    }
+
     /** AI 建議議題（只在有 LLM 時建立；沒有時建議 API 回 503）。 */
     @Bean
     @ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
@@ -260,6 +271,24 @@ public class AiConfig {
     @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
     IndexWorkerScheduler indexWorkerScheduler(IndexWorker worker, RuntimeSettings settings, DocrefineryProperties props) {
         return new IndexWorkerScheduler(worker, () -> props.worker().enabled() && settings.workerEnabled());
+    }
+
+    /** RAG 檢索流程（階段 2）：有向量模型才建立；Jev、LLM、重排模型可缺（缺時對應步驟回報無法使用）。 */
+    @Bean
+    @ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    io.docrefinery.pipeline.retrieval.RetrievalPipeline retrievalPipeline(DocrefineryProperties props,
+            DocumentChunkStore chunks, io.docrefinery.storage.chunk.ChunkDigestStore digests,
+            io.docrefinery.storage.table.TableFactStore tables, io.docrefinery.storage.table.FactQueryStore facts,
+            io.docrefinery.storage.schema.ProjectSchemaStore schema,
+            io.docrefinery.storage.project.ProjectTopicRepository topics,
+            io.docrefinery.storage.summary.TopicSummaryStore topicSummaries, TextEmbedder embedder,
+            ObjectProvider<LlmGateway> gateway, ObjectProvider<JevClient> jev,
+            ObjectProvider<io.docrefinery.llm.rerank.VoyageReranker> reranker,
+            io.docrefinery.storage.ai.AiResultCacheStore cacheStore, Clock clock, AiProperties ai) {
+        return new io.docrefinery.pipeline.retrieval.RetrievalPipeline(new io.docrefinery.api.retrieval.StoreRetrievalPorts(
+                props.tenant(), chunks, digests, tables, facts, schema, topics, topicSummaries, embedder,
+                gateway.getIfAvailable(), jev.getIfAvailable(), reranker.getIfAvailable(), cacheStore, clock,
+                ai.llm().model(), ai.jev().model()));
     }
 
     /** 雙軌檢索（向量＋關鍵字）。 */

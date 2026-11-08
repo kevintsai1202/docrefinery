@@ -72,6 +72,7 @@ public record AiProperties(
      * @param dimensions 輸出維度；換維度須重建向量索引
      * @param batchSize  每批文字數
      * @param timeout    讀取逾時
+     * @param rerankModel 重排模型（.env 的 RERANK_MODEL）；空白時不提供 Voyage 重排
      */
     public record Voyage(
             @DefaultValue("") String apiKey,
@@ -79,6 +80,7 @@ public record AiProperties(
             @DefaultValue("voyage-4") String model,
             @DefaultValue("1024") int dimensions,
             @DefaultValue("64") int batchSize,
-            @DefaultValue("60s") Duration timeout) {
+            @DefaultValue("60s") Duration timeout,
+            @DefaultValue("") String rerankModel) {
     }
 }
