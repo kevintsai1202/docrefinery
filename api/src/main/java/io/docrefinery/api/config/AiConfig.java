@@ -173,7 +173,7 @@ public class AiConfig {
     io.docrefinery.api.index.DigestWorker digestWorker(io.docrefinery.storage.chunk.ChunkDigestStore store,
             LlmGateway gateway, TextEmbedder embedder, ObjectProvider<JevClient> jev, RuntimeSettings settings,
             DocrefineryProperties props, AiProperties ai, Clock clock,
-            io.docrefinery.storage.ai.AiResultCacheStore cacheStore) {
+            io.docrefinery.storage.ai.AiResultCacheStore cacheStore, ParsedDocumentRepository parsedDocuments) {
         io.docrefinery.pipeline.digest.CachedDigestCalls.Cache cache =
                 io.docrefinery.pipeline.digest.CachedDigestCalls.of(cacheStore, clock);
         // 有 Jev 才做品質檢查；稽核紀錄帶解析結果 id；結果快取由設定 ai.result-cache 即時開關
@@ -195,7 +195,11 @@ public class AiConfig {
             return new io.docrefinery.pipeline.digest.DocumentDigester(llm, embedder::embedDocuments, judge,
                     settings.digestOptions());
         }, () -> settings.getBool("digest.enabled", null), clock,
-                props.worker().summaryLease(), embedder.modelId(), ai.llm().model());
+                props.worker().summaryLease(), embedder.modelId(), ai.llm().model())
+                // 檢索用的表格切塊可能只有結構；摘要改用含數值的完整表格（2026-11-08 實驗：不合格 13→3）
+                .withInput((id, chunks) -> io.docrefinery.pipeline.digest.FullTableContent.apply(chunks,
+                        io.docrefinery.core.doc.UnifiedDocJson.read(parsedDocuments.findById(id).orElseThrow()
+                                .getContent()), settings.chunkerOptions()));
     }
 
     @Bean

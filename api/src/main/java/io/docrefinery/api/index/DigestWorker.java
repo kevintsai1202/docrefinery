@@ -39,6 +39,14 @@ public class DigestWorker {
     private final String embeddingModel;
     /** 寫入摘要紀錄的 LLM 名稱。 */
     private final String model;
+    /** 摘要前的切塊轉換（把只有結構的表格切塊換成含數值的完整表格）；預設不轉換。 */
+    private java.util.function.BiFunction<UUID, List<DigestChunk>, List<DigestChunk>> input = (id, chunks) -> chunks;
+
+    /** 設定摘要前的切塊轉換。 */
+    public DigestWorker withInput(java.util.function.BiFunction<UUID, List<DigestChunk>, List<DigestChunk>> input) {
+        this.input = input;
+        return this;
+    }
 
     public DigestWorker(ChunkDigestStore store, Function<UUID, DocumentDigester> digester, BooleanSupplier enabled,
             Clock clock, Duration lease, String embeddingModel, String model) {
@@ -67,7 +75,7 @@ public class DigestWorker {
         UUID id = claimed.get();
         try {
             long start = System.nanoTime();
-            List<DigestRow> rows = digester.apply(id).digest(id, store.chunks(id));
+            List<DigestRow> rows = digester.apply(id).digest(id, input.apply(id, store.chunks(id)));
             if (!store.replace(id, rows, embeddingModel, model, clock.instant())) {
                 log.info("章節摘要結果過期捨棄 parsedDocument={}", id);
                 return true;
@@ -101,7 +109,7 @@ public class DigestWorker {
         try {
             List<StoredDigest> digests = store.list(id);
             Map<UUID, DigestChunk> chunks = new HashMap<>();
-            store.chunks(id).forEach(c -> chunks.put(c.id(), c));
+            input.apply(id, store.chunks(id)).forEach(c -> chunks.put(c.id(), c));
             // 文件摘要的判斷原文 = 各章節摘要（與產生時相同）
             List<String> sectionParts = new ArrayList<>();
             digests.stream().filter(g -> ChunkDigestStore.SECTION.equals(g.level())).forEach(g -> sectionParts.add(

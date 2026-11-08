@@ -71,12 +71,20 @@ public class DocumentDigester {
     /** 可為 null（不檢查品質）。 */
     private final Judge judge;
     private final DigestOptions options;
+    /** 提示詞（敘述、表格、文件與領域補充）。 */
+    private final DigestPrompts prompts;
 
     public DocumentDigester(Summarize llm, Embed embed, DigestOptions options) {
         this(llm, embed, null, options);
     }
 
     public DocumentDigester(Summarize llm, Embed embed, Judge judge, DigestOptions options) {
+        this(llm, embed, judge, options, DigestPrompts.DEFAULT);
+    }
+
+    /** 指定提示詞（實驗或領域補充）。 */
+    public DocumentDigester(Summarize llm, Embed embed, Judge judge, DigestOptions options, DigestPrompts prompts) {
+        this.prompts = prompts;
         this.llm = llm;
         this.embed = embed;
         this.judge = judge;
@@ -157,7 +165,8 @@ public class DocumentDigester {
             for (int i = 0; i < sections.size(); i++) {
                 parts.add("【" + title(sections.get(i).headingPath()) + "】\n" + sectionTexts.get(i));
             }
-            docResult = summarizeChecked(parts, "digest-document", DOCUMENT_PROMPT, String.join("\n\n", parts));
+            docResult = summarizeChecked(parts, "digest-document", prompts.withHint(prompts.document()),
+                    String.join("\n\n", parts));
         }
         String docText = docResult.text();
 
@@ -237,7 +246,11 @@ public class DocumentDigester {
         }
         List<String> parts = s.chunks().stream().map(DigestChunk::content).toList();
         String heading = "章節：" + title(s.headingPath()) + "\n\n";
-        return summarizeChecked(parts, "digest-section", heading + SECTION_PROMPT, source);
+        // 表格內容占一半以上的章節用表格提示詞（要求寫出結構與主要數值）
+        int tableChars = s.chunks().stream().filter(c -> "TABLE".equals(c.kind())).mapToInt(c -> c.content().length())
+                .sum();
+        String prompt = tableChars * 2 >= source.length() ? prompts.tableOrSection() : prompts.section();
+        return summarizeChecked(parts, "digest-section", heading + prompts.withHint(prompt), source);
     }
 
     /** 章節原文（補檢查用，與摘要時相同的組法）。 */
@@ -333,17 +346,4 @@ public class DocumentDigester {
         }
         return cjk + (other + 3) / 4;
     }
-
-    private static final String SECTION_PROMPT = """
-            你是文件摘要員。請以繁體中文摘要以下章節內容（3 到 8 句）：
-            - 保留關鍵數字、單位、年份（民國或西元照原文）、地區與比較方向（增減、排名）。
-            - 只根據內容，不推測、不補充內容沒有的資訊。
-            - 表格只摘要主要結論與極值，不逐格列出。
-            只輸出摘要本文，不要標題或前言。""";
-
-    private static final String DOCUMENT_PROMPT = """
-            你是文件摘要員。以下是一份文件各章節的摘要，請以繁體中文寫出整份文件的摘要（5 到 12 句）：
-            - 先說明文件主題、資料期間與範圍，再列主要發現（保留關鍵數字與年份）。
-            - 只根據內容，不推測。
-            只輸出摘要本文，不要標題或前言。""";
 }

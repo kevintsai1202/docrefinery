@@ -32,9 +32,16 @@ public class ChunkDigestStore {
      * 摘要用的切塊（含頁碼範圍）。
      *
      * @param headingPath 標題路徑
+     * @param blockIds    涵蓋的 Block id（摘要時用來對回含數值的完整表格）
      */
     public record DigestChunk(UUID id, int ordinal, String kind, String content, List<String> headingPath,
-                              int pageFrom, int pageTo) {
+                              int pageFrom, int pageTo, List<String> blockIds) {
+
+        /** 不需 Block id 的情況（測試）。 */
+        public DigestChunk(UUID id, int ordinal, String kind, String content, List<String> headingPath, int pageFrom,
+                int pageTo) {
+            this(id, ordinal, kind, content, headingPath, pageFrom, pageTo, List.of());
+        }
     }
 
     /**
@@ -93,13 +100,13 @@ public class ChunkDigestStore {
     /** 解析結果的切塊（依序號）。 */
     public List<DigestChunk> chunks(UUID documentId) {
         return jdbc.sql("""
-                SELECT id, ordinal, kind, content, heading_path, page_from, page_to FROM document_chunk
+                SELECT id, ordinal, kind, content, heading_path, page_from, page_to, block_ids FROM document_chunk
                 WHERE document_id = ? ORDER BY ordinal
                 """).param(documentId)
                 .query((rs, n) -> new DigestChunk(rs.getObject("id", UUID.class), rs.getInt("ordinal"),
                         rs.getString("kind"), rs.getString("content"),
                         json.readValue(rs.getString("heading_path"), STRING_LIST), rs.getInt("page_from"),
-                        rs.getInt("page_to")))
+                        rs.getInt("page_to"), json.readValue(rs.getString("block_ids"), STRING_LIST)))
                 .list();
     }
 
