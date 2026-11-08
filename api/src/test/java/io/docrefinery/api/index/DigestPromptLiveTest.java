@@ -199,6 +199,134 @@ class DigestPromptLiveTest {
         System.out.println("已輸出 image-experiment.md，共 " + unique.size() + " 張");
     }
 
+    @Autowired
+    io.docrefinery.core.storage.ObjectStore objects;
+
+    /**
+     * 直接看圖的比較實驗（VISUAL_EXPERIMENT=1 時執行；使用者 2026-11-08 授權本實驗暫不受「圖片不出境」限制，正式流程不送圖）：
+     * 同一題「是否含關鍵數據」分三種輸入問 Jev 1.14——只有文字（現行）、只有圖片、圖片＋文字，結果寫到 logs/image-visual-experiment.md。
+     * 圖片依 Jev 限制縮放到每邊 256～1568 px；直接呼叫 API（JevClient 尚不支援圖片），金鑰不寫入任何輸出。
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "VISUAL_EXPERIMENT", matches = ".+")
+    void classifyImagesVisually() throws Exception {
+        String question = "這張圖是否含有能幫助理解文件內容的關鍵數據或結論（例如統計圖的數值、比例、排名、趨勢），值得寫進文件摘要？";
+        Map<String, String> criteria = Map.of(
+                "true", "圖內有具體數值、比例或可讀出的結論（例如各組百分比、趨勢），讀者需要它才能完整理解內容",
+                "false", "只是示意圖、工程圖、流程圖、照片、圖示、條碼或 QR 碼，或只有元件編號、看不出數據");
+        org.springframework.web.client.RestClient http = org.springframework.web.client.RestClient.create();
+        tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
+        java.util.function.ToDoubleFunction<String> textOnly = CachedDigestCalls.figure(
+                io.docrefinery.pipeline.digest.FigureFilter.jev(jev, null),
+                CachedDigestCalls.of(cacheStore, Clock.systemUTC()), ai.jev().model());
+
+        List<Map<String, Object>> rows = jdbc.sql("""
+                SELECT DISTINCT ON (c.id) d.source_name, c.id, c.content, c.block_ids::text AS block_ids, c.document_id
+                FROM document_chunk c JOIN parse_task t ON t.document_id = c.document_id JOIN document d ON d.task_id = t.id
+                WHERE c.kind = 'IMAGE' ORDER BY c.id
+                """).query().listOfRows();
+        Map<UUID, UnifiedDoc> docs = new LinkedHashMap<>();
+        StringBuilder sb = new StringBuilder("# 直接看圖比較（Jev 1.14）\n\n"
+                + "| 文件 | 類型 | 只有文字 | 只有圖片 | 圖片＋文字 | 尺寸 | 內容 |\n|---|---|---|---|---|---|---|\n");
+        int skipped = 0;
+        int compared = 0;
+        int agree = 0;
+        for (Map<String, Object> r : rows) {
+            UUID parsedId = (UUID) r.get("document_id");
+            UnifiedDoc doc = docs.computeIfAbsent(parsedId,
+                    k -> UnifiedDocJson.read(parsed.findById(k).orElseThrow().getContent()));
+            List<String> blockIds = json.readValue((String) r.get("block_ids"),
+                    new tools.jackson.core.type.TypeReference<List<String>>() { });
+            String ref = doc.pages().stream().flatMap(pg -> pg.blocks().stream())
+                    .filter(b -> b instanceof io.docrefinery.core.doc.ImageBlock && blockIds.contains(b.id()))
+                    .map(b -> ((io.docrefinery.core.doc.ImageBlock) b).sourceRef()).filter(java.util.Objects::nonNull)
+                    .findFirst().orElse(null);
+            byte[] png = ref == null ? null : objects.get(ref).map(DigestPromptLiveTest::fitForJev).orElse(null);
+            String content = (String) r.get("content");
+            if (png == null) {
+                skipped++;
+                continue;
+            }
+            String asset = UUID.randomUUID().toString();
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("model", "jev-1.14.0");
+            body.put("state", Map.of("image", asset, "figure", content));
+            body.put("assets", Map.of(asset, Map.of("type", "image", "format", "png",
+                    "data_base64", java.util.Base64.getEncoder().encodeToString(png))));
+            body.put("questions", Map.of(
+                    "image_only", Map.of("type", "noul", "instructions", "只看圖片 `image`（不要參考 `figure`）。" + question,
+                            "criteria", criteria),
+                    "image_text", Map.of("type", "noul", "instructions",
+                            "看圖片 `image`，並參考它的文字描述 `figure`（圖說、圖片類型、圖內辨識文字）。" + question,
+                            "criteria", criteria)));
+            java.awt.image.BufferedImage dim = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+            String resp;
+            try {
+                resp = http.post().uri(ai.jev().baseUrl() + "/v1/systemone")
+                    .header("Authorization", "Bearer " + ai.jev().apiKey())
+                    .header("TypeSafe-Danger-Zone-Images", "true")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .body(json.writeValueAsString(body)).retrieve().body(String.class);
+            } catch (org.springframework.web.client.HttpClientErrorException e) {
+                skipped++;
+                sb.append(String.format(Locale.ROOT, "| %s | 錯誤 %d | | | | %dx%d | %s |%n", r.get("source_name"),
+                        e.getStatusCode().value(), dim.getWidth(), dim.getHeight(), e.getResponseBodyAsString()
+                                .replace("|", "／")));
+                continue;
+            }
+            tools.jackson.databind.JsonNode answers = json.readTree(resp).path("answers");
+            double img = answers.path("image_only").path("noul").asDouble(-1);
+            double both = answers.path("image_text").path("noul").asDouble(-1);
+            double text = textOnly.applyAsDouble(content);
+            compared++;
+            agree += (text >= 0.5) == (both >= 0.5) ? 1 : 0;
+            java.awt.image.BufferedImage bi = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("（([^）]*)）").matcher(content);
+            sb.append(String.format(Locale.ROOT, "| %s | %s | %.2f | %.2f | %.2f | %dx%d | %s |%n", r.get("source_name"),
+                    m.find() ? m.group(1) : "", text, img, both, bi.getWidth(), bi.getHeight(),
+                    content.replace("\n", " / ").replace("|", "／").substring(0, Math.min(120, content.length()))));
+        }
+        sb.append(String.format(Locale.ROOT, "%n比較 %d 張（略過 %d 張：找不到圖檔或尺寸不合）；只看文字與圖片＋文字判斷一致 %d 張。%n",
+                compared, skipped, agree));
+        Files.writeString(Path.of("..", "logs", "image-visual-experiment.md"), sb.toString(), StandardCharsets.UTF_8);
+        System.out.println("已輸出 image-visual-experiment.md");
+    }
+
+    /** 縮放到 Jev 的限制（每邊 256～1568 px、總像素 ≥ 78,400），輸出 PNG；比例太極端無法同時滿足時回傳 null。 */
+    static byte[] fitForJev(byte[] raw) {
+        try {
+            java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(raw));
+            if (src == null) {
+                return null;
+            }
+            double w = src.getWidth();
+            double h = src.getHeight();
+            double scale = Math.min(1.0, Math.min(1024 / w, 1024 / h));
+            if (Math.min(w, h) * scale < 320) {
+                scale = 320 / Math.min(w, h);
+            }
+            int nw = (int) Math.round(w * scale);
+            int nh = (int) Math.round(h * scale);
+            if (nw > 1024 || nh > 1024 || nw < 256 || nh < 256 || (long) nw * nh < 78_400) {
+                return null;
+            }
+            java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(nw, nh,
+                    java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = out.createGraphics();
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, nw, nh);
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.drawImage(src, 0, 0, nw, nh, null);
+            g.dispose();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(out, "png", bos);
+            return bos.toByteArray();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     /** 第一個以表格為主的章節（rows 的索引，0 為文件摘要）。 */
     private static int firstTableSection(List<DigestRow> rows, List<DigestChunk> chunks) {
         Map<UUID, String> kind = new LinkedHashMap<>();
