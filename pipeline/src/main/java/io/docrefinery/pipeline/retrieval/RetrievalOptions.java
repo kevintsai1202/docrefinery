@@ -13,10 +13,20 @@ package io.docrefinery.pipeline.retrieval;
  * @param rerankKeep      RERANK_JEV 時重排後最多送幾筆給 Jev
  * @param expansion       擴展方式；AUTO 由 Jev 判斷
  * @param tokenBudget     送 LLM 的估計 token 上限；超過時降級
+ * @param perDocument     每份文件最多保留的候選段落（多文件時每份都涵蓋得到）
+ * @param multiDocThreshold 命中文件數超過此值改走多文件路徑（跨年度、跨文件趨勢）：不逐段篩選，改給各文件摘要
  */
 public record RetrievalOptions(boolean keywords, boolean useDigests, double vectorMinScore, int maxCandidates,
                                Filter filter, double jevThreshold, double rerankThreshold, int rerankKeep,
-                               Expansion expansion, int tokenBudget) {
+                               Expansion expansion, int tokenBudget, int perDocument, int multiDocThreshold) {
+
+    /** 不限每份文件段落數、不切換多文件路徑（測試與舊呼叫用）。 */
+    public RetrievalOptions(boolean keywords, boolean useDigests, double vectorMinScore, int maxCandidates,
+            Filter filter, double jevThreshold, double rerankThreshold, int rerankKeep, Expansion expansion,
+            int tokenBudget) {
+        this(keywords, useDigests, vectorMinScore, maxCandidates, filter, jevThreshold, rerankThreshold, rerankKeep,
+                expansion, tokenBudget, Integer.MAX_VALUE, Integer.MAX_VALUE);
+    }
 
     /** 篩選方式。 */
     public enum Filter {
@@ -45,7 +55,7 @@ public record RetrievalOptions(boolean keywords, boolean useDigests, double vect
     }
 
     public RetrievalOptions {
-        if (maxCandidates < 1 || tokenBudget < 100 || rerankKeep < 1) {
+        if (maxCandidates < 1 || tokenBudget < 100 || rerankKeep < 1 || perDocument < 1 || multiDocThreshold < 1) {
             throw new IllegalArgumentException("檢索選項不合法");
         }
     }

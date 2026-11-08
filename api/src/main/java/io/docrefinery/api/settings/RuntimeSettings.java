@@ -180,7 +180,8 @@ public class RuntimeSettings {
                 getDouble("retrieval.jev-threshold", projectId), getDouble("retrieval.rerank-threshold", projectId),
                 getInt("retrieval.rerank-keep", projectId),
                 io.docrefinery.pipeline.retrieval.RetrievalOptions.Expansion.valueOf(raw("retrieval.expansion", projectId)),
-                getInt("retrieval.token-budget", projectId));
+                getInt("retrieval.token-budget", projectId), getInt("retrieval.per-document", projectId),
+                getInt("retrieval.multi-doc-threshold", projectId));
     }
 
     public double reviewThreshold(UUID projectId) {

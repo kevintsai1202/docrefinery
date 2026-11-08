@@ -41,7 +41,7 @@ public class RetrievalController {
     public record RetrieveRequest(String question, Boolean keywords, Boolean useDigests, Double vectorMinScore,
                                   Integer maxCandidates, RetrievalOptions.Filter filter, Double jevThreshold,
                                   Double rerankThreshold, Integer rerankKeep, RetrievalOptions.Expansion expansion,
-                                  Integer tokenBudget) {
+                                  Integer tokenBudget, Integer perDocument, Integer multiDocThreshold) {
     }
 
     @PostMapping
@@ -62,7 +62,8 @@ public class RetrievalController {
                 or(body.vectorMinScore(), d.vectorMinScore()), or(body.maxCandidates(), d.maxCandidates()),
                 or(body.filter(), d.filter()), or(body.jevThreshold(), d.jevThreshold()),
                 or(body.rerankThreshold(), d.rerankThreshold()), or(body.rerankKeep(), d.rerankKeep()),
-                or(body.expansion(), d.expansion()), or(body.tokenBudget(), d.tokenBudget()));
+                or(body.expansion(), d.expansion()), or(body.tokenBudget(), d.tokenBudget()),
+                or(body.perDocument(), d.perDocument()), or(body.multiDocThreshold(), d.multiDocThreshold()));
         try {
             return p.retrieve(id, body.question().strip(), o);
         } catch (IllegalStateException e) {

@@ -87,8 +87,13 @@ public class SettingsRegistry {
                 SettingType.BOOLEAN, true, null, null, true);
         add("retrieval.vector-min-score", "RAG 檢索", "向量相似度門檻", "不設 top-k，以相似度篩選（voyage 中文查詢多在 0.35～0.55）", "立即生效",
                 SettingType.DOUBLE, true, 0.0, 1.0, 0.35);
-        add("retrieval.max-candidates", "RAG 檢索", "候選上限", "合併後最多保留的候選數（保護資料庫與 Jev 成本的安全上限，不是 top-k）", "立即生效",
-                SettingType.INT, true, 10.0, 1000.0, 100);
+        add("retrieval.max-candidates", "RAG 檢索", "候選上限", "合併後最多保留的候選數（安全上限，不是 top-k；跨年度、多文件時要夠大）", "立即生效",
+                SettingType.INT, true, 10.0, 2000.0, 300);
+        add("retrieval.per-document", "RAG 檢索", "每份文件段落上限", "每份文件最多保留的候選段落，多文件時每份都涵蓋得到", "立即生效",
+                SettingType.INT, true, 1.0, 200.0, 10);
+        add("retrieval.multi-doc-threshold", "RAG 檢索", "多文件路徑門檻",
+                "重排後相關段落分布超過這麼多份文件，改走多文件路徑（各文件摘要，不逐段篩選；適合跨年度、跨文件趨勢）", "立即生效",
+                SettingType.INT, true, 1.0, 1000.0, 8);
         definitions.put("retrieval.filter", new Definition("retrieval.filter", "RAG 檢索", "篩選方式",
                 "JEV：每塊由 Jev 判斷；RERANK_JEV：重排粗篩後 Jev；RERANK：只用重排；NONE：不篩選", "立即生效", SettingType.ENUM,
                 true, null, null, List.of("JEV", "RERANK_JEV", "RERANK", "NONE"), "RERANK_JEV"));

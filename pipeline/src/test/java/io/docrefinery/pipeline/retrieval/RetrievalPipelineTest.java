@@ -190,4 +190,41 @@ class RetrievalPipelineTest {
         assertThat(RetrievalPipeline.normalize("房價", List.of("勞參率"))).isEqualTo("房價");
         assertThat(Map.of()).isEmpty();
     }
+
+    /** 重排後相關段落分布的文件數超過門檻：改走多文件路徑，給各文件摘要、不逐段 Jev。 */
+    @Test
+    void manyRelevantDocumentsRouteToDocumentDigests() {
+        FakePorts ports = new FakePorts("全文") {
+            @Override
+            public List<Candidate> vectorChunks(UUID projectId, float[] query, int k) {
+                List<Candidate> out = new ArrayList<>();
+                for (int i = 0; i < 5; i++) {
+                    UUID doc = new UUID(1, i);
+                    out.add(new Candidate(new UUID(2, i), new UUID(3, i), doc, "y" + i + ".pdf", i, "TEXT",
+                            "第 " + i + " 年勞參率", List.of(), 1, 1, List.of(), Set.of("vector"), 0.6));
+                }
+                return out;
+            }
+
+            @Override
+            public Optional<Context> documentDigest(DocRef doc) {
+                return Optional.of(new Context("DOCUMENT_DIGEST", doc.documentId(), doc.sourceName(), 1, 1,
+                        doc.sourceName(), "摘要", 2));
+            }
+        };
+        RetrievalOptions o = new RetrievalOptions(false, false, 0.35, 300, Filter.RERANK_JEV, 0.3, 0.3, 15,
+                Expansion.SUMMARY, 10_000, 10, 3);
+
+        Result r = new RetrievalPipeline(ports).retrieve(PROJECT, "近五年勞參率趨勢", o);
+
+        assertThat(r.contexts()).extracting(Context::kind).containsOnly("DOCUMENT_DIGEST").hasSize(5);
+        assertThat(ports.jevAsked).isEmpty();
+        assertThat(r.trace()).extracting(TraceStep::step).contains("route-check", "route");
+
+        // 相關文件多但是單一事實題（CHUNK）：不走多文件路徑
+        Result single = new RetrievalPipeline(ports).retrieve(PROJECT, "第 3 年勞參率是多少",
+                new RetrievalOptions(false, false, 0.35, 300, Filter.RERANK_JEV, 0.3, 0.3, 15, Expansion.CHUNK,
+                        10_000, 10, 3));
+        assertThat(single.trace()).extracting(TraceStep::step).doesNotContain("route");
+    }
 }

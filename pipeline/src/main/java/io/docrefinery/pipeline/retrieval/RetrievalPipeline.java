@@ -141,11 +141,17 @@ public class RetrievalPipeline {
         trace.add(step("keyword", keywords.size(), kwHits, 0, t0, "關鍵字命中（含重複）"));
         List<Candidate> candidates = new ArrayList<>(merged.values());
         candidates.sort(Comparator.comparingDouble((Candidate c) -> -nanToZero(c.vectorScore())));
+        // 每份文件最多 perDocument 段（多文件時每份都涵蓋得到），再套總上限
+        Map<UUID, Integer> perDoc = new LinkedHashMap<>();
+        candidates = new ArrayList<>(candidates.stream()
+                .filter(c -> perDoc.merge(c.documentId(), 1, Integer::sum) <= o.perDocument()).toList());
         if (candidates.size() > o.maxCandidates()) {
             candidates = new ArrayList<>(candidates.subList(0, o.maxCandidates()));
         }
+        long documents = candidates.stream().map(Candidate::documentId).distinct().count();
         trace.add(new TraceStep("merge", vec.size() + kwHits, candidates.size(), tokens(candidates), 0,
-                "去重後（上限 " + o.maxCandidates() + "）"));
+                "去重後 " + documents + " 份文件（每份最多 " + (o.perDocument() == Integer.MAX_VALUE ? "不限"
+                        : o.perDocument()) + " 段，總上限 " + o.maxCandidates() + "）"));
 
         // 表格切塊補上數值（篩選與回答都要看得到數字）
         t0 = System.nanoTime();
@@ -153,12 +159,75 @@ public class RetrievalPipeline {
         candidates = ports.withTableValues(candidates);
         trace.add(step("table-values", tablesBefore, tablesBefore, tokens(candidates), t0, "表格切塊換成含數值的內容"));
 
+        // 重排（便宜，一次送全部）：用來判斷路徑，也供之後篩選沿用
+        Map<UUID, Double> rerankScores = null;
+        long relevantDocs = documents;
+        if ((o.filter() == Filter.RERANK || o.filter() == Filter.RERANK_JEV) && !candidates.isEmpty()) {
+            t0 = System.nanoTime();
+            List<Double> s = ports.rerank(question, candidates.stream().map(Candidate::content).toList());
+            rerankScores = new LinkedHashMap<>();
+            for (int i = 0; i < candidates.size(); i++) {
+                rerankScores.put(candidates.get(i).chunkId(), s.get(i));
+            }
+            Map<UUID, Double> rs = rerankScores;
+            relevantDocs = candidates.stream().filter(c -> rs.get(c.chunkId()) >= o.rerankThreshold())
+                    .map(Candidate::documentId).distinct().count();
+            trace.add(step("route-check", (int) documents, (int) relevantDocs, 0, t0,
+                    "重排分數 ≥ " + o.rerankThreshold() + " 的段落分布在 " + relevantDocs + " 份文件（多文件門檻 "
+                            + (o.multiDocThreshold() == Integer.MAX_VALUE ? "不切換" : o.multiDocThreshold()) + "）"));
+        }
+
+        // 問題類型（擴展層級）先判斷：多文件路徑要同時符合「相關文件多」與「概覽／趨勢題」
+        Expansion level = null;
+        if (relevantDocs > o.multiDocThreshold()) {
+            t0 = System.nanoTime();
+            level = o.expansion() == Expansion.AUTO ? ports.judgeExpansion(question) : o.expansion();
+            trace.add(step("question-type", 1, 1, 0, t0, "相關文件多，判斷問題類型：" + level));
+        }
+        // 相關文件多且是概覽／趨勢題：多文件路徑——不逐段篩選，給每份相關文件的文件摘要
+        if (relevantDocs > o.multiDocThreshold() && (level == Expansion.SUMMARY || level == Expansion.DOCUMENT)) {
+            if (rerankScores != null) {
+                Map<UUID, Double> rs = rerankScores;
+                candidates = candidates.stream().filter(c -> rs.get(c.chunkId()) >= o.rerankThreshold()).toList();
+            }
+            t0 = System.nanoTime();
+            List<Scored> all = candidates.stream().map(c -> new Scored(c, Double.NaN, Double.NaN)).toList();
+            List<Context> contexts = new ArrayList<>();
+            Map<UUID, DocRef> docs = new LinkedHashMap<>();
+            candidates.forEach(c -> docs.putIfAbsent(c.documentId(), new DocRef(c.documentId(), c.parsedId(), c.sourceName())));
+            for (DocRef d : docs.values()) {
+                ports.documentDigest(d).ifPresent(contexts::add);
+            }
+            int total = contexts.stream().mapToInt(Context::tokens).sum();
+            trace.add(step("route", candidates.size(), contexts.size(), total, t0, "相關文件 " + relevantDocs
+                    + " 份 > " + o.multiDocThreshold() + "，改走多文件路徑：各文件摘要（不逐段篩選）"));
+            if (total > o.tokenBudget()) {
+                List<Context> fit = new ArrayList<>();
+                int sum = 0;
+                for (Context c : contexts) {
+                    if (sum + c.tokens() > o.tokenBudget()) {
+                        break;
+                    }
+                    fit.add(c);
+                    sum += c.tokens();
+                }
+                trace.add(new TraceStep("budget", contexts.size(), fit.size(), sum, 0,
+                        "文件摘要仍超過預算，截斷到 " + o.tokenBudget() + "（需分批彙整，見多文件彙整）"));
+                contexts = fit;
+                total = sum;
+            }
+            trace.add(new TraceStep("context", all.size(), contexts.size(), total, 0, "送 LLM 的內容（MULTI_DOCUMENT）"));
+            return new Result(question, List.copyOf(keywords), all, Expansion.SUMMARY, contexts, total, trace);
+        }
+
         // 3. 篩選
-        List<Scored> kept = filter(question, candidates, o, trace);
+        List<Scored> kept = filter(question, candidates, o, trace, rerankScores);
 
         // 4. 擴展＋5. 預算
         t0 = System.nanoTime();
-        Expansion level = o.expansion() == Expansion.AUTO ? ports.judgeExpansion(question) : o.expansion();
+        if (level == null) {
+            level = o.expansion() == Expansion.AUTO ? ports.judgeExpansion(question) : o.expansion();
+        }
         trace.add(step("expansion", kept.size(), kept.size(), 0, t0,
                 (o.expansion() == Expansion.AUTO ? "Jev 判斷：" : "指定：") + level));
         List<Context> contexts = expand(kept, level);
@@ -193,14 +262,17 @@ public class RetrievalPipeline {
 
     /** 篩選：依選項以 Jev、重排或兩者。 */
     private List<Scored> filter(String question, List<Candidate> candidates, RetrievalOptions o,
-            List<TraceStep> trace) {
+            List<TraceStep> trace, Map<UUID, Double> precomputedRerank) {
         List<Scored> scored = candidates.stream().map(c -> new Scored(c, Double.NaN, Double.NaN)).toList();
         if (o.filter() == Filter.NONE || candidates.isEmpty()) {
             return scored;
         }
         long t0 = System.nanoTime();
         if (o.filter() == Filter.RERANK || o.filter() == Filter.RERANK_JEV) {
-            List<Double> s = ports.rerank(question, candidates.stream().map(Candidate::content).toList());
+            // 路徑判斷時已重排過就沿用（同一批含數值的內容）
+            List<Double> s = precomputedRerank != null
+                    ? candidates.stream().map(c -> precomputedRerank.getOrDefault(c.chunkId(), 0.0)).toList()
+                    : ports.rerank(question, candidates.stream().map(Candidate::content).toList());
             List<Scored> ranked = new ArrayList<>();
             for (int i = 0; i < candidates.size(); i++) {
                 ranked.add(new Scored(candidates.get(i), s.get(i), Double.NaN));
