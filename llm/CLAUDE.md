@@ -52,3 +52,5 @@ mvn -pl llm -am clean test "-Dtest=ProvidersLiveTest" "-Dsurefire.failIfNoSpecif
 - **Jev**：問題 ID 不會送給模型，instructions 要寫完整語意。Noul 接近 0.5 表示「是／否機率相近」，不是「中等程度」。官方限速 1200 rpm，平行數由 `max-concurrency` 控制。
 - **Voyage**：明確送 `output_dimension`，並檢查回傳維度。換模型或維度都要重建向量索引（`modelId()` 會記在向量旁）。
 - **政府專案**不得使用中國製模型（例如 bge），向量模型以 `TextEmbedder` 介面替換。
+
+- `rerank/VoyageReranker`：Voyage `/v1/rerank`（模型取自 `.env` 的 `RERANK_MODEL`，經 `AiProperties.voyage.rerankModel`），遮罩與稽核同向量化；`JevClient.askWithImages` 帶圖（僅限使用者核可的圖片篩選，稽核只記圖片 SHA-256）。
