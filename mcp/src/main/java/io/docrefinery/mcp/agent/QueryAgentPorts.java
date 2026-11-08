@@ -1,0 +1,58 @@
+package io.docrefinery.mcp.agent;
+
+import io.docrefinery.mcp.agent.QueryModels.Citation;
+import io.docrefinery.mcp.agent.QueryModels.QuestionType;
+import io.docrefinery.pipeline.retrieval.RetrievalModels;
+import io.docrefinery.pipeline.retrieval.RetrievalOptions;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 查詢 agent 的外部依賴（api 實作：Jev、檢索、LLMGateway、設定、執行紀錄）。
+ */
+public interface QueryAgentPorts {
+
+    /** Jev 判斷問題類型。 */
+    QuestionType questionType(String question);
+
+    /** 某個 action 是否啟用（設定 query.actions.<名稱>）。 */
+    boolean actionEnabled(UUID projectId, String action);
+
+    /**
+     * 問題缺的條件（例如未指定期間而專案資料有多期）；不缺時為 empty。
+     *
+     * @param answered 已回答過的條件（不再問）
+     */
+    Optional<QueryModels.Clarification> missingCondition(UUID projectId, String question, java.util.Set<String> answered);
+
+    /** 依問題類型（或指定名稱）取策略：名稱與檢索選項。 */
+    Strategy strategy(UUID projectId, QuestionType type, String override);
+
+    /** 策略。 */
+    record Strategy(String name, RetrievalOptions options, String reason) {
+    }
+
+    /** 檢索。 */
+    RetrievalModels.Result retrieve(UUID projectId, String question, RetrievalOptions options);
+
+    /**
+     * 依內容回答（LLMGateway），逐句以〔n〕引用，並以 Jev 檢查依據。
+     *
+     * @param contexts 送 LLM 的內容（編號依序為 1..n）
+     */
+    Generated generate(UUID runId, String question, List<RetrievalModels.Context> contexts);
+
+    /** 生成結果。 */
+    record Generated(String answer, List<Citation> citations, Double support) {
+    }
+
+    /** 執行紀錄：開始步驟。 */
+    long startStep(UUID runId, String action, String label);
+
+    /** 執行紀錄：結束步驟。 */
+    void finishStep(long stepId, String status, Object detail);
+
+    /** 執行紀錄：問題類型與策略。 */
+    void plan(UUID runId, String questionType, String strategy);
+}

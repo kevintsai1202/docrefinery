@@ -108,6 +108,26 @@ public class SettingsRegistry {
                 SettingType.ENUM, true, null, null, List.of("AUTO", "CHUNK", "SECTION", "SUMMARY", "DOCUMENT"), "AUTO"));
         add("retrieval.token-budget", "RAG 檢索", "送 LLM 的 token 上限", "超過時依序降級：全文 → 章節 → 摘要，仍超過則截斷", "立即生效",
                 SettingType.INT, true, 1000.0, 200000.0, 12000);
+        // 查詢 agent（RAG 階段 4）：命名策略、問題類型對應、action 開關
+        definitions.put("retrieval.strategies", new Definition("retrieval.strategies", "查詢 agent", "檢索策略",
+                "命名的檢索組合（JSON）：label、filter、jevThreshold、rerankThreshold、rerankKeep、expansion、tokenBudget、"
+                        + "perDocument、multiDocThreshold；未寫的欄位用「RAG 檢索」設定", "立即生效", SettingType.JSON, true,
+                null, null, List.of(), """
+                {
+                  "precise": {"label": "精準查數字", "filter": "RERANK_JEV", "jevThreshold": 0.3, "rerankKeep": 15, "expansion": "CHUNK"},
+                  "section": {"label": "章節說明", "filter": "RERANK_JEV", "jevThreshold": 0.3, "rerankKeep": 15, "expansion": "SECTION"},
+                  "trend": {"label": "跨文件趨勢", "filter": "RERANK", "rerankThreshold": 0.3, "expansion": "SUMMARY", "perDocument": 5, "multiDocThreshold": 1},
+                  "full": {"label": "全文細讀", "filter": "RERANK_JEV", "jevThreshold": 0.3, "rerankKeep": 15, "expansion": "DOCUMENT", "tokenBudget": 30000}
+                }"""));
+        definitions.put("query.strategy-by-type", new Definition("query.strategy-by-type", "查詢 agent", "問題類型對應策略",
+                "Jev 判斷的問題類型（FACT 單一事實、SECTION 章節說明、TREND 跨文件趨勢、FULL 全文）要用哪個檢索策略（JSON）",
+                "立即生效", SettingType.JSON, true, null, null, List.of(), """
+                {"FACT": "precise", "SECTION": "section", "TREND": "trend", "FULL": "full"}"""));
+        for (String[] a : new String[][] {{"analyze", "判斷問題類型", "關閉時一律當成單一事實題"},
+                {"clarify", "反問", "問題沒指明期間而資料有多個年度時，先以選項反問"}}) {
+            add("query.actions." + a[0], "查詢 agent", "步驟：" + a[1], a[2], "立即生效", SettingType.BOOLEAN, true, null,
+                    null, true);
+        }
         // AI 結果快取
         add("ai.result-cache", "AI 呼叫", "結果快取", "同樣的模型、用途與完整輸入直接沿用先前結果，不再呼叫（目前用於章節與文件摘要）",
                 "立即生效", SettingType.BOOLEAN, false, null, null, true);

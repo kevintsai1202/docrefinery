@@ -191,6 +191,14 @@ public class FactQueryStore {
     }
 
     /** 專案各表格種類的表格數、事實數與期間範圍。 */
+    /** 專案資料的年度（期間的前 4 碼，新到舊）；查詢 agent 反問期間時當選項。 */
+    public List<String> years(UUID projectId) {
+        return named.queryForList("""
+                SELECT DISTINCT left(f.period, 4) AS y FROM table_fact f JOIN document d ON d.id = f.document_id
+                WHERE d.project_id = :p AND f.period ~ '^[0-9]{4}' ORDER BY y DESC
+                """, new MapSqlParameterSource("p", projectId), String.class);
+    }
+
     public List<Map<String, Object>> categorySummary(UUID projectId) {
         return named.queryForList("""
                 SELECT coalesce(category_code, '') AS category, count(DISTINCT table_id) AS tables, count(*) AS facts,

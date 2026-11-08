@@ -36,4 +36,31 @@ public class AgentConfig {
         return new SpringAiLlmService(LLM_NAME, "docrefinery", model, DefaultOptionsConverter.INSTANCE,
                 LocalDate.of(2026, 1, 1));
     }
+
+    /** 查詢 agent 的依賴（有檢索流程＝有向量模型時才建立）。 */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    io.docrefinery.api.agent.StoreQueryAgentPorts queryAgentPorts(
+            io.docrefinery.pipeline.retrieval.RetrievalPipeline retrieval,
+            io.docrefinery.api.settings.RuntimeSettings settings, io.docrefinery.storage.query.QueryRunStore runs,
+            io.docrefinery.storage.table.FactQueryStore facts, ObjectProvider<io.docrefinery.llm.chat.LlmGateway> gateway,
+            ObjectProvider<io.docrefinery.llm.jev.JevClient> jev, io.docrefinery.storage.ai.AiResultCacheStore cache,
+            java.time.Clock clock, AiProperties ai) {
+        return new io.docrefinery.api.agent.StoreQueryAgentPorts(retrieval, settings, runs, facts,
+                gateway.getIfAvailable(), jev.getIfAvailable(), cache, clock, ai.jev().model());
+    }
+
+    /** 查詢 agent（Embabel 依 @Agent 註冊）。 */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    io.docrefinery.mcp.agent.QueryAgent queryAgent(io.docrefinery.api.agent.StoreQueryAgentPorts ports) {
+        return new io.docrefinery.mcp.agent.QueryAgent(ports);
+    }
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("!'${docrefinery.ai.voyage.api-key:}'.isBlank()")
+    io.docrefinery.api.agent.QueryService queryService(com.embabel.agent.core.AgentPlatform platform,
+            io.docrefinery.storage.query.QueryRunStore runs, java.time.Clock clock) {
+        return new io.docrefinery.api.agent.QueryService(platform, runs, clock);
+    }
 }
