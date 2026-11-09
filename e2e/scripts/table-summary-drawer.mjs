@@ -14,14 +14,22 @@ let target = null;
 for (const r of runs.filter((x) => x.status === 'ANSWERED')) {
   const v = await (await fetch(`${base}/api/v1/query-runs/${r.id}`)).json();
   const s = (v.outcome?.sources ?? []).find((x) => x.kind === 'TABLE_SUMMARY');
-  if (s) { target = { run: r.id, n: s.n }; break; }
+  if (s) { target = { run: r.id, n: s.n, label: s.label ?? s.sourceName ?? '' }; break; }
 }
 if (!target) throw new Error('找不到有表格重點來源的查詢');
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
 await page.goto(`${base}/app/ask?project=${project}&run=${target.run}`);
 await page.locator('section[aria-label="結果"]').waitFor({ timeout: 30000 });
-await page.getByRole('button', { name: new RegExp(`〔${target.n}〕|表格重點`) }).first().click();
+// 同一張表可能有區塊與表格重點兩個來源，逐一點開，直到側邊標題是目標編號〔n〕
+const hits = page.locator('aside[aria-label="關聯資料"] button').filter({ hasText: target.label.slice(0, 12) });
+for (let i = 0; i < await hits.count(); i++) {
+  await hits.nth(i).click();
+  await page.getByRole('dialog').waitFor();
+  if ((await page.getByRole('dialog').innerText()).includes(`〔${target.n}〕`)) break;
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+}
 const drawer = page.getByRole('dialog');
 await drawer.waitFor();
 await page.waitForTimeout(800);
