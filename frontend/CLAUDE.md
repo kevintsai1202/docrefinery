@@ -69,3 +69,9 @@ cd ..
 - **跑完收成完成列**（2026-11-09）：`FlowLanes` 的 `collapsed`／`doneLabel`／`onExpand`／`actions`；收起時同一組 `ol/li/button` 縮成一行小標籤（e2e 選擇器不變）、舞台收掉、上方 `role=status` 完成列。查詢 `shouldCollapse`（結束、沒重播、沒點關卡）；文件 `docCollapsed`（沒有進行中、沒重播、沒點關卡），文件頁的 `picked`（下方明細）與 `userPicked`（點過就不自動收起）分開。親眼看著跑完時先停留 2 秒（`hooks/useHold`）再收起，查詢才自動捲到結果；打開舊紀錄不停留。e2e `flow-anim.mjs` 支援 `DOCREFINERY_DARK=1`，高度檢查只在重播期間。
 - **報告元件 24 種**（2026-11-10，`report/catalog.ts` 是唯一來源）：新增 Columns、Slide、Divider、Highlights、Quote、Steps、Footnote、Delta、Gauge、Ranking、Progress、Heatmap、RegionMap（22 縣市方格，`normalizeRegion` 台→臺）、Comparison、Timeline、SourceList；Chart 加 area／combo（雙軸）／waterfall。版面類（Columns、Slide、Divider、Footnote、SourceList）只給樣板用，LLM 看不到（`LLM_TYPES`、`llmCatalog`）。衍生值（增減、比例、累計）由畫面算，元件只收原始數值。改 catalog 後跑 `npx tsx scripts/catalog-prompt.ts`：產生 LLM 說明 `report-catalog.txt` 與後端驗證規則 `report-catalog.json`（`RULES`：text／numbers 路徑／source／enums／llm）。新元件畫面在 `report/extraComponents.tsx`，`ReportContext` 在 `report/reportContext.ts`。
 - 共用元件：`FlowLanes`（橫向關卡：焦點關卡放寬展開說明與資料、執行中有掃描光、背景 canvas 向量粒子；維持 aria-label「處理流程」、li data-state、aria-current 給 e2e 用）、`useReplay`（重播計時）、`Pipeline`（舊的節點流水線，目前只剩 `StepState` 型別被引用）、`ExpandableCard`（預設收合、高度動畫）、`StatBadge`、`EmptyState`；shadcn 的 `Sheet` 當側邊抽屜。
+
+## 投影片與沉浸式長頁（2026-11-10）
+
+- 同一份報告 JSON：`src/report/slides.ts` 的 `toSlides` 切頁（標題頁；根下 Slide、Section 各一頁；零散元素合成一頁），`pageAt` 依步數只留前幾個子元素（頁內逐一出現，不需要 JSON 標 reveal）。
+- `SlideDeck.tsx` portal 到 body；`ReportEnv.mode`（slides／immersive）讓 Section、Slide 不畫卡片外框。鍵盤：←→／空白鍵翻頁、Home／End、F 全螢幕、P 列印（body 加 `deck-printing`，index.css 的 print 規則只印投影片）、Esc 關閉。
+- jsdom 沒有 IntersectionObserver：長頁的測試要 `vi.stubGlobal`。e2e：`e2e/scripts/slides.mjs <專案> <查詢>`（打開既有查詢，不花 LLM 費用）。
