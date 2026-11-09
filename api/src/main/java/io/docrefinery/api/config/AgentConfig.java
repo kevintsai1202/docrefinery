@@ -48,14 +48,38 @@ public class AgentConfig {
             java.time.Clock clock, AiProperties ai,
             ObjectProvider<io.docrefinery.pipeline.table.query.TableDataService> tableData,
             io.docrefinery.storage.schema.ProjectSchemaStore schema, io.docrefinery.storage.graph.GraphStore graph,
-            io.docrefinery.storage.chunk.ChunkDigestStore digests, org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+            io.docrefinery.storage.chunk.ChunkDigestStore digests, org.springframework.jdbc.core.simple.JdbcClient jdbc,
+            ObjectProvider<io.docrefinery.api.agent.ReportComposer> reports) {
         return new io.docrefinery.api.agent.StoreQueryAgentPorts(retrieval, settings, runs, facts,
                 gateway.getIfAvailable(), jev.getIfAvailable(), cache, clock, ai.jev().model())
                 .withTableData(tableData.getIfAvailable()).withSchema(schema).withGraph(graph, digests, jdbc)
-                .withReports(gateway.getIfAvailable() == null ? null
-                        : new io.docrefinery.api.agent.ReportComposer(gateway.getIfAvailable()).withChecker(
-                                new io.docrefinery.api.agent.ReportChecker(jev.getIfAvailable()),
-                                () -> settings.getDouble("query.min-support", null)));
+                .withReports(reports.getIfAvailable());
+    }
+
+    /** 圖文報告排版（有 LLM 時才有）；查詢與「加產一份」共用同一個（同樣的收尾檢查與門檻）。 */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("!'${docrefinery.ai.llm.api-key:}'.isBlank()")
+    io.docrefinery.api.agent.ReportComposer reportComposer(io.docrefinery.llm.chat.LlmGateway gateway,
+            ObjectProvider<io.docrefinery.llm.jev.JevClient> jev, io.docrefinery.api.settings.RuntimeSettings settings) {
+        return new io.docrefinery.api.agent.ReportComposer(gateway).withChecker(
+                new io.docrefinery.api.agent.ReportChecker(jev.getIfAvailable()),
+                () -> settings.getDouble("query.min-support", null));
+    }
+
+    /** 查詢的產出（加產一份）。 */
+    @Bean
+    io.docrefinery.api.agent.RenditionService renditionService(io.docrefinery.storage.report.ReportRenditionStore store,
+            io.docrefinery.storage.query.QueryRunStore runs, ObjectProvider<io.docrefinery.api.agent.ReportComposer> reports,
+            java.time.Clock clock) {
+        return new io.docrefinery.api.agent.RenditionService(store, runs, reports::getIfAvailable, clock);
+    }
+
+    /** 背景產生排隊中的產出（與其他背景工作共用開關）。 */
+    @Bean
+    io.docrefinery.api.agent.RenditionScheduler renditionScheduler(io.docrefinery.api.agent.RenditionService renditions,
+            io.docrefinery.api.settings.RuntimeSettings settings, io.docrefinery.api.config.DocrefineryProperties props) {
+        return new io.docrefinery.api.agent.RenditionScheduler(renditions,
+                () -> props.worker().enabled() && settings.workerEnabled());
     }
 
     /** 查詢服務（QueryAgent 由 @Agent 掃描註冊）。 */

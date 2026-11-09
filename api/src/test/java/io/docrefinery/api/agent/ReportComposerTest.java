@@ -86,4 +86,40 @@ class ReportComposerTest {
         assertThat(rootProps(r)).doesNotContainKey("template");
         assertThat(r.note()).contains("改用自由版型");
     }
+
+    @Test
+    void 指定樣板時照該樣板排_不論是否參與自動挑選() {
+        LlmGateway llm = mock(LlmGateway.class);
+        when(llm.text(eq(ModelRole.SYNTHESIS), anyString(), anyString(), any())).thenReturn(TEMPLATE_REPLY);
+        // 問題本身挑不中樣板（「你好」），指定 two-period 仍照它排
+        QueryAgentPorts.Report r = new ReportComposer(llm).composeWith("t", "two-period", "你好", "FACT", "臺北市較高〔1〕", CONTEXTS);
+        assertThat(rootProps(r)).containsEntry("template", "two-period");
+    }
+
+    @Test
+    void 指定樣板填不起來時不改用自由版型_回傳原因() {
+        LlmGateway llm = mock(LlmGateway.class);
+        when(llm.text(eq(ModelRole.SYNTHESIS), anyString(), anyString(), any())).thenReturn(FREE_REPLY);
+        QueryAgentPorts.Report r = new ReportComposer(llm).composeWith("t", "two-period", "q", "FACT", "臺北市 71.3%〔1〕", CONTEXTS);
+        assertThat(r.spec()).isNull();
+        assertThat(r.note()).contains("必要元素不足");
+        verify(llm, times(1)).text(eq(ModelRole.SYNTHESIS), anyString(), anyString(), any());
+    }
+
+    @Test
+    void 指定自由版型_未知樣板丟錯() {
+        LlmGateway llm = mock(LlmGateway.class);
+        when(llm.text(eq(ModelRole.SYNTHESIS), anyString(), anyString(), any())).thenReturn(FREE_REPLY);
+        QueryAgentPorts.Report r = new ReportComposer(llm).composeWith("t", ReportComposer.FREE, "比較臺北市與高雄市", "FACT", "臺北市 71.3%〔1〕", CONTEXTS);
+        assertThat(rootProps(r)).doesNotContainKey("template");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> new ReportComposer(llm).composeWith("t", "nope", "q", null, "a", CONTEXTS))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 回答開頭的依據不足提醒不帶進報告() {
+        assertThat(ReportComposer.answerBody("（依據不足：只找到一份）\n\n臺北市較高")).isEqualTo("臺北市較高");
+        assertThat(ReportComposer.answerBody(null)).isEmpty();
+    }
 }

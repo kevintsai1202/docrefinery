@@ -98,6 +98,32 @@ public class ReportComposer {
         return attempt(correlationId, prompt(question, answer, contexts), answer, contexts, null);
     }
 
+    /** 指定「自由版型」的樣板代號（加產時使用者可選）。 */
+    public static final String FREE = "free";
+
+    /**
+     * 照使用者指定的樣板產生（加產一份）：不經自動挑選，也包含不參與自動挑選的樣板；
+     * 填不起來時回傳 spec＝null 與原因，不改用自由版型（避免分頁標示的樣板與內容不符）。
+     *
+     * @param templateKey 樣板代號，或 {@link #FREE}
+     * @throws IllegalArgumentException 不認得的樣板
+     */
+    public QueryAgentPorts.Report composeWith(String correlationId, String templateKey, String question,
+                                              String questionType, String answer,
+                                              List<RetrievalModels.Context> contexts) {
+        if (FREE.equals(templateKey)) {
+            return attempt(correlationId, prompt(question, answer, contexts), answer, contexts, null);
+        }
+        ReportTemplates.Template t = templates.get().stream().filter(x -> x.key().equals(templateKey)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("不認得的樣板：" + templateKey));
+        return attempt(correlationId, templatePrompt(t, question, answer, contexts), answer, contexts, t);
+    }
+
+    /** 回答開頭的「依據不足」提醒是給文字回答看的，不帶進報告（報告會照抄成段落）。查詢與加產共用。 */
+    public static String answerBody(String answer) {
+        return answer == null ? "" : answer.replaceFirst("^（依據不足[^\n]*\n+", "");
+    }
+
     /** 呼叫 LLM 排版（最多 2 次，第 2 次附上錯誤）；有樣板時照骨架收斂。 */
     private QueryAgentPorts.Report attempt(String correlationId, String prompt, String answer,
                                            List<RetrievalModels.Context> contexts, ReportTemplates.Template template) {

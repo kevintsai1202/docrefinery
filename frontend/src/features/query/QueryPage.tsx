@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { History, Loader2, Presentation, RotateCcw, ScrollText, Search, Sparkles } from 'lucide-react'
+import { ChevronDown, History, Loader2, Presentation, RotateCcw, ScrollText, Search, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -20,6 +20,7 @@ import { AnswerText } from './Cited'
 import { ClarifyCard } from './ClarifyCard'
 import { type StageKey, stages } from './flow'
 import { RelatedPanel, SourceDrawer } from './RelatedPanel'
+import { RenditionTabs, TemplatePicker, toItems } from './Renditions'
 import { expandFocus, replayExpanding, replayFrames, replayView, shouldCollapse } from './lanes'
 import { QueryFlow } from './QueryFlow'
 import { StageDetail } from './StageDetail'
@@ -37,6 +38,9 @@ export function QueryPage() {
   const [openSource, setOpenSource] = useState<number | null>(null)
   /** 報告的另一種呈現（投影片／沉浸式長頁），null＝一般網頁報告 */
   const [deck, setDeck] = useState<'slides' | 'immersive' | null>(null)
+  /** 提問時另外要產的範本（可複選；不勾只有自動那份） */
+  const [extra, setExtra] = useState<string[]>([])
+  const [showExtra, setShowExtra] = useState(false)
   const qc = useQueryClient()
 
   // 先取一次完整紀錄（已結束的查詢不必等 SSE），進行中的再以 SSE 更新
@@ -79,7 +83,7 @@ export function QueryPage() {
   const history = useQuery({ queryKey: ['runs', project?.id], queryFn: () => recentRuns(project!.id), enabled: Boolean(project) })
 
   const submit = useMutation({
-    mutationFn: (v: { q: string; answers?: Record<string, string> }) => ask(project!.id, v.q, v.answers),
+    mutationFn: (v: { q: string; answers?: Record<string, string> }) => ask(project!.id, v.q, v.answers, toItems(extra)),
     onSuccess: (id) => {
       setPicked(null)
       setParams((p) => {
@@ -140,6 +144,18 @@ export function QueryPage() {
           查詢
         </Button>
       </form>
+      <div className="-mt-3 px-1">
+        <button type="button" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={showExtra} onClick={() => setShowExtra(!showExtra)}>
+          <ChevronDown className={cn('size-3.5 transition-transform', showExtra && 'rotate-180')} />
+          輸出樣式：自動{extra.length ? `＋另產 ${extra.length} 份` : ''}
+        </button>
+        {showExtra && (
+          <div className="mt-2 space-y-2 rounded-xl border bg-card p-3" aria-label="輸出樣式">
+            <p className="text-xs text-muted-foreground">一定會依問題自動挑一個範本；也可以勾選其他範本，查詢完成後在背景另外產生。</p>
+            <TemplatePicker projectId={project?.id ?? null} selected={extra} onChange={setExtra} />
+          </div>
+        )}
+      </div>
       {submit.error && <p className="text-sm text-destructive">送出失敗：{(submit.error as Error).message}</p>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
@@ -219,28 +235,38 @@ export function QueryPage() {
                     {outcome.support != null && outcome.support < 0.5 && (
                       <p className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">依據程度較低，請核對引用的來源。</p>
                     )}
-                    {outcome.report && (
-                      <div className="mb-3 flex justify-end gap-2" aria-label="呈現方式">
-                        <Button variant="outline" size="sm" onClick={() => setDeck('slides')}>
-                          <Presentation /> 投影片
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => setDeck('immersive')}>
-                          <ScrollText /> 長頁
-                        </Button>
-                      </div>
-                    )}
-                    {outcome.report && deck && (
-                      <SlideDeck spec={outcome.report} env={{ sources, onOpen: setOpenSource }} mode={deck} onClose={() => setDeck(null)} />
-                    )}
-                    {outcome.report ? (
-                      <ReportView
-                        spec={outcome.report}
-                        env={{ sources, onOpen: setOpenSource }}
-                        fallback={<AnswerText text={outcome.answer} sources={sources} onOpen={setOpenSource} />}
-                      />
-                    ) : (
-                      <AnswerText text={outcome.answer} sources={sources} onOpen={setOpenSource} />
-                    )}
+                    <RenditionTabs
+                      runId={view.run.id}
+                      projectId={project?.id ?? null}
+                      auto={outcome.report ?? null}
+                      autoName={((outcome.report?.elements as Record<string, { props?: { templateName?: string } }> | undefined)?.[outcome.report?.root ?? '']?.props?.templateName) ?? (outcome.report ? '自由版型' : null)}
+                    >
+                      {(spec) => (
+                        <>
+                          {spec && (
+                            <div className="mb-3 flex justify-end gap-2" aria-label="呈現方式">
+                              <Button variant="outline" size="sm" onClick={() => setDeck('slides')}>
+                                <Presentation /> 投影片
+                              </Button>
+                              <Button variant="outline" size="sm" onClick={() => setDeck('immersive')}>
+                                <ScrollText /> 長頁
+                              </Button>
+                            </div>
+                          )}
+                          {spec && deck && <SlideDeck spec={spec} env={{ sources, onOpen: setOpenSource }} mode={deck} onClose={() => setDeck(null)} />}
+                          {spec ? (
+                            <ReportView
+                              key={JSON.stringify(spec).length + spec.root}
+                              spec={spec}
+                              env={{ sources, onOpen: setOpenSource }}
+                              fallback={<AnswerText text={outcome.answer!} sources={sources} onOpen={setOpenSource} />}
+                            />
+                          ) : (
+                            <AnswerText text={outcome.answer!} sources={sources} onOpen={setOpenSource} />
+                          )}
+                        </>
+                      )}
+                    </RenditionTabs>
                   </div>
                   {sources.length > 0 && <RelatedPanel sources={sources} onOpen={setOpenSource} />}
                 </motion.section>

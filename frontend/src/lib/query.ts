@@ -119,11 +119,11 @@ export interface TraceStep {
 }
 
 /** 提問；回傳 run id。answers 是對反問的回答（例如 {period: '最新一期'}）。 */
-export async function ask(projectId: string, question: string, answers?: Record<string, string>): Promise<string> {
+export async function ask(projectId: string, question: string, answers?: Record<string, string>, renditions?: RenditionItem[]): Promise<string> {
   const res = await fetch(`/api/v1/projects/${encodeURIComponent(projectId)}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, answers: answers ?? null, strategy: null }),
+    body: JSON.stringify({ question, answers: answers ?? null, strategy: null, renditions: renditions?.length ? renditions : null }),
   })
   if (!res.ok) {
     let message = `HTTP ${res.status}`
@@ -165,3 +165,57 @@ export function figures(documentId: string, blocks: string[]): Promise<FigureInf
 export function viewerUrl(documentId: string, page?: number): string {
   return `/viewer/index.html?doc=${encodeURIComponent(documentId)}${page ? `#page=${page}` : ''}`
 }
+
+/** 要產的一份：種類（目前只有 REPORT）＋範本代號（自由版型為 free）。 */
+export interface RenditionItem {
+  kind: 'REPORT'
+  template: string
+}
+
+/** 一份產出（加產一份；查詢自動產的那份在 outcome.report）。 */
+export interface Rendition {
+  id: string
+  kind: string
+  template: string
+  theme: string | null
+  status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED'
+  spec: Spec | null
+  note: string | null
+  updatedAt: string
+}
+
+/** 報告範本（內建＋專案）。 */
+export interface ReportTemplate {
+  key: string
+  name: string
+  description: string | null
+  builtin: boolean
+}
+
+/** 自由版型（不套範本，由 LLM 自選元件）。 */
+export const FREE_TEMPLATE: ReportTemplate = { key: 'free', name: '自由版型', description: '不套範本，依內容自選元件', builtin: true }
+
+export const reportTemplates = (projectId: string | null) =>
+  getJson<ReportTemplate[]>(`/api/v1/report-templates${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`)
+
+export const listRenditions = (runId: string) => getJson<Rendition[]>(`/api/v1/query-runs/${encodeURIComponent(runId)}/renditions`)
+
+/** 加產一份或多份；regenerate＝重新產生已完成或失敗的。 */
+export async function requestRenditions(runId: string, items: RenditionItem[], regenerate = false): Promise<Rendition[]> {
+  const res = await fetch(`/api/v1/query-runs/${encodeURIComponent(runId)}/renditions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items, regenerate }),
+  })
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    try {
+      message = ((await res.json()) as { detail?: string; message?: string }).detail ?? message
+    } catch {
+      // 回應不是 JSON
+    }
+    throw new Error(message)
+  }
+  return (await res.json()) as Rendition[]
+}
+

@@ -38,20 +38,30 @@ public class QueryController {
     private final ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
     private final JsonMapper json = JsonMapper.builder().build();
 
+    /** 加產一份（同一查詢照其他範本多產幾份）。 */
+    private final io.docrefinery.api.agent.RenditionService renditions;
+
     public QueryController(ObjectProvider<QueryService> service, QueryRunStore runs,
-            io.docrefinery.api.project.ProjectService projects) {
+            io.docrefinery.api.project.ProjectService projects, io.docrefinery.api.agent.RenditionService renditions) {
         this.service = service;
         this.runs = runs;
         this.projects = projects;
+        this.renditions = renditions;
     }
 
     /**
      * 提問。
      *
      * @param answers  對上一次反問的補充（例如 {"period": "2024 年"}）
-     * @param strategy 指定策略（precise、section、trend、full；不填由 agent 判斷）
+     * @param strategy   指定策略（precise、section、trend、full；不填由 agent 判斷）
+     * @param renditions 另外要產的樣式（可為 null）；查詢結束後由背景工作產生
      */
-    public record AskRequest(String question, Map<String, String> answers, String strategy) {
+    public record AskRequest(String question, Map<String, String> answers, String strategy,
+                             List<io.docrefinery.api.agent.RenditionService.Item> renditions) {
+    }
+
+    /** 加產的請求。regenerate：已完成或失敗的也重新產生。 */
+    public record RenditionRequest(List<io.docrefinery.api.agent.RenditionService.Item> items, boolean regenerate) {
     }
 
     @PostMapping("/api/v1/projects/{id}/query")
@@ -66,7 +76,43 @@ public class QueryController {
         if (s == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "未設定向量模型，無法查詢");
         }
-        return Map.of("runId", s.ask(id, body.question().strip(), body.answers(), body.strategy()));
+        if (body.renditions() != null && !body.renditions().isEmpty()) {
+            validate(body.renditions());
+        }
+        UUID runId = s.ask(id, body.question().strip(), body.answers(), body.strategy());
+        if (body.renditions() != null && !body.renditions().isEmpty()) {
+            renditions.request(runId, body.renditions(), false);
+        }
+        return Map.of("runId", runId);
+    }
+
+    /** 這個查詢的所有產出（不含查詢自動產生的那份，那份在 outcome.report）。 */
+    @GetMapping("/api/v1/query-runs/{runId}/renditions")
+    public List<io.docrefinery.api.agent.RenditionService.View> renditions(@PathVariable UUID runId) {
+        view(runId);
+        return renditions.list(runId);
+    }
+
+    /** 加產一份或多份（同組合不重複；regenerate 時重新產生）。 */
+    @PostMapping("/api/v1/query-runs/{runId}/renditions")
+    public List<io.docrefinery.api.agent.RenditionService.View> requestRenditions(@PathVariable UUID runId,
+            @RequestBody RenditionRequest body) {
+        view(runId);
+        if (body.items() == null || body.items().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "沒有選擇要產生的樣式");
+        }
+        validate(body.items());
+        renditions.request(runId, body.items(), body.regenerate());
+        return renditions.list(runId);
+    }
+
+    /** 先檢查種類與範本（不合法回 400，不排入任何一份）。 */
+    private void validate(List<io.docrefinery.api.agent.RenditionService.Item> items) {
+        try {
+            renditions.check(items);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     @GetMapping("/api/v1/projects/{id}/query-runs")

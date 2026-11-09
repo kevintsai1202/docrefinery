@@ -119,8 +119,7 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
         if (reports == null) {
             return new Report(null, "未設定 LLM，不產生圖文報告");
         }
-        // 回答開頭的「依據不足」提醒是給文字回答看的，不帶進報告（報告會照抄成段落）
-        String body = answer == null ? "" : answer.replaceFirst("^（依據不足[^\n]*\n+", "");
+        String body = ReportComposer.answerBody(answer);
         return reports.compose("query:" + runId, question, questionType, body, contexts);
     }
 
