@@ -38,7 +38,11 @@ public class AuditStore {
     /** 列表用的發現。 */
     public record Finding(UUID id, UUID documentId, UUID tableId, String sourceName, String title, int pageNo,
                           String kind, String axis, int row, int col, String detail, String cause, Double confidence,
-                          String status, String note) {
+                          String status, String note, String llmVerdict, String llmReason, String llmSuggest) {
+    }
+
+    /** LLM 看原表確認要用的資料：表格位置（頁碼、bbox JSON）與原檔物件鍵（非 PDF 為 null）。 */
+    public record VerifyTarget(Finding finding, int pageNo, String bboxJson, String objectKey) {
     }
 
     /** 稽核資料指紋：已對齊文件的表格數、事實數、最後建立時間。 */
@@ -123,6 +127,11 @@ public class AuditStore {
         return query("a.project_id = :p AND a.cause IS NULL", projectId, null, limit);
     }
 
+    /** 單筆發現。 */
+    public Optional<Finding> find(UUID id) {
+        return query("a.id = :p", id, null, 1).stream().findFirst();
+    }
+
     /** 專案的發現（status 為 null 時全部）。 */
     public List<Finding> list(UUID projectId, String status, int limit) {
         return query("a.project_id = :p AND (CAST(:st AS varchar) IS NULL OR a.status = CAST(:st AS varchar))",
@@ -132,7 +141,8 @@ public class AuditStore {
     private List<Finding> query(String where, UUID projectId, String status, int limit) {
         return jdbc.sql("""
                 SELECT a.id, a.document_id, a.table_id, d.source_name, t.title, a.page_no, a.kind, a.axis, a.row_no,
-                    a.col_no, a.detail::text AS detail, a.cause, a.confidence, a.status, a.note
+                    a.col_no, a.detail::text AS detail, a.cause, a.confidence, a.status, a.note,
+                    a.llm_verdict, a.llm_reason, a.llm_suggest::text AS llm_suggest
                 FROM audit_finding a JOIN document d ON d.id = a.document_id JOIN doc_table t ON t.id = a.table_id
                 WHERE %s
                 ORDER BY CASE a.status WHEN 'OPEN' THEN 0 WHEN 'CONFIRMED' THEN 1 ELSE 2 END, d.source_name, a.page_no,
@@ -143,8 +153,57 @@ public class AuditStore {
                         rs.getObject("table_id", UUID.class), rs.getString("source_name"), rs.getString("title"),
                         rs.getInt("page_no"), rs.getString("kind"), rs.getString("axis"), rs.getInt("row_no"),
                         rs.getInt("col_no"), rs.getString("detail"), rs.getString("cause"),
-                        (Double) rs.getObject("confidence"), rs.getString("status"), rs.getString("note")))
+                        (Double) rs.getObject("confidence"), rs.getString("status"), rs.getString("note"),
+                        rs.getString("llm_verdict"), rs.getString("llm_reason"), rs.getString("llm_suggest")))
                 .list();
+    }
+
+    /**
+     * 待 LLM 看原表確認的發現：仍待覆核（OPEN）、已判過原因、不是「細項不全」（跨頁問題，單頁截圖判斷不了）、還沒確認過。
+     * 只取 PDF 原檔的（截圖需要）。
+     */
+    public List<VerifyTarget> toVerify(UUID projectId, int limit) {
+        List<Finding> fs = query("a.project_id = :p AND a.status = 'OPEN' AND a.cause IS NOT NULL "
+                + "AND a.cause <> 'INCOMPLETE' AND a.llm_checked_at IS NULL", projectId, null, limit);
+        return fs.stream().map(f -> jdbc.sql("""
+                SELECT COALESCE(t.page_no, a.page_no) AS page_no, t.bbox::text AS bbox,
+                    CASE WHEN lower(k.source_name) LIKE '%.pdf' THEN k.object_key END AS object_key
+                FROM audit_finding a JOIN doc_table t ON t.id = a.table_id JOIN document d ON d.id = a.document_id
+                JOIN parse_task k ON k.id = d.task_id WHERE a.id = ?
+                """).param(f.id()).query((rs, n) -> new VerifyTarget(f, rs.getInt("page_no"), rs.getString("bbox"),
+                        rs.getString("object_key"))).single()).toList();
+    }
+
+    /** 寫入 LLM 確認結果；status 只在仍是 OPEN 時改（不覆蓋人工覆核）。 */
+    public void verify(UUID id, String verdict, String reason, String suggestJson, String status, Instant now) {
+        jdbc.sql("""
+                UPDATE audit_finding SET llm_verdict = ?, llm_reason = ?, llm_suggest = CAST(? AS jsonb), llm_checked_at = ?,
+                    status = CASE WHEN status = 'OPEN' THEN ? ELSE status END
+                WHERE id = ?
+                """).params(verdict, reason, suggestJson, Timestamp.from(now), status, id).update();
+    }
+
+    /**
+     * 採用 LLM 的建議修正：把建議值寫回該表格的事實（保留原始文字 raw，issue 記下原值），發現標為 CONFIRMED。
+     *
+     * @param cells 每格 {row, col, value}
+     * @return 改到的事實筆數
+     */
+    @Transactional
+    public int adopt(UUID findingId, List<Map<String, Object>> cells, Instant now) {
+        UUID tableId = jdbc.sql("SELECT table_id FROM audit_finding WHERE id = ?").param(findingId).query(UUID.class).single();
+        int n = 0;
+        for (Map<String, Object> c : cells) {
+            n += jdbc.sql("""
+                    UPDATE table_fact SET issue = left('人工採用 LLM 建議修正（原值 ' || COALESCE(value::text, raw) || '）', 200),
+                        value = CAST(? AS numeric)
+                    WHERE table_id = ? AND row_no = ? AND col_no = ?
+                    """).params(String.valueOf(c.get("value")), tableId, ((Number) c.get("row")).intValue(),
+                    ((Number) c.get("col")).intValue()).update();
+        }
+        jdbc.sql("UPDATE audit_finding SET status = 'CONFIRMED', note = '已採用 LLM 建議修正', reviewed_at = ? WHERE id = ?")
+                .params(Timestamp.from(now), findingId).update();
+        return n;
     }
 
     /** 寫入原因判斷；status 只在仍是 OPEN 時改（不覆蓋人工覆核）。 */

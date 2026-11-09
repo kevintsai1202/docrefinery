@@ -254,7 +254,29 @@ export interface Finding {
   confidence: number | null
   status: string
   note: string | null
+  /** LLM 看原表確認：PARSE_ERROR／SOURCE_AS_IS／UNSURE；null＝還沒確認 */
+  llmVerdict?: string | null
+  llmReason?: string | null
+  /** 建議修正 JSON：[{label, value, row, col}] */
+  llmSuggest?: string | null
 }
+
+/** LLM 看原表的結論文字。 */
+export const LLM_VERDICTS: Record<string, string> = { PARSE_ERROR: '解析錯誤', SOURCE_AS_IS: '原表如此', UNSURE: '看不清楚' }
+
+/** 解析建議修正；壞掉或沒有回空陣列。 */
+export function parseSuggest(s: string | null | undefined): { label: string; value: string }[] {
+  if (!s) return []
+  try {
+    const v = JSON.parse(s) as { label: string; value: string | number }[]
+    return Array.isArray(v) ? v.map((c) => ({ label: c.label, value: String(c.value) })) : []
+  } catch {
+    return []
+  }
+}
+
+/** 採用 LLM 的建議修正（寫回表格事實，發現標為已確認）。 */
+export const adoptFinding = (id: string) => postJson<{ updated: number }>(`/api/v1/audit/${encodeURIComponent(id)}/adopt`)
 
 /** 發現明細：合計格、細項、加總與差距。 */
 export interface FindingDetail {

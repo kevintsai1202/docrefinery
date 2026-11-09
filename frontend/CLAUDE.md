@@ -35,6 +35,7 @@ cd ..
 | 路徑 | 內容 | 主要檔案 |
 | --- | --- | --- |
 | `/app/projects` | 專案卡片（點了進工作區）；「新增專案」對話框（名稱＋領域＋議題：選領域後帶入預設議題，可增刪） | `pages/ProjectsPage.tsx`、`features/topics/` |
+| `/app/ask`（首頁） | 詢問（主功能，左側導覽第一項）：網址沒帶 `?project=` 時只顯示專案卡片、沒有輸入框（`ProjectPicker`）；選了才是查詢頁，空白時列出由議題產生的範例問題（`exampleQuestions`，aria-label「可以這樣問」，不要叫「範例問題」——`getByLabel('問題')` 會同時比對到） | `pages/AskPage.tsx` |
 | `/app/projects/:id` | 專案工作區：標頭切換專案、「議題 N」按鈕（編輯議題、AI 建議，儲存後後端重新歸類），分頁「文件／向量空間／查詢／圖譜／稽核」；各分頁用 `useCurrentProject`（路徑 id 優先，其次 `?project=`） | `pages/ProjectWorkspace.tsx` |
 | `…/:id/documents` | 拖放上傳；文件進度條；文件卡上是分段迷你進度（執行中那段有流光）；選文件看 8 關橫向處理動畫（`DocFlow`：每關白話說明＋依實際數量的方塊——頁面亮起、區塊縮成向量點、摘要打勾、表格拆成列），已完成的可「重播處理過程」；點「切塊與向量索引」瀏覽切塊；文件標題旁「向量」到向量空間並聚焦該文件 | `features/documents/` |
 | `…/:id/vectors` | 專案切塊的 3D 點雲（UMAP，依文件上色），`?doc=` 聚焦一份文件（其他變淡、座標不變），點選後右側顯示切塊內容與 k 近鄰；`?chunk=` 可分享 | `features/vectors/`（react-three-fiber） |

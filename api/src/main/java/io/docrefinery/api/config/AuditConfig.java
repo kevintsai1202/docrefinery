@@ -19,8 +19,18 @@ public class AuditConfig {
 
     @Bean
     AuditService auditService(AuditStore store, TableFactStore tables, ObjectProvider<JevClient> jev,
-                              RuntimeSettings settings, Clock clock) {
-        return new AuditService(store, tables, jev.getIfAvailable(), settings, clock);
+                              RuntimeSettings settings, Clock clock,
+                              ObjectProvider<io.docrefinery.llm.chat.LlmGateway> gateway,
+                              ObjectProvider<io.docrefinery.core.storage.ObjectStore> objects,
+                              io.docrefinery.storage.ai.AiResultCacheStore cache, AiProperties ai) {
+        AuditService svc = new AuditService(store, tables, jev.getIfAvailable(), settings, clock);
+        // 有 LLM 金鑰與物件儲存才做「LLM 看原表確認」（設定 audit.llm-verify）
+        io.docrefinery.llm.chat.LlmGateway llm = gateway.getIfAvailable();
+        io.docrefinery.core.storage.ObjectStore objs = objects.getIfAvailable();
+        if (llm != null && objs != null) {
+            svc.setLlmCheck(new io.docrefinery.api.audit.AuditLlmCheck(objs, llm, cache, clock, ai.llm().model()));
+        }
+        return svc;
     }
 
     @Bean

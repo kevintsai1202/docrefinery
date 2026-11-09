@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, L
 import { useState } from 'react'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/button'
-import { audit, causeLabel, crossTable, type Finding, parseDetail, reviewFinding, runAudit, auditSummary, STATUSES } from '@/lib/insight'
+import { adoptFinding, audit, causeLabel, crossTable, type Finding, LLM_VERDICTS, parseDetail, parseSuggest, reviewFinding, runAudit, auditSummary, STATUSES } from '@/lib/insight'
 import { viewerUrl } from '@/lib/query'
 import { cn } from '@/lib/utils'
 
@@ -53,6 +53,14 @@ export function AuditPanel({ projectId }: { projectId: string }) {
       refresh()
     },
     onError: (e) => setMessage(`更新失敗：${e.message}`),
+  })
+  const adopt = useMutation({
+    mutationFn: (id: string) => adoptFinding(id),
+    onSuccess: (r) => {
+      setMessage(`已採用修正，更新 ${r.updated} 筆數值`)
+      refresh()
+    },
+    onError: (e) => setMessage(`採用失敗：${e.message}`),
   })
   const run = useMutation({
     mutationFn: () => runAudit(projectId),
@@ -134,7 +142,7 @@ export function AuditPanel({ projectId }: { projectId: string }) {
               </thead>
               <tbody>
                 {list.data.findings.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((f, i) => (
-                  <FindingRow key={f.id} finding={f} index={i} onReview={(to) => review.mutate({ id: f.id, to })} busy={review.isPending} />
+                  <FindingRow key={f.id} finding={f} index={i} onReview={(to) => review.mutate({ id: f.id, to })} onAdopt={() => adopt.mutate(f.id)} busy={review.isPending || adopt.isPending} />
                 ))}
               </tbody>
             </table>
@@ -186,7 +194,7 @@ export function AuditPanel({ projectId }: { projectId: string }) {
 }
 
 /** 一筆發現：文件（開原檔）、頁、表名與可展開的細項、合計、加總、差、原因、覆核按鈕。 */
-function FindingRow({ finding: f, index, onReview, busy }: { finding: Finding; index: number; onReview: (to: string) => void; busy: boolean }) {
+function FindingRow({ finding: f, index, onReview, onAdopt, busy }: { finding: Finding; index: number; onReview: (to: string) => void; onAdopt: () => void; busy: boolean }) {
   const [open, setOpen] = useState(false)
   const d = parseDetail(f.detail)
   return (
@@ -230,6 +238,7 @@ function FindingRow({ finding: f, index, onReview, busy }: { finding: Finding; i
         <span className={cn('rounded-full px-2 py-0.5 text-xs', f.cause ? CAUSE_TONE[f.cause] : 'bg-muted text-muted-foreground')}>
           {causeLabel(f.cause, f.confidence)}
         </span>
+        {f.llmVerdict && <LlmVerdict finding={f} parts={d ? [{ label: d.totalLabel, value: d.total }, ...d.parts] : []} onAdopt={onAdopt} busy={busy} />}
       </td>
       <td className="py-2">
         <p className="mb-1 text-xs text-muted-foreground">{STATUSES[f.status] ?? f.status}</p>
@@ -242,6 +251,33 @@ function FindingRow({ finding: f, index, onReview, busy }: { finding: Finding; i
         </div>
       </td>
     </motion.tr>
+  )
+}
+
+/**
+ * LLM 看原表的確認結果：結論、理由；解析錯誤時列出「原值 → 建議值」與「採用修正」（人工按了才寫回資料）。
+ */
+function LlmVerdict({ finding: f, parts, onAdopt, busy }: { finding: Finding; parts: { label: string; value: number | string }[]; onAdopt: () => void; busy: boolean }) {
+  const fixes = parseSuggest(f.llmSuggest)
+  return (
+    <div className="mt-1.5 space-y-1 rounded-lg border border-dashed p-2 text-xs">
+      <p className="font-medium">LLM 看原表：{LLM_VERDICTS[f.llmVerdict ?? ''] ?? f.llmVerdict}</p>
+      {f.llmReason && <p className="text-muted-foreground">{f.llmReason}</p>}
+      {f.llmVerdict === 'PARSE_ERROR' && fixes.length > 0 && (
+        <>
+          <ul className="tabular-nums">
+            {fixes.map((c) => (
+              <li key={c.label}>{`${c.label}：${String(parts.find((p) => p.label === c.label)?.value ?? '?')} → ${c.value}`}</li>
+            ))}
+          </ul>
+          {f.status === 'OPEN' && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={onAdopt}>
+              採用修正
+            </Button>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 

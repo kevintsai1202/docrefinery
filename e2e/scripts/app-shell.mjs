@@ -20,8 +20,8 @@ page.on('console', (m) => {
   if (m.type() === 'error') problems.push(`console：${m.text()}`);
 });
 
-await page.goto(`${base}/app/`);
-await page.waitForURL('**/app/projects');
+// 首頁改為詢問（2026-11-10），專案列表直接開 /app/projects
+await page.goto(`${base}/app/projects`);
 await page.getByTestId('project-list').locator('li').first().waitFor({ timeout: 30000 });
 console.log(`專案卡片：${await page.getByTestId('project-list').locator('li').count()} 張`);
 await page.screenshot({ path: `${prefix}.png` });

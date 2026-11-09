@@ -53,6 +53,7 @@ V4 也在 `parsed_document` 加了索引狀態：`index_status`（PENDING → IN
 所有表都有 `tenant_id`（M2a 固定 `default`）。
 
 - V23 `audit_finding`、`audit_run`（稽核，`audit/AuditStore`）：以「文件＋區塊＋種類＋方向＋列＋欄」upsert，保留人工覆核（CONFIRMED／DISMISSED）；detail 改變時清掉原因，自動排除的改回 OPEN；沒再出現的刪除。
+- V25 `audit_finding` 加 `llm_verdict`／`llm_reason`／`llm_suggest`（JSONB）／`llm_checked_at`：LLM 看原表確認結果；`AuditStore.toVerify`／`verify`（只在 OPEN 時改狀態）／`adopt`（建議值寫回 `table_fact.value`，issue 記原值）。
 
 - V24 `chunk_projection`、`vector_space_build`（向量空間，`vector/VectorSpaceStore`）：專案切塊的 3D 座標；切塊經 document → parse_task → document_chunk 找到；k 近鄰用原始向量 `<=>`。
 

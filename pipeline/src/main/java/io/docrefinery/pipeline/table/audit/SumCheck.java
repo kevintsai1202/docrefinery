@@ -216,6 +216,17 @@ public final class SumCheck {
     }
 
     /** 四捨五入容許誤差：(細項數＋1) × 0.5 × 10^-小數位數（合計本身也是四捨五入後的值）。 */
+    /**
+     * 合計與細項是否平衡（容許誤差與檢查時相同：每格各容許半個最小單位）。
+     * 給 AuditVerifier 驗證 LLM 建議的修正值用。
+     */
+    public static boolean balances(BigDecimal total, List<BigDecimal> parts) {
+        Cell t = new Cell(0, 0, List.of(), List.of(), total, null);
+        List<Cell> cs = parts.stream().map(v -> new Cell(0, 0, List.of(), List.of(), v, null)).toList();
+        BigDecimal sum = parts.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.subtract(sum).abs().compareTo(tolerance(t, cs)) < 0;
+    }
+
     private static BigDecimal tolerance(Cell total, List<Cell> parts) {
         int scale = Math.max(0, total.value().scale());
         for (Cell c : parts) {

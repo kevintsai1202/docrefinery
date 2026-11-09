@@ -98,6 +98,7 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - 測試替換解析引擎：`@TestConfiguration` 提供 `@Primary` 的假 `ParserAdapter`；排程以 `docrefinery.worker.enabled=false` 關閉，改手動呼叫 `ParseWorker.runOnce()`。
 - Boot 4 測試註解位置：`org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`（artifact `spring-boot-starter-webmvc-test`）。
 - 埠 8090（8080、8088 常被其他本機專案占用）。
+- **稽核 LLM 看原表確認**（2026-11-10）：`AuditService.verifyPending` 處理「OPEN、已判原因、不是 INCOMPLETE、還沒確認」的發現（每輪 15 筆；排程沒有要重跑的專案時才做），`AuditLlmCheck` 依 `doc_table.bbox` 從原檔 PDF 截圖經 `LlmGateway`（purpose `audit-verify`，依圖片雜湊快取），pipeline `AuditVerifier` 驗證：修正標籤要唯一、≤3 格、修正後 `SumCheck.balances`、建議值要在文字層。SOURCE_AS_IS → AUTO_CLEARED；PARSE_ERROR 只存建議（`llm_suggest`），`POST /api/v1/audit/{id}/adopt` 才寫回 `table_fact`（issue 記原值，發現改 CONFIRMED）。設定 `audit.llm-verify`。Jev 的 `cause` 保留不覆蓋。
 - **公式看圖轉 LaTeX**（2026-11-09）：`ParseWorker` 合併各批後、完成前呼叫 `FormulaStep`（`task/FormulaLlmSupport`，bean 在 `TableConfig`；沒有 LLM 金鑰時原樣）。只對 PDF。設定 `formula.llm-extraction` 只能全域（解析結果依檔案雜湊跨專案共用）。經 `LlmGateway.textWithImage`（purpose `formula-latex`），依圖片雜湊快取；稽核只記雜湊。實測 bsmi-103 摘錄 3 個公式全部通過，每個約 2.5 秒、約 420 token。既有文件要重新解析才會有 LaTeX（同檔重傳會命中解析快取）。`mvn spring-boot:run` 被中止後 Windows 上 java 子程序可能殘留，確認 8090 已釋放。
 - **線上檢視工具**（`src/main/resources/static/viewer/`，唯讀）：作法參考 task-mgr 的 `driveMarkdown.ts`。
   - marked 18.1.3 + DOMPurify 3.4.17 放在 `viewer/vendor/`（含授權檔），不連外部 CDN；升版時換檔並改 `index.html` 的檔名。

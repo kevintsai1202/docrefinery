@@ -67,6 +67,22 @@ public class AuditController {
     }
 
     /** 人工覆核：CONFIRMED（確認是錯誤）、DISMISSED（排除）、OPEN（改回待覆核）。 */
+    /**
+     * 採用 LLM 的建議修正：把建議值寫回該表格的事實（保留原始文字），發現標為已確認。
+     * 只有 LLM 結論是解析錯誤、且有建議值的才能採用。
+     */
+    @PostMapping("/audit/{findingId}/adopt")
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> adopt(@PathVariable UUID findingId) {
+        AuditStore.Finding f = store.find(findingId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到發現"));
+        if (!"PARSE_ERROR".equals(f.llmVerdict()) || f.llmSuggest() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "這筆沒有可採用的建議修正");
+        }
+        List<Map<String, Object>> cells = tools.jackson.databind.json.JsonMapper.builder().build().readValue(f.llmSuggest(), List.class);
+        int n = store.adopt(findingId, cells, clock.instant());
+        return Map.of("updated", n);
+    }
+
     @PostMapping("/audit/{findingId}/review")
     public Map<String, Object> review(@PathVariable UUID findingId, @RequestBody Review r) {
         if (r == null || !REVIEW_STATUSES.contains(r.status())) {

@@ -1309,6 +1309,21 @@ p > em:only-child { display: block; text-align: center; color: #6b7280; font-siz
   // ---------- 載入文件來源 ----------
 
   /** 載入已解析的文件（摘要 + Markdown）。 */
+  /** 找出包含這份文件（文件 id 或解析結果 id）的專案並選取它；找不到就維持未選。 */
+  async function syncProjectOf(id) {
+    const res = await fetch('/api/v1/projects');
+    if (!res.ok) return;
+    for (const p of await res.json()) {
+      const docs = await fetch(`/api/v1/projects/${encodeURIComponent(p.id)}/documents`);
+      if (!docs.ok) continue;
+      const list = await docs.json();
+      if (list.some((d) => d.documentId === id || d.parsedDocumentId === id)) {
+        await selectProject(p.id);
+        return;
+      }
+    }
+  }
+
   async function loadDocument(id, options = { skipProjectSync: false }) {
     if (!UUID_RE.test(id)) {
       setStatus('網址參數 doc 不是合法的解析結果 id。', true);
@@ -1325,6 +1340,11 @@ p > em:only-child { display: block; text-align: center; color: #6b7280; font-siz
         return;
       }
       const summary = await summaryRes.json();
+      // 從網址直接開文件（例如新版介面的「開原檔」）時，選取它所屬的專案，檔案清單與附件清單才有資料。
+      // 文件 API 不回專案（解析結果跨專案共用），所以逐一比對各專案的文件清單；從清單點進來的（skipProjectSync）不必找。
+      if (!options.skipProjectSync && !state.currentProjectId) {
+        syncProjectOf(id).catch(() => {});
+      }
       state.text = await mdRes.text();
       state.type = 'md';
       state.summary = summary;

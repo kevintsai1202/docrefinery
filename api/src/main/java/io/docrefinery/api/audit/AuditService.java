@@ -4,6 +4,7 @@ import io.docrefinery.api.settings.RuntimeSettings;
 import io.docrefinery.llm.jev.JevAnswer;
 import io.docrefinery.llm.jev.JevClient;
 import io.docrefinery.llm.jev.JevQuestion;
+import io.docrefinery.pipeline.table.audit.AuditVerifier;
 import io.docrefinery.pipeline.table.audit.SumCheck;
 import io.docrefinery.storage.audit.AuditStore;
 import io.docrefinery.storage.table.TableFactStore;
@@ -42,7 +43,7 @@ public class AuditService {
     /** 可為 null（未設定 Jev 金鑰時只做程式檢查，全部留待人工覆核）。 */
     private final JevClient jev;
     private final RuntimeSettings settings;
-    private final JsonMapper json = JsonMapper.builder().build();
+    private static final JsonMapper json = JsonMapper.builder().build();
     private final Clock clock;
 
     public AuditService(AuditStore store, TableFactStore tables, JevClient jev, RuntimeSettings settings,
@@ -54,16 +55,105 @@ public class AuditService {
         this.clock = clock;
     }
 
-    /** 排程每輪呼叫：重跑一個資料有變動的專案；有重跑回 true。 */
+    /** LLM 看原表確認（api 以截圖＋LlmGateway 實作）；null＝沒有 LLM 金鑰，不做。 */
+    @FunctionalInterface
+    public interface LlmCheck {
+        AuditVerifier.Result check(AuditStore.VerifyTarget target, AuditVerifier.Detail detail);
+    }
+
+    /** 每輪最多確認幾筆（每筆一次看圖呼叫）。 */
+    static final int VERIFY_PER_TICK = 15;
+    private LlmCheck llm;
+
+    /** 注入 LLM 看原表確認（有 LLM 金鑰時由設定注入）。 */
+    public void setLlmCheck(LlmCheck llm) {
+        this.llm = llm;
+    }
+
+    /** 排程每輪呼叫：重跑一個資料有變動的專案；都沒變動時確認一批待覆核的發現。有做事回 true。 */
     public boolean runStale() {
-        for (UUID p : store.projects()) {
+        List<UUID> projects = store.projects();
+        for (UUID p : projects) {
             String fp = store.fingerprint(p);
             if (!store.ranFingerprint(p).map(fp::equals).orElse(false)) {
                 run(p);
                 return true;
             }
         }
+        for (UUID p : projects) {
+            if (verifyPending(p) > 0) {
+                return true;
+            }
+        }
         return false;
+    }
+
+    /**
+     * LLM 看原表確認待覆核的發現（設定 audit.llm-verify；沒有 LLM 時不做）。
+     * 原表如此 → 自動排除；解析錯誤（建議值經程式驗證）或看不清楚 → 維持待覆核，建議值留給人工採用。
+     *
+     * @return 確認了幾筆
+     */
+    public int verifyPending(UUID projectId) {
+        if (llm == null || !settings.getBool("audit.llm-verify", projectId)) {
+            return 0;
+        }
+        int n = 0;
+        for (AuditStore.VerifyTarget t : store.toVerify(projectId, VERIFY_PER_TICK)) {
+            AuditStore.Finding f = t.finding();
+            AuditVerifier.Result r;
+            try {
+                r = t.objectKey() == null || t.bboxJson() == null
+                        ? new AuditVerifier.Result(AuditVerifier.Verdict.UNSURE, "原檔不是 PDF 或沒有表格位置，無法截圖", List.of())
+                        : llm.check(t, toDetail(f.detail()));
+            } catch (RuntimeException e) {
+                log.warn("稽核 LLM 確認失敗 finding={}: {}", f.id(), e.getMessage());
+                r = new AuditVerifier.Result(AuditVerifier.Verdict.UNSURE, "確認失敗：" + e.getMessage(), List.of());
+            }
+            store.verify(f.id(), r.verdict().name(), r.reason(), suggestJson(r, f.detail(), f.row(), f.col()),
+                    verifyStatus(r.verdict()), clock.instant());
+            n++;
+        }
+        if (n > 0) {
+            log.info("稽核 LLM 確認 project={} {} 筆", projectId, n);
+        }
+        return n;
+    }
+
+    /** LLM 結論 → 狀態：只有「原表如此」自動排除。 */
+    static String verifyStatus(AuditVerifier.Verdict v) {
+        return v == AuditVerifier.Verdict.SOURCE_AS_IS ? "AUTO_CLEARED" : "OPEN";
+    }
+
+    /** 發現明細 JSON → 驗證用的格子。 */
+    @SuppressWarnings("unchecked")
+    static AuditVerifier.Detail toDetail(String detailJson) {
+        Map<String, Object> d = json.readValue(detailJson, Map.class);
+        List<AuditVerifier.Detail.Part> parts = ((List<Map<String, Object>>) d.get("parts")).stream()
+                .map(p -> new AuditVerifier.Detail.Part(String.valueOf(p.get("label")), new java.math.BigDecimal(String.valueOf(p.get("value")))))
+                .toList();
+        return new AuditVerifier.Detail(String.valueOf(d.get("totalLabel")), new java.math.BigDecimal(String.valueOf(d.get("total"))), parts);
+    }
+
+    /** 建議修正對應回格子位置（合計格用發現本身的列欄）；沒有修正回 null。 */
+    @SuppressWarnings("unchecked")
+    static String suggestJson(AuditVerifier.Result r, String detailJson, int row, int col) {
+        if (r.corrections().isEmpty()) {
+            return null;
+        }
+        Map<String, Object> d = json.readValue(detailJson, Map.class);
+        List<Map<String, Object>> parts = (List<Map<String, Object>>) d.get("parts");
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (AuditVerifier.Correction c : r.corrections()) {
+            Map<String, Object> cell = new LinkedHashMap<>();
+            cell.put("label", c.label());
+            cell.put("value", c.value().toPlainString());
+            Map<String, Object> part = parts.stream().filter(p -> c.label().equals(p.get("label"))).findFirst().orElse(null);
+            cell.put("row", part == null ? row : ((Number) part.get("row")).intValue());
+            cell.put("col", part == null ? col : ((Number) part.get("col")).intValue());
+            out.add(cell);
+        }
+        return json.writeValueAsString(out);
     }
 
     /** 執行結果。 */
@@ -88,6 +178,7 @@ public class AuditService {
         }
         int n = store.replace(projectId, found, fp, refs.size(), clock.instant());
         int judged = judge(projectId);
+        verifyPending(projectId);
         log.info("稽核 project={} tables={} findings={} judged={}", projectId, refs.size(), n, judged);
         return new Result(refs.size(), n, judged);
     }

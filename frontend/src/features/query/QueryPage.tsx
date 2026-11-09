@@ -13,6 +13,7 @@ import { useHold } from '@/hooks/useHold'
 import { useReplay } from '@/hooks/useReplay'
 import { ask, getRun, recentRuns, type RunView } from '@/lib/query'
 import { cn } from '@/lib/utils'
+import { exampleQuestions } from '@/pages/AskPage'
 import { ReportView } from '@/report/ReportView'
 import { AnswerText } from './Cited'
 import { ClarifyCard } from './ClarifyCard'
@@ -105,7 +106,7 @@ export function QueryPage() {
     <div className="mx-auto max-w-7xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">查詢</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">詢問</h1>
           <p className="text-sm text-muted-foreground">用自然語言問專案文件，看資料如何被找出、串起、整理成報告。</p>
         </div>
         <ProjectSelect />
@@ -143,6 +144,15 @@ export function QueryPage() {
           {!runId && (
             <EmptyState icon={<Sparkles className="size-8" />} title="問一個問題開始">
               每個步驟都會即時顯示：找到哪些區塊、擴展到哪些文件、關聯了哪些表格與圖片，最後排成圖文報告。
+              {project && (
+                <span className="mt-4 flex flex-wrap justify-center gap-2" aria-label="可以這樣問">
+                  {exampleQuestions(project.topics).map((q) => (
+                    <button key={q} type="button" onClick={() => setQuestion(q)} className="rounded-full border bg-background px-3 py-1 text-sm hover:border-primary/50 hover:bg-muted">
+                      {q}
+                    </button>
+                  ))}
+                </span>
+              )}
             </EmptyState>
           )}
           {view && (

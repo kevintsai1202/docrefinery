@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useSearchParams } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
+import { AskPage } from '@/pages/AskPage'
 import { ComingSoon } from '@/pages/ComingSoon'
 import { ProjectsPage } from '@/pages/ProjectsPage'
 import { ProjectWorkspace } from '@/pages/ProjectWorkspace'
@@ -45,7 +46,9 @@ export default function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/projects" replace />} />
+        {/* 詢問是主功能：首頁直接進詢問（未選專案時先選） */}
+        <Route index element={<Navigate to="/ask" replace />} />
+        <Route path="ask" element={<AskPage />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/:id" element={<ProjectWorkspace />}>
           <Route index element={<Navigate to="documents" replace />} />

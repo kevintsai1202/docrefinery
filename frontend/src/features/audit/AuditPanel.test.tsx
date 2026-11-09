@@ -106,4 +106,38 @@ describe('AuditPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /立即重跑/ }))
     expect(await screen.findByText('完成：4 張表、1 筆發現、新判斷 1 筆')).toBeTruthy()
   })
+
+  it('LLM 看原表判定解析錯誤：顯示理由與建議值，按「採用修正」送出採用', async () => {
+    const llm = {
+      ...finding,
+      llmVerdict: 'PARSE_ERROR',
+      llmReason: '女應為 2',
+      llmSuggest: JSON.stringify([{ label: '女', value: '2', row: 2, col: 2 }]),
+    }
+    const calls: { url: string; method: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? 'GET' })
+        const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 })
+        if (url.includes('/cross-table')) return json([])
+        if (url.includes('/adopt')) return json({ updated: 1 })
+        return json({ run: { ran_at: '2026-11-09T00:00:00Z', tables: 4 }, counts: { OPEN: 1 }, findings: [llm] })
+      }),
+    )
+    renderPanel()
+    expect(await screen.findByText(/LLM 看原表：解析錯誤/)).toBeTruthy()
+    expect(screen.getByText('女應為 2')).toBeTruthy()
+    expect(screen.getByText('女：1 → 2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '採用修正' }))
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/audit/f1/adopt' && c.method === 'POST')).toBe(true))
+  })
+
+  it('LLM 判定原表如此：顯示說明、沒有採用按鈕', async () => {
+    const asIs = { ...finding, status: 'AUTO_CLEARED', llmVerdict: 'SOURCE_AS_IS', llmReason: '圖上數字本身就加不起來', llmSuggest: null }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.includes('/cross-table') ? [] : { run: {}, counts: {}, findings: [asIs] }), { status: 200 })))
+    renderPanel()
+    expect(await screen.findByText(/LLM 看原表：原表如此/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '採用修正' })).toBeNull()
+  })
 })

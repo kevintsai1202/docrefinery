@@ -152,6 +152,11 @@ public class SettingsRegistry {
         add("query.batch-token-limit", "查詢 agent", "分批彙整門檻",
                 "送 LLM 的內容超過此 token 數時分批：每批先抽出相關事實（保留來源編號），再彙整成回答", "立即生效",
                 SettingType.INT, true, 1000.0, 200000.0, 12000);
+        // 2026-11-10：Jev 只看得到抽出的數字，分不出解析錯誤與原表如此；留待人工的發現再請 LLM 看原表截圖確認
+        add("audit.llm-verify", "稽核", "LLM 看原表確認",
+                "留待人工覆核的加總不符，截表格圖給 LLM 逐格比對：原表本身加不起來 → 自動排除；解析錯誤 → 給出圖上的正確數字"
+                        + "（程式驗證修正後加總平衡才採信，人工按「採用修正」才寫回）（會把表格截圖送雲端模型）",
+                "下次稽核生效", SettingType.BOOLEAN, true, null, null, true);
         add("audit.cause-min-confidence", "稽核", "原因判斷信心門檻",
                 "表內合計與細項加總不符時，Jev 判斷原因（四捨五入、原表如此、本來就不是加總、解析錯誤）；"
                         + "信心低於此值或判為解析錯誤的留待人工覆核", "下次稽核生效", SettingType.DOUBLE, true, 0.0, 1.0,
