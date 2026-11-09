@@ -51,8 +51,9 @@ public class InfrastructureConfig {
         return ProfileCatalog.load(found);
     }
 
-    /** 領域設定頁（自訂領域存資料庫，建立時掛到 ProfileCatalog）。 */
+    /** 領域設定頁（自訂領域存資料庫，建立時掛到 ProfileCatalog）。設定清單啟動時就會讀自訂領域，所以要等資料表建好。 */
     @Bean
+    @org.springframework.context.annotation.DependsOn("flywayInitializer")
     io.docrefinery.api.project.DomainService domainService(ProfileCatalog catalog,
             io.docrefinery.storage.domain.DomainProfileStore store, io.docrefinery.storage.table.TableFactStore facts,
             Clock clock) {

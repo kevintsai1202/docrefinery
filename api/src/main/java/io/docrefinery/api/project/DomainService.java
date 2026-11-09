@@ -25,6 +25,8 @@ public class DomainService {
     /** 建立領域事實檢視 v_fact_<領域>（可為 null，單元測試不用） */
     private final TableFactStore facts;
     private final Clock clock;
+    /** 新增或修改後通知（設定頁登記這個領域的表格規則） */
+    private java.util.function.Consumer<DomainView> saved = v -> { };
 
     /** 設定頁顯示用：builtin＝內建不可改；baseDomain＝表格範本沿用的領域。 */
     public record DomainView(String id, String name, String description, List<TopicDefinition> seedTopics,
@@ -50,6 +52,11 @@ public class DomainService {
         catalog.useCustom(() -> store.list().stream().map(DomainService::toCustom).toList());
     }
 
+    /** 設定新增或修改後的通知。 */
+    public void onSaved(java.util.function.Consumer<DomainView> listener) {
+        this.saved = listener;
+    }
+
     /** 全部領域：內建在前。 */
     public List<DomainView> list() {
         List<DomainView> out = new ArrayList<>();
@@ -68,7 +75,9 @@ public class DomainService {
         if (facts != null) {
             facts.createDomainView(id);
         }
-        return view(id);
+        DomainView v = view(id);
+        saved.accept(v);
+        return v;
     }
 
     /** 修改自訂領域（內建不能改）。 */
@@ -80,7 +89,9 @@ public class DomainService {
             throw new NoSuchElementException("找不到領域：" + id);
         }
         save(id, in);
-        return view(id);
+        DomainView v = view(id);
+        saved.accept(v);
+        return v;
     }
 
     /** 刪除自訂領域；有專案在用時不能刪。 */

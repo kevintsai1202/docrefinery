@@ -370,11 +370,18 @@ public class SettingsRegistry {
      * 領域來自 profiles/，啟動時逐一登記。
      */
     public void addTableRules(String domainId, String domainName) {
+        addTableRules(domainId, domainName, domainId);
+    }
+
+    /**
+     * 登記領域的表格規則設定；預設值取 rulesDomain 的內建規則（自訂領域用它沿用的內建領域，null＝空規則）。
+     */
+    public void addTableRules(String domainId, String domainName, String rulesDomain) {
         String key = tableRulesKey(domainId);
         definitions.put(key, new Definition(key, "表格入庫", "表格規則：" + domainName,
                 "表格類型（列／欄標籤規則、關鍵字）、單位樣式、標籤單位字、表名樣式（JSON）。規則判斷不了的表格交給 Jev 依類型說明選擇",
                 "下次入庫生效", SettingType.JSON, true, null, null, List.of(),
-                io.docrefinery.api.table.TableRulesJson.defaultFor(domainId)));
+                io.docrefinery.api.table.TableRulesJson.defaultFor(rulesDomain == null ? domainId : rulesDomain)));
     }
 
     /** 領域表格規則的設定鍵。 */

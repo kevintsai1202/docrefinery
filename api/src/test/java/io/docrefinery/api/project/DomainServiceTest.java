@@ -68,6 +68,15 @@ class DomainServiceTest {
     }
 
     @Test
+    void 新增與修改後通知_設定頁據此登記表格規則() {
+        List<String> got = new ArrayList<>();
+        service.onSaved(v -> got.add(v.name() + "/" + v.baseDomain()));
+        String id = service.create(new DomainService.DomainInput("醫院年報", null, List.of(), "gov-statistics")).id();
+        service.update(id, new DomainService.DomainInput("醫院年度報告", null, List.of(), null));
+        assertThat(got).containsExactly("醫院年報/gov-statistics", "醫院年度報告/null");
+    }
+
+    @Test
     void 名稱必填_範本來源要是已知領域_不能和其他領域同名() {
         assertThatThrownBy(() -> service.create(new DomainService.DomainInput(" ", null, List.of(), null)))
                 .isInstanceOf(ProjectService.InvalidInputException.class);

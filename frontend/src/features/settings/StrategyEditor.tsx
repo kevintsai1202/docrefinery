@@ -24,7 +24,7 @@ import {
 const DEFAULT = '__default__'
 
 /** 表單／JSON 切換鈕。 */
-function ModeToggle({ json, onChange }: { json: boolean; onChange: (json: boolean) => void }) {
+export function ModeToggle({ json, onChange }: { json: boolean; onChange: (json: boolean) => void }) {
   return (
     <button type="button" onClick={() => onChange(!json)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">
       {json ? <LayoutList className="size-3.5" /> : <Braces className="size-3.5" />}

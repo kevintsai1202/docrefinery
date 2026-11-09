@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { DomainsPanel } from './DomainsPanel'
 import { SettingEditor } from './SettingEditor'
 import { ByTypeEditor, StrategiesEditor } from './StrategyEditor'
+import { TableRulesEditor } from './TableRulesEditor'
 
 /** 用整列寬度的表單編輯的設定（JSON 結構，直接編太複雜）。 */
 const WIDE = new Set(['retrieval.strategies', 'query.strategy-by-type'])
@@ -24,6 +25,9 @@ function WideOrInline({ setting, all, onSave, busy }: { setting: Setting; all: S
   }
   if (setting.key === 'query.strategy-by-type') {
     return <ByTypeEditor setting={setting} strategiesJson={value('retrieval.strategies')} onSave={onSave} busy={busy} />
+  }
+  if (setting.key.startsWith('table.rules.')) {
+    return <TableRulesEditor setting={setting} onSave={onSave} busy={busy} />
   }
   return <SettingEditor setting={setting} onSave={onSave} busy={busy} />
 }
@@ -177,7 +181,7 @@ export function SettingsPage() {
                 </h2>
                 <div className="divide-y rounded-2xl border bg-card">
                   {list.map((s) => (
-                    <div key={s.key} className={cn('flex flex-col gap-2 px-4 py-3', !WIDE.has(s.key) && 'sm:flex-row sm:items-center')}>
+                    <div key={s.key} className={cn('flex flex-col gap-2 px-4 py-3', !WIDE.has(s.key) && !s.key.startsWith('table.rules.') && 'sm:flex-row sm:items-center')}>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <p className="text-sm font-medium">{s.label}</p>
