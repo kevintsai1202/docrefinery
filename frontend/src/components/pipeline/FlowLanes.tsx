@@ -88,9 +88,9 @@ export function FlowLanes({
           </span>
         </motion.div>
       )}
-      <motion.ol
-        layout
-        className={cn('relative flex gap-2 overflow-x-auto p-1', collapsed ? 'h-11' : 'h-36')}
+      {/* 高度用 CSS 漸變；framer 的 layout 動畫是用縮放做過渡，文字會被拉大變形（2026-11-10 錄影發現） */}
+      <ol
+        className={cn('relative flex gap-2 overflow-x-auto p-1 transition-[height] duration-400 ease-in-out', collapsed ? 'h-11' : 'h-36')}
         aria-label="處理流程"
       >
         {lanes.map((l, i) => {
@@ -134,7 +134,7 @@ export function FlowLanes({
             </li>
           )
         })}
-      </motion.ol>
+      </ol>
       {/* 舞台：固定高度，切換關卡時版面不跳動。左邊具象場景、右邊這一關的實際資料（多時框內捲動）；都沒有時顯示說明 */}
       <AnimatePresence initial={false}>
       {!collapsed && (
