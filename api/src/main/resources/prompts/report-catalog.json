@@ -1,0 +1,260 @@
+{
+  "types": [
+    "Report",
+    "Section",
+    "Columns",
+    "Slide",
+    "Divider",
+    "Paragraph",
+    "Callout",
+    "Highlights",
+    "Quote",
+    "Steps",
+    "Footnote",
+    "KeyFigures",
+    "Delta",
+    "Gauge",
+    "Ranking",
+    "Progress",
+    "Chart",
+    "Heatmap",
+    "RegionMap",
+    "DataTable",
+    "Comparison",
+    "Timeline",
+    "Figure",
+    "SourceList"
+  ],
+  "rules": {
+    "Report": {
+      "text": [
+        "title"
+      ],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": true
+    },
+    "Section": {
+      "text": [
+        "title"
+      ],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": true
+    },
+    "Columns": {
+      "text": [],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": false
+    },
+    "Slide": {
+      "text": [],
+      "numbers": [],
+      "source": null,
+      "enums": {
+        "layout": [
+          "title",
+          "title-content",
+          "two-column",
+          "figures"
+        ],
+        "transition": [
+          "fade",
+          "slide",
+          "zoom"
+        ]
+      },
+      "llm": false
+    },
+    "Divider": {
+      "text": [],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": false
+    },
+    "Paragraph": {
+      "text": [
+        "text"
+      ],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": true
+    },
+    "Callout": {
+      "text": [
+        "text"
+      ],
+      "numbers": [],
+      "source": null,
+      "enums": {
+        "tone": [
+          "info",
+          "warn"
+        ]
+      },
+      "llm": true
+    },
+    "Highlights": {
+      "text": [],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": true
+    },
+    "Quote": {
+      "text": [
+        "text"
+      ],
+      "numbers": [],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "Steps": {
+      "text": [],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": true
+    },
+    "Footnote": {
+      "text": [
+        "text"
+      ],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": false
+    },
+    "KeyFigures": {
+      "text": [],
+      "numbers": [
+        "items[].value"
+      ],
+      "source": "items[].source",
+      "enums": {},
+      "llm": true
+    },
+    "Delta": {
+      "text": [
+        "label"
+      ],
+      "numbers": [
+        "before.value",
+        "after.value"
+      ],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "Gauge": {
+      "text": [
+        "label"
+      ],
+      "numbers": [
+        "value"
+      ],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "Ranking": {
+      "text": [
+        "title"
+      ],
+      "numbers": [
+        "items[].value"
+      ],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "Progress": {
+      "text": [
+        "title"
+      ],
+      "numbers": [
+        "items[].value"
+      ],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "Chart": {
+      "text": [
+        "title"
+      ],
+      "numbers": [
+        "series[].values[]"
+      ],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "Heatmap": {
+      "text": [
+        "title"
+      ],
+      "numbers": [
+        "values[][]"
+      ],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "RegionMap": {
+      "text": [
+        "title"
+      ],
+      "numbers": [
+        "items[].value"
+      ],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "DataTable": {
+      "text": [
+        "title"
+      ],
+      "numbers": [],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "Comparison": {
+      "text": [],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": true
+    },
+    "Timeline": {
+      "text": [],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": true
+    },
+    "Figure": {
+      "text": [],
+      "numbers": [],
+      "source": "source",
+      "enums": {},
+      "llm": true
+    },
+    "SourceList": {
+      "text": [],
+      "numbers": [],
+      "source": null,
+      "enums": {},
+      "llm": false
+    }
+  }
+}

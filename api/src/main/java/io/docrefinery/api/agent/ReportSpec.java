@@ -25,10 +25,19 @@ import tools.jackson.databind.JsonNode;
  */
 public final class ReportSpec {
 
-    /** 目錄內的元件。 */
-    static final Set<String> TYPES = Set.of("Report", "Section", "Paragraph", "KeyFigures", "Chart", "DataTable", "Figure",
-            "Callout");
-    private static final Set<String> CHART_KINDS = Set.of("line", "bar", "horizontal-bar", "stacked-bar", "pie");
+    /**
+     * 元件規則（frontend 的 catalog.ts 經 scripts/catalog-prompt.ts 產生 prompts/report-catalog.json）：
+     * 元件清單與新元件的通用驗證規則都從這裡讀，前後端以同一份定義為準。
+     */
+    // JSON 要在 CATALOG 之前初始化（靜態欄位依宣告順序）
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+    private static final JsonNode CATALOG = loadCatalog();
+    /** 目錄內的元件（24 種）。 */
+    static final Set<String> TYPES = loadTypes();
+    /** 可以有子元素的版面元件。 */
+    private static final Set<String> CONTAINERS = Set.of("Report", "Section", "Columns", "Slide");
+    private static final Set<String> CHART_KINDS = Set.of("line", "bar", "horizontal-bar", "stacked-bar", "pie", "area",
+            "combo", "waterfall");
     private static final Pattern NUMBER = Pattern.compile("-?\\d[\\d,]*(?:\\.\\d+)?");
     private static final Pattern CITE = Pattern.compile("〔(\\d+)〕");
     /** 元素數上限（避免異常輸出）。 */
@@ -104,7 +113,7 @@ public final class ReportSpec {
         List<String> children = new ArrayList<>();
         clean.put("children", children);
         out.put(key, clean);
-        if (type.equals("Report") || type.equals("Section")) {
+        if (CONTAINERS.contains(type)) {
             for (JsonNode c : el.path("children")) {
                 if (c.isString() && elements.has(c.asString())
                         && visit(c.asString(), elements, contexts, numbers, out, visiting, dropped)) {
@@ -243,10 +252,104 @@ public final class ReportSpec {
                 m.put("caption", p.path("caption").isString() ? p.get("caption").asString() : null);
             }
             default -> {
-                return null;
+                return generic(type, p, contexts, numbers);
             }
         }
         return m;
+    }
+
+    /** 讀元件規則檔。 */
+    private static JsonNode loadCatalog() {
+        try (java.io.InputStream in = ReportSpec.class.getResourceAsStream("/prompts/report-catalog.json")) {
+            if (in == null) {
+                throw new IllegalStateException("找不到 prompts/report-catalog.json（請在 frontend 執行 npx tsx scripts/catalog-prompt.ts）");
+            }
+            return JSON.readTree(in);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static Set<String> loadTypes() {
+        Set<String> t = new java.util.LinkedHashSet<>();
+        CATALOG.path("types").forEach(n -> t.add(n.asString()));
+        return Set.copyOf(t);
+    }
+
+    /**
+     * 新元件的通用驗證（依 report-catalog.json 的規則）：必填文字、列舉值、引用編號有效、
+     * 數值路徑上的每個數字都出現在引用資料中；Quote 的文字必須是引用資料的原文。不通過回 null。
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> generic(String type, JsonNode p, List<RetrievalModels.Context> contexts,
+                                               List<Set<BigDecimal>> numbers) {
+        JsonNode rule = CATALOG.path("rules").path(type);
+        if (rule.isMissingNode() || !p.isObject()) {
+            return null;
+        }
+        for (JsonNode f : rule.path("text")) {
+            if (!text(p, f.asString())) {
+                return null;
+            }
+        }
+        for (var e : rule.path("enums").properties()) {
+            boolean ok = false;
+            for (JsonNode v : e.getValue()) {
+                ok |= v.asString().equals(p.path(e.getKey()).asString(""));
+            }
+            if (!ok) {
+                return null;
+            }
+        }
+        List<Integer> src = List.of();
+        if (rule.path("source").isString()) {
+            JsonNode s = p.path(rule.path("source").asString());
+            src = s.isArray() ? sources(s, contexts) : valid(s.asInt(0), contexts) ? List.of(s.asInt()) : List.of();
+            if (src.isEmpty()) {
+                return null;
+            }
+        }
+        Set<BigDecimal> allowed = union(src, numbers);
+        for (JsonNode path : rule.path("numbers")) {
+            for (JsonNode v : at(p, path.asString())) {
+                if (v.isNull()) {
+                    continue;
+                }
+                if (!v.isNumber() || !allowed.contains(norm(v.decimalValue()))) {
+                    return null;
+                }
+            }
+        }
+        if (type.equals("Quote")) {
+            String quote = p.path("text").asString("").replaceAll("\\s+", "");
+            String original = contexts.get(src.getFirst() - 1).text().replaceAll("\\s+", "");
+            if (quote.isEmpty() || !original.contains(quote)) {
+                return null;
+            }
+        }
+        return JSON.treeToValue(p, LinkedHashMap.class);
+    }
+
+    /** 依路徑取值：`a.b`、`items[].value`（陣列每一項）、`values[][]`（二維陣列每一格）。 */
+    static List<JsonNode> at(JsonNode node, String path) {
+        List<JsonNode> cur = List.of(node);
+        for (String part : path.split("\\.")) {
+            String name = part.replace("[]", "");
+            int arrays = (part.length() - name.length()) / 2;
+            List<JsonNode> next = new ArrayList<>();
+            for (JsonNode n : cur) {
+                next.add(n.path(name));
+            }
+            for (int i = 0; i < arrays; i++) {
+                List<JsonNode> flat = new ArrayList<>();
+                for (JsonNode n : next) {
+                    n.forEach(flat::add);
+                }
+                next = flat;
+            }
+            cur = next;
+        }
+        return cur.stream().filter(n -> !n.isMissingNode()).toList();
     }
 
     /** 內文中的數字（去千分位、去尾零）。 */

@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReportComposer {
 
     /** 提示詞版本（改提示要遞增，稽核紀錄分得出來）。 */
-    static final String PROMPT_VERSION = "2";
+    static final String PROMPT_VERSION = "3";
     /** 每段資料送進提示的字元上限（報告只需要數字與標籤，不必整段長文）。 */
     private static final int MAX_CHARS_PER_SOURCE = 4000;
 
@@ -129,11 +129,11 @@ public class ReportComposer {
 
                 規則：
                 1. 只能用元件目錄中的元件；根元素必須是 Report，內容放在 Section 之下。
-                2. Chart、KeyFigures、DataTable 的每個數字都必須照抄自 source 引用的資料（可去掉千分位逗號），不得計算、換算、推估或捏造；資料中找不到的數字不要放。
+                2. 所有數字型元件（Chart、KeyFigures、DataTable、Delta、Gauge、Ranking、Progress、Heatmap、RegionMap）的每個數字都必須照抄自 source 引用的資料（可去掉千分位逗號），不得計算、換算、推估或捏造；資料中找不到的數字不要放。增減、差額、比例由畫面計算，Delta 只給前後兩期的原始數值。
                 3. 有可比較的數字時優先畫 Chart（時間趨勢、地區或類別比較、組成比例），不要直接搬原始表格；DataTable 只放回答需要的少數列欄。
                 4. Figure 只能引用標示［圖片］的資料，而且是照片、示意圖這類無法改畫成圖表的純圖；統計圖要改畫成 Chart。
                 5. Paragraph 沿用回答的內容與〔n〕引用編號，不要加入回答沒有的結論；資料限制或依據不足用 Callout。
-                6. 精簡：通常 1～3 個 Section，每個 Section 最多 1 個 Chart。
+                6. 精簡：通常 1～3 個 Section，每個 Section 最多 1 個圖表類元件（Chart、Heatmap、RegionMap）。依內容挑最適合的元件：兩期比較用 Delta、排名用 Ranking、各縣市用 RegionMap、類別×年度用 Heatmap、重點摘要用 Highlights、原文關鍵句用 Quote、兩方說法用 Comparison、依年度的事件用 Timeline。
                 7. 所有文字一律用台灣繁體中文（不得出現簡體字或中國大陸用語）；Paragraph 的文字直接照抄回答原文，不要改寫或翻譯。
 
                 元件目錄：

@@ -118,11 +118,22 @@ public final class AuditVerifier {
         Map<String, Long> counts = new java.util.HashMap<>();
         counts.merge(d.totalLabel(), 1L, Long::sum);
         d.parts().forEach(p -> counts.merge(p.label(), 1L, Long::sum));
+        // 標籤是階層路徑（「加班 > 超過限額」）時，模型常只寫最後一段：唯一對得上就換成完整標籤
+        List<Correction> resolved = new ArrayList<>();
         for (Correction f : fixes) {
-            if (counts.getOrDefault(f.label(), 0L) != 1L) {
-                return Result.unsure("建議修正的格子「" + f.label() + "」不在這筆加總裡（或標籤重複）");
+            String label = f.label();
+            if (counts.getOrDefault(label, 0L) != 1L) {
+                List<String> tail = counts.keySet().stream()
+                        .filter(k -> k.substring(k.lastIndexOf('>') + 1).strip().equals(f.label())).toList();
+                if (tail.size() != 1 || counts.get(tail.getFirst()) != 1L) {
+                    return Result.unsure("建議修正的格子「" + f.label() + "」不在這筆加總裡（或標籤重複）");
+                }
+                label = tail.getFirst();
             }
+            resolved.add(new Correction(label, f.value()));
         }
+        fixes.clear();
+        fixes.addAll(resolved);
         // 套用修正後重算
         BigDecimal total = fixed(d.totalLabel(), d.total(), fixes);
         List<BigDecimal> parts = d.parts().stream().map(p -> fixed(p.label(), p.value(), fixes)).toList();

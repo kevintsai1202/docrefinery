@@ -2,20 +2,16 @@ import { defineRegistry } from '@json-render/react'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { AlertTriangle, Info } from 'lucide-react'
-import { createContext, useContext } from 'react'
+import { useContext } from 'react'
 import { CiteChip, Cited } from '@/features/query/Cited'
-import { figures, type Source } from '@/lib/query'
+import { figures } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import { catalog } from './catalog'
+import * as Extra from './extraComponents'
+import { ReportContext } from './reportContext'
 import { ChartView } from './ChartView'
 
-/** 報告元件需要的外部資料：送進回答的來源（引用編號 → 文件、頁碼、區塊），點引用時開側邊明細。 */
-export interface ReportEnv {
-  sources: Source[]
-  onOpen: (n: number) => void
-}
-
-export const ReportContext = createContext<ReportEnv>({ sources: [], onOpen: () => {} })
+export { ReportContext, type ReportEnv } from './reportContext'
 
 /** 元件依序淡入（第一層延遲一點，營造「逐步排版」的感覺）。 */
 function Appear({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -78,6 +74,23 @@ function FigureImage({ n, caption }: { n: number; caption: string | null }) {
 /** 元件實作（json-render registry）。 */
 export const { registry } = defineRegistry(catalog, {
   components: {
+    // 2026-11-10 新增的 16 種元件（extraComponents.tsx）
+    Columns: Extra.Columns,
+    Slide: Extra.Slide,
+    Divider: Extra.Divider,
+    Highlights: Extra.Highlights,
+    Quote: Extra.Quote,
+    Steps: Extra.Steps,
+    Footnote: Extra.Footnote,
+    Delta: Extra.Delta,
+    Gauge: Extra.Gauge,
+    Ranking: Extra.Ranking,
+    Progress: Extra.Progress,
+    Heatmap: Extra.Heatmap,
+    RegionMap: Extra.RegionMap,
+    Comparison: Extra.Comparison,
+    Timeline: Extra.Timeline,
+    SourceList: Extra.SourceList,
     Report: ({ props, children }) => {
       const { sources, onOpen } = useContext(ReportContext)
       return (

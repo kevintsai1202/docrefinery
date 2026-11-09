@@ -1,10 +1,21 @@
-AVAILABLE COMPONENTS (8):
+AVAILABLE COMPONENTS (19):
 
 - Report: { title: string, summary?: string } - 報告根節點：標題與一兩句總結，子元素依序排列（Section 或其他內容）
-- Section: { title: string } - 一個段落主題，子元素為 Paragraph、Chart、KeyFigures、DataTable、Figure、Callout
+- Section: { title: string } - 一個段落主題，子元素為其他內容元件
 - Paragraph: { text: string } - 文字段落；句末以〔n〕標註依據的資料編號，數字照資料原文
-- KeyFigures: { items: Array<{ label: string, value: number, unit?: string, source: number }> } - 2～4 個關鍵數字卡；value 必須是資料〔source〕中出現的數字
-- Chart: { title: string, kind: "line" | "bar" | "horizontal-bar" | "stacked-bar" | "pie", unit?: string, categories: Array<string>, series: Array<{ name: string, values: Array<number> }>, source: Array<number> } - 重新整理資料後的圖表：時間趨勢用 line、類別比較用 bar（類別名稱長用 horizontal-bar）、組成用 stacked-bar 或 pie（只一個 series）。categories 是橫軸類別，每個 series 的 values 與 categories 一一對應；每個數值都必須出現在 source 列出的資料中
-- DataTable: { title: string, columns: Array<string>, rows: Array<Array<string>>, source: Array<number> } - 重新整理的精簡表格（只放回答需要的列與欄）；數字必須出現在 source 列出的資料中
-- Figure: { source: number, caption?: string } - 顯示原始圖片：只能引用種類為圖片（IMAGE）的資料，而且是照片、示意圖這類無法改畫成圖表的純圖
 - Callout: { tone: "info" | "warn", text: string } - 提示框：資料限制、口徑差異、依據不足等（warn）或補充說明（info）
+- Highlights: { items: Array<{ title: string, text: string }> } - 2～5 個重點條列（每點一個短標題＋一句說明，說明照回答原文並標〔n〕）
+- Quote: { text: string, source: number } - 引用原文的一句話（必須照抄資料〔source〕的原文），適合關鍵結論
+- Steps: { items: Array<{ title: string, text: string }> } - 流程或步驟（調查方法、計算方式、辦理程序），依序編號顯示
+- KeyFigures: { items: Array<{ label: string, value: number, unit?: string, source: number }> } - 2～4 個關鍵數字卡；value 必須是資料〔source〕中出現的數字
+- Delta: { label: string, before: { label: string, value: number }, after: { label: string, value: number }, unit?: string, source: number } - 前後兩期的增減（例如 112 年 26.5% → 113 年 29.1%）；before／after 的 value 都要照抄資料，增減與箭頭由畫面計算，不要自己算差額
+- Gauge: { label: string, value: number, max: number, unit?: string, source: number } - 單一比例或達成率的環形圖（例如滿意比率 74.6／100）；value 照抄資料，max 通常是 100
+- Ranking: { title: string, unit?: string, items: Array<{ label: string, value: number }>, source: Array<number> } - 排行榜（依數值由高到低排列，前三名醒目）；每個 value 都要出現在 source 資料中
+- Progress: { title: string, unit?: string, max: number, items: Array<{ label: string, value: number }>, source: Array<number> } - 多項比例條（例如各類別占比，max 通常是 100）；每個 value 都要出現在 source 資料中
+- Chart: { title: string, kind: "line" | "bar" | "horizontal-bar" | "stacked-bar" | "pie" | "area" | "combo" | "waterfall", unit?: string, categories: Array<string>, series: Array<{ name: string, values: Array<number> }>, source: Array<number> } - 重新整理資料後的圖表：時間趨勢用 line 或 area、類別比較用 bar（類別名稱長用 horizontal-bar）、組成用 stacked-bar 或 pie（只一個 series）、兩種量級不同的數列用 combo（第一個 series 畫長條、其餘畫折線右軸）、各項增減拆解用 waterfall（只一個 series，values 是各項本身的數值）。categories 是橫軸類別，每個 series 的 values 與 categories 一一對應；每個數值都必須出現在 source 列出的資料中
+- Heatmap: { title: string, unit?: string, rows: Array<string>, columns: Array<string>, values: Array<Array<number>>, source: Array<number> } - 熱度表（列×欄，例如類別×年度），顏色深淺表示數值；values[i][j] 對應 rows[i]、columns[j]，每個數值都要出現在 source 資料中
+- RegionMap: { title: string, unit?: string, items: Array<{ region: string, value: number }>, source: Array<number> } - 臺灣縣市方格地圖，依數值著色；region 用縣市名稱（臺北市、新北市…），每個 value 都要出現在 source 資料中
+- DataTable: { title: string, columns: Array<string>, rows: Array<Array<string>>, source: Array<number> } - 重新整理的精簡表格（只放回答需要的列與欄）；數字必須出現在 source 列出的資料中
+- Comparison: { left: { title: string, points: Array<string> }, right: { title: string, points: Array<string> } } - 左右兩欄對照（兩期、兩份文件、兩個群體的說法），每點一句並標〔n〕
+- Timeline: { items: Array<{ date: string, title: string, text: string }> } - 時間軸（依年度或日期排列的事件、政策、調查），text 照回答原文並標〔n〕
+- Figure: { source: number, caption?: string } - 顯示原始圖片：只能引用種類為圖片（IMAGE）的資料，而且是照片、示意圖這類無法改畫成圖表的純圖

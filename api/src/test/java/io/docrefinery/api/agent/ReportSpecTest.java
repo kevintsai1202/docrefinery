@@ -90,4 +90,41 @@ class ReportSpecTest {
         assertThat(ReportSpec.numbers("共 1,234.50 元、成長 2.1%、-3 人")).contains(
                 new java.math.BigDecimal("1234.5"), new java.math.BigDecimal("2.1"), new java.math.BigDecimal("-3"));
     }
+
+    @Test
+    void 新元件的數字也要出現在引用資料_衍生值由畫面算() {
+        ReportSpec.Result r = ReportSpec.validate(spec("""
+                "r":{"type":"Report","props":{"title":"新元件"},"children":["s"]},
+                "s":{"type":"Section","props":{"title":"數字"},"children":["d1","d2","rk","hm","hm2","q1","q2","hl"]},
+                "d1":{"type":"Delta","props":{"label":"比率","before":{"label":"高雄","value":65.4},"after":{"label":"臺北","value":71.3},"unit":"%","source":1},"children":[]},
+                "d2":{"type":"Delta","props":{"label":"捏造","before":{"label":"a","value":10},"after":{"label":"b","value":71.3},"unit":"%","source":1},"children":[]},
+                "rk":{"type":"Ranking","props":{"title":"人數","unit":"人","items":[{"label":"臺北市","value":30302},{"label":"高雄市","value":16755}],"source":[1]},"children":[]},
+                "hm":{"type":"Heatmap","props":{"title":"熱度","unit":"%","rows":["臺北市","高雄市"],"columns":["比率"],"values":[[71.3],[65.4]],"source":[1]},"children":[]},
+                "hm2":{"type":"Heatmap","props":{"title":"捏造","unit":"%","rows":["a"],"columns":["b"],"values":[[1.5]],"source":[1]},"children":[]},
+                "q1":{"type":"Quote","props":{"text":"整體下降 2.1 個百分點","source":3},"children":[]},
+                "q2":{"type":"Quote","props":{"text":"沒有這句話","source":3},"children":[]},
+                "hl":{"type":"Highlights","props":{"items":[{"title":"重點","text":"臺北市較高〔1〕"}]},"children":[]}
+                """), CONTEXTS);
+        Map<String, Object> el = elements(r);
+        assertThat(el).containsKeys("d1", "rk", "hm", "q1", "hl").doesNotContainKeys("d2", "hm2", "q2");
+    }
+
+    @Test
+    void 多欄與投影片頁的子元素繼續驗證() {
+        ReportSpec.Result r = ReportSpec.validate(spec("""
+                "r":{"type":"Report","props":{"title":"版面"},"children":["sl"]},
+                "sl":{"type":"Slide","props":{"title":"一頁","layout":"two-column","transition":"fade"},"children":["c"]},
+                "c":{"type":"Columns","props":{"count":2},"children":["p","bad"]},
+                "p":{"type":"Paragraph","props":{"text":"文字"},"children":[]},
+                "bad":{"type":"Gauge","props":{"label":"x","value":12.5,"max":100,"unit":"%","source":1},"children":[]}
+                """), CONTEXTS);
+        Map<String, Object> el = elements(r);
+        assertThat(el).containsKeys("sl", "c", "p").doesNotContainKey("bad");
+        assertThat(el.get("c").toString()).contains("p").doesNotContain("bad");
+    }
+
+    @Test
+    void 元件清單與前端產生的規則檔一致() {
+        assertThat(ReportSpec.TYPES).hasSize(24).contains("Delta", "Heatmap", "RegionMap", "Slide", "SourceList");
+    }
 }

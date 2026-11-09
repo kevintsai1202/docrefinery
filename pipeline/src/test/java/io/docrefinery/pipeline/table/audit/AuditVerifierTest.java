@@ -43,6 +43,16 @@ class AuditVerifierTest {
     }
 
     @Test
+    void 標籤是階層路徑時_只寫最後一段也認得_但要唯一() {
+        Detail nested = new Detail("加班 > 小計", d("10.0"), List.of(
+                new Detail.Part("加班 > 有補休", d("6.0")), new Detail.Part("加班 > 超過限額", d("5.0"))));
+        String out = "{\"verdict\":\"PARSE_ERROR\",\"reason\":\"x\",\"corrections\":[{\"label\":\"超過限額\",\"value\":\"4.0\"}]}";
+        Result r = AuditVerifier.evaluate(out, nested, List.of());
+        assertThat(r.verdict()).isEqualTo(Verdict.PARSE_ERROR);
+        assertThat(r.corrections()).containsExactly(new Correction("加班 > 超過限額", d("4.0")));
+    }
+
+    @Test
     void 修正後仍不平衡_降為不確定() {
         String out = "{\"verdict\":\"PARSE_ERROR\",\"reason\":\"x\",\"corrections\":[{\"label\":\"普通\",\"value\":\"24.0\"}]}";
         Result r = AuditVerifier.evaluate(out, DETAIL, List.of());

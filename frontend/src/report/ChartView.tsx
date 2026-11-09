@@ -9,7 +9,7 @@ echarts.use([BarChart, LineChart, PieChart, GridComponent, LegendComponent, Tool
 /** 報告圖表的資料（與 catalog 的 Chart props 相同）。 */
 export interface ChartProps {
   title: string
-  kind: 'line' | 'bar' | 'horizontal-bar' | 'stacked-bar' | 'pie'
+  kind: 'line' | 'bar' | 'horizontal-bar' | 'stacked-bar' | 'pie' | 'area' | 'combo' | 'waterfall'
   unit: string | null
   categories: string[]
   series: { name: string; values: (number | null)[] }[]
@@ -54,7 +54,34 @@ export function ChartView({ chart, height = 300 }: { chart: ChartProps; height?:
         ],
       }
     }
+    if (chart.kind === 'waterfall') {
+      // 瀑布圖：透明底（前面各項累計）＋本項數值；累計由畫面計算，資料只放各項本身的數值
+      const vals = (chart.series[0]?.values ?? []).map((v) => v ?? 0)
+      let acc = 0
+      const base = vals.map((v) => {
+        const b = v >= 0 ? acc : acc + v
+        acc += v
+        return b
+      })
+      return {
+        color: PALETTE,
+        tooltip: { ...tooltip, formatter: (ps: { dataIndex: number }[]) => `${chart.categories[ps[0].dataIndex]}：${vals[ps[0].dataIndex].toLocaleString()}${unit}` },
+        grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
+        xAxis: { type: 'category', data: chart.categories, axisLabel: { color: text, interval: 0, hideOverlap: true }, axisLine: { lineStyle: { color: grid } } },
+        yAxis: { type: 'value', name: chart.unit ?? '', nameTextStyle: { color: text }, axisLabel: { color: text }, splitLine: { lineStyle: { color: grid } } },
+        series: [
+          { type: 'bar', stack: 'w', itemStyle: { color: 'transparent' }, emphasis: { disabled: true }, data: base },
+          {
+            type: 'bar', stack: 'w', barMaxWidth: 40,
+            itemStyle: { borderRadius: 4, color: (p: { dataIndex: number }) => (vals[p.dataIndex] >= 0 ? PALETTE[1] : PALETTE[6]) },
+            label: { show: true, position: 'top', color: text, fontSize: 11, formatter: (p: { dataIndex: number }) => vals[p.dataIndex].toLocaleString() },
+            data: vals.map((v) => Math.abs(v)),
+          },
+        ],
+      }
+    }
     const horizontal = chart.kind === 'horizontal-bar'
+    const combo = chart.kind === 'combo'
     const category = { type: 'category', data: chart.categories, axisLabel: { color: text, interval: 0, hideOverlap: true }, axisLine: { lineStyle: { color: grid } } }
     const value = { type: 'value', name: chart.unit ?? '', nameTextStyle: { color: text }, axisLabel: { color: text }, splitLine: { lineStyle: { color: grid } } }
     return {
@@ -63,18 +90,20 @@ export function ChartView({ chart, height = 300 }: { chart: ChartProps; height?:
       legend: chart.series.length > 1 ? { top: 0, textStyle: { color: text } } : undefined,
       grid: { left: 8, right: 16, top: chart.series.length > 1 ? 36 : 16, bottom: 8, containLabel: true },
       xAxis: horizontal ? value : category,
-      yAxis: horizontal ? { ...category, inverse: true } : value,
+      // 雙軸：第一個數列（長條）用左軸，其餘（折線）用右軸
+      yAxis: horizontal ? { ...category, inverse: true } : combo ? [value, { ...value, name: '', splitLine: { show: false } }] : value,
       animationDuration: 900,
-      series: chart.series.map((s) => ({
+      series: chart.series.map((s, i) => ({
         name: s.name,
-        type: chart.kind === 'line' ? 'line' : 'bar',
+        type: chart.kind === 'line' || chart.kind === 'area' || (combo && i > 0) ? 'line' : 'bar',
+        yAxisIndex: combo && i > 0 ? 1 : 0,
         stack: chart.kind === 'stacked-bar' ? 'total' : undefined,
-        smooth: chart.kind === 'line',
+        smooth: chart.kind === 'line' || chart.kind === 'area' || combo,
         symbolSize: 7,
         barMaxWidth: 36,
         itemStyle: chart.kind === 'line' ? undefined : { borderRadius: horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0] },
-        areaStyle: chart.kind === 'line' && chart.series.length === 1 ? { opacity: 0.12 } : undefined,
-        label: chart.categories.length <= 8 && chart.kind !== 'line' && chart.kind !== 'stacked-bar'
+        areaStyle: chart.kind === 'area' ? { opacity: 0.25 } : chart.kind === 'line' && chart.series.length === 1 ? { opacity: 0.12 } : undefined,
+        label: chart.categories.length <= 8 && (chart.kind === 'bar' || chart.kind === 'horizontal-bar' || (combo && i === 0))
           ? { show: true, position: horizontal ? 'right' : 'top', color: text, fontSize: 11 } : undefined,
         data: s.values,
       })),
