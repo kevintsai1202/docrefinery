@@ -160,3 +160,9 @@ Set-Location e2e; npx playwright test 2>&1 | Tee-Object -FilePath ../logs/e2e-vi
 - MCP：`McpConfig` 組裝 `docrefinery-mcp` 的工具，伺服器由 `spring-ai-starter-mcp-server-webmvc` 提供（`/mcp`，Streamable HTTP）。`DataQueryController`、`SearchController` 改呼叫 pipeline 的 `TableDataService`、`DocumentSearchService`。
 - 公開資料字典：`RegionDictionarySync`（內政部國土測繪中心 ListCounty／ListTown1，位址在設定 `dictionary.region-source-url`）；`POST /projects/{id}/schema/sync/region/preview`、`.../apply`。行政區值為「縣市＋區名」，重名區名不加同義詞。套用時只重新對齊表格標題或欄列名含新增地名的文件（`TableFactStore.resetAlign(projectId, labels)`）；手動修改維度仍全部重新對齊。設定型別 `URL` 為單一 http(s) 網址，逗號不拆。
 - 抽樣核對：`/api/v1/projects/{id}/checks`（sample、PUT 核對、summary）。
+
+## 查詢的多份產出（2026-11-10）
+
+- `report_rendition`（V28）：提問時（AskRequest.renditions）或結果頁「加產一份」（POST /api/v1/query-runs/{id}/renditions）排入；`RenditionScheduler` 等查詢結束後認領（FOR UPDATE SKIP LOCKED），用 outcome.answer／sources 還原資料，`ReportComposer.composeWith` 照指定範本重排。指定範本填不起來就 FAILED（不改用自由版型）；`free`＝自由版型。
+- `ReportComposer` 是獨立 bean（查詢與加產共用）；查詢自動產的那份仍在 outcome.report，不進這張表。
+- e2e：`e2e/scripts/renditions.mjs <專案> <查詢> [範本名稱]`（花一次 LLM）。

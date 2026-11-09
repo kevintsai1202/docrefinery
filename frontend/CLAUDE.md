@@ -75,3 +75,4 @@ cd ..
 - 同一份報告 JSON：`src/report/slides.ts` 的 `toSlides` 切頁（標題頁；根下 Slide、Section 各一頁；零散元素合成一頁），`pageAt` 依步數只留前幾個子元素（頁內逐一出現，不需要 JSON 標 reveal）。
 - `SlideDeck.tsx` portal 到 body；`ReportEnv.mode`（slides／immersive）讓 Section、Slide 不畫卡片外框。鍵盤：←→／空白鍵翻頁、Home／End、F 全螢幕、P 列印（body 加 `deck-printing`，index.css 的 print 規則只印投影片）、Esc 關閉。
 - jsdom 沒有 IntersectionObserver：長頁的測試要 `vi.stubGlobal`。e2e：`e2e/scripts/slides.mjs <專案> <查詢>`（打開既有查詢，不花 LLM 費用）。
+- 多份產出：`features/query/Renditions.tsx`（RenditionTabs 分頁＋加產一份、TemplatePicker 也用在提問框的「輸出樣式」）。投影片／長頁按鈕播放目前分頁的版面。
