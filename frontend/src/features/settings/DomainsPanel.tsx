@@ -34,6 +34,8 @@ export function DomainsPanel() {
     onSuccess: () => {
       setDraft(null)
       void qc.invalidateQueries({ queryKey: ['domains'] })
+      // 新領域會多一組「表格規則」設定
+      void qc.invalidateQueries({ queryKey: ['settings'] })
     },
     onError: (e: Error) => setError(e.message),
   })
