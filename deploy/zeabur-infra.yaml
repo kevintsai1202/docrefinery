@@ -1,0 +1,93 @@
+# yaml-language-server: $schema=https://schema.zeabur.app/template.json
+# Docrefinery 在 Zeabur 的基礎服務（PostgreSQL+pgvector、RustFS、docling-serve）。
+# api 本身不在此檔，以 `npx zeabur@latest deploy` 直接部署（api/Dockerfile）。
+# 部署（PowerShell 7）：
+#   npx zeabur@latest template deploy -i=false -f deploy/zeabur-infra.yaml --project-id <project-id>
+apiVersion: zeabur.com/v1
+kind: Template
+metadata:
+  name: docrefinery-infra
+spec:
+  description: Docrefinery infrastructure (PostgreSQL + pgvector, RustFS, docling-serve).
+  variables: []
+  services:
+    # 主儲存：PostgreSQL 18 + pgvector 0.8.7
+    - name: postgresql
+      template: PREBUILT_V2
+      spec:
+        source:
+          image: pgvector/pgvector:0.8.7-pg18
+        ports:
+          - id: database
+            port: 5432
+            type: TCP
+        healthCheck:
+          type: TCP
+          port: database
+        volumes:
+          # PG 18 的 PGDATA 在 /var/lib/postgresql/18/docker，需掛上層目錄
+          - id: data
+            dir: /var/lib/postgresql
+        env:
+          POSTGRES_DB:
+            default: docrefinery
+            expose: true
+          POSTGRES_USER:
+            default: docrefinery
+            expose: true
+          POSTGRES_PASSWORD:
+            default: ${PASSWORD}
+            expose: true
+          POSTGRES_HOST:
+            default: ${CONTAINER_HOSTNAME}
+            expose: true
+            readonly: true
+    # 物件儲存：RustFS（S3 相容）
+    - name: rustfs
+      template: PREBUILT_V2
+      spec:
+        source:
+          image: rustfs/rustfs:1.0.4
+        ports:
+          - id: s3
+            port: 9000
+            type: HTTP
+        healthCheck:
+          type: TCP
+          port: s3
+        volumes:
+          - id: data
+            dir: /data
+        env:
+          RUSTFS_ACCESS_KEY:
+            default: docrefinery
+            expose: true
+          RUSTFS_SECRET_KEY:
+            default: ${PASSWORD}
+            expose: true
+          RUSTFS_HOST:
+            default: ${CONTAINER_HOSTNAME}
+            expose: true
+            readonly: true
+    # 解析引擎：docling-serve CPU 版（官方映像，不改原始碼）
+    - name: docling-serve
+      template: PREBUILT_V2
+      spec:
+        source:
+          image: ghcr.io/docling-project/docling-serve-cpu:latest
+        ports:
+          - id: web
+            port: 5001
+            type: HTTP
+        healthCheck:
+          type: TCP
+          port: web
+        env:
+          DOCLING_SERVE_MAX_SYNC_WAIT:
+            default: "600"
+          DOCLING_SERVE_ENABLE_UI:
+            default: "false"
+          DOCLING_HOST:
+            default: ${CONTAINER_HOSTNAME}
+            expose: true
+            readonly: true

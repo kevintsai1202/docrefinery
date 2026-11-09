@@ -54,3 +54,10 @@ Invoke-WebRequest -Uri 'https://ws.dgbas.gov.tw/001/Upload/463/relfile/11091/236
 | `dgbas-112-family-income` | 主計總處 112 年家庭收支調查報告 | https://srda.sinica.edu.tw/file/8a187054-b360-4d6f-b450-de8a7f493994 |
 | `taichung-111-family-income` | 臺中市 111 年家庭收支訪問調查報告 | 臺中市政府主計處（www.dbas.taichung.gov.tw/media/988723） |
 | `taichung-112-elderly` | 臺中市 112 年度老人生活狀況及福利需求調查（文字層僅 1 頁，近似掃描檔） | 臺中市政府研考會（rdnet.taichung.gov.tw/media/1024166） |
+
+## 公式與統計符號（`stats-formula/`，2026-11-09 下載）
+
+| 檔案 | 報告 | 來源 | 特性 |
+| --- | --- | --- | --- |
+| `bsmi-103-satisfaction.pdf` | 經濟部標準檢驗局高雄分局 103 年檢政業務滿意度問卷調查報告書（47 頁） | https://www.bsmi.gov.tw/wSite/public/Data/f1459159909892.pdf | 第 7～8 頁抽樣誤差公式（docling 認出 3 個 formula 區塊但文字為空）；p 值、Cronbach α 與 95% 信賴區間、F／t 檢定表；docling 抽出的中文正確（pypdf 解不出，非亂碼） |
+| `bsmi-103-formula-excerpt.pdf` | 上列第 7～8 頁摘錄（3 個公式），公式轉錄實測用 | 同上 | 本機 2026-11-09：3 個全部轉成 LaTeX、驗證通過 |

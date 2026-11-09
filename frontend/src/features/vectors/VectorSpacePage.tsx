@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Boxes, Search, X, ZoomIn } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useDark } from '@/hooks/useDark'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
 import { ProjectSelect } from '@/components/layout/ProjectSelect'
@@ -17,17 +18,6 @@ import { DOC_COLORS, VectorScene } from './VectorScene'
 
 /** 連結來源種類的中文。 */
 const FROM_LABEL: Record<string, string> = { TABLE: '表格', IMAGE: '圖片', TEXT: '文字段落', CHUNK: '引用', FACTS: '表格數值' }
-
-/** 目前是否深色模式。 */
-function useDark(): boolean {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
-  useEffect(() => {
-    const ob = new MutationObserver(() => setDark(document.documentElement.classList.contains('dark')))
-    ob.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => ob.disconnect()
-  }, [])
-  return dark
-}
 
 /**
  * 向量空間：專案所有切塊的 3D 分布（UMAP 降維，同主題會聚在一起，依文件上色）。

@@ -1,0 +1,31 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { FlowLanes, type FlowLane } from './FlowLanes'
+
+/** 橫向關卡：維持 e2e 依賴的結構（aria-label「處理流程」、li data-state、按鈕名稱含關卡名、aria-current）。 */
+describe('FlowLanes', () => {
+  const lanes: FlowLane[] = [
+    { key: 'parse', label: '解析', state: 'done', detail: '12 頁', durationMs: 2300, caption: '辨識文字', content: <span>內容A</span> },
+    { key: 'chunk', label: '切塊', state: 'running', caption: '切成區塊', content: <span>內容B</span> },
+    { key: 'table', label: '表格', state: 'queued', caption: '拆成事實' },
+  ]
+
+  it('顯示狀態、成果、耗時；執行中的關卡展開說明與內容', () => {
+    render(<FlowLanes lanes={lanes} />)
+    expect(screen.getByLabelText('處理流程')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((li) => li.dataset.state)).toEqual(['done', 'running', 'queued'])
+    expect(screen.getByText('12 頁')).toBeInTheDocument()
+    expect(screen.getByText('2.3 s')).toBeInTheDocument()
+    expect(screen.getByText('切成區塊')).toBeInTheDocument()
+    expect(screen.getByText('內容B')).toBeInTheDocument()
+  })
+
+  it('點關卡回呼 key，選取的關卡標 aria-current 並展開', () => {
+    const onSelect = vi.fn()
+    render(<FlowLanes lanes={lanes} selected="parse" onSelect={onSelect} />)
+    fireEvent.click(screen.getByRole('button', { name: /表格/ }))
+    expect(onSelect).toHaveBeenCalledWith('table')
+    expect(screen.getByRole('button', { name: /解析/ })).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByText('辨識文字')).toBeInTheDocument()
+  })
+})

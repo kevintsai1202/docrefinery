@@ -25,6 +25,87 @@ public final class TableNumbers {
     private TableNumbers() {
     }
 
+    /**
+     * 一格的進階解讀結果。
+     *
+     * @param value     數值（截斷值時為界限值，例如「&lt;0.1」的 0.1）
+     * @param unit      格內寫明的單位（%、‰），沒有為 null
+     * @param error     ±後的誤差，沒有為 null
+     * @param qualifier 截斷符號（&lt;、&gt;、≦、≧、&lt;=、&gt;=），沒有為 null；有值時 value 不是精確值
+     * @param note      數值後的附註記號（a、*、†、上標數字），沒有為 null
+     */
+    public record Reading(BigDecimal value, String unit, BigDecimal error, String qualifier, String note) {
+    }
+
+    /** 單一數值本體（不錨定），供組合用。 */
+    private static final String NUM = "\\(?\\s*-?\\s*(?:\\d{1,3}(?:[ ,]\\d{3})+|\\d+)(?:\\.\\d+)?\\s*\\)?";
+    /**
+     * 進階寫法：[p] [截斷符號] 數值 [×10^指數 | E指數] [%|‰] [± 誤差 [%|‰]]。
+     * 上標指數與附註記號先在 read() 前處理掉。
+     */
+    private static final Pattern READ = Pattern.compile(
+            "^(?:[pP]\\s*)?(?<q><=|>=|≦|≧|≤|≥|<|>)?\\s*(?<n>" + NUM + ")"
+                    + "(?:\\s*[×xX*·]\\s*10\\s*\\^\\s*(?<exp>[-+]?\\d+)|[eE](?<e>[-+]?\\d+))?"
+                    + "\\s*(?<u>%|‰)?"
+                    + "(?:\\s*±\\s*(?<err>\\d+(?:\\.\\d+)?)\\s*(?<u2>%|‰)?)?$");
+    /** 「10」後面的上標指數（10⁵、10⁻³）。 */
+    private static final Pattern SUP_EXP = Pattern.compile("10([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)");
+    /** 結尾的附註記號：上標數字或字母、†‡*、單一小寫字母。 */
+    private static final Pattern NOTE = Pattern.compile("^(?<body>.*?\\d[%‰]?)\\s*(?<note>[⁰¹²³⁴⁵⁶⁷⁸⁹]|[ᵃᵇᶜᵈᵉ]|[†‡*]|[a-z])$");
+    private static final String SUP_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+    private static final String SUP_LETTERS = "ᵃᵇᶜᵈᵉ";
+
+    /**
+     * 解讀一格的數值（含科學記號、%／‰、±誤差、截斷值、附註記號）；不是單一數值回傳 null。
+     * 一般數值的結果與 {@link #parse} 相同。
+     */
+    public static Reading read(String raw) {
+        String s = halfWidth(raw);
+        if (s.isEmpty() || isMissing(s)) {
+            return null;
+        }
+        // 10 後面的上標轉成 ^指數（10⁻³ → 10^-3），剩下結尾的上標才是附註
+        Matcher sup = SUP_EXP.matcher(s);
+        StringBuilder sb = new StringBuilder();
+        while (sup.find()) {
+            sup.appendReplacement(sb, "10^" + plainSuperscript(sup.group(1)));
+        }
+        sup.appendTail(sb);
+        s = sb.toString();
+        String note = null;
+        Matcher n = NOTE.matcher(s);
+        if (n.matches() && !s.matches(".*[eE][-+]?\\d+$")) {
+            note = plainSuperscript(n.group("note"));
+            s = n.group("body");
+        }
+        Matcher m = READ.matcher(s);
+        if (!m.matches()) {
+            return null;
+        }
+        BigDecimal v = parse(m.group("n"));
+        if (v == null) {
+            return null;
+        }
+        String exp = m.group("exp") != null ? m.group("exp") : m.group("e");
+        if (exp != null) {
+            v = v.scaleByPowerOfTen(Integer.parseInt(exp.replace("+", "")));
+        }
+        String unit = m.group("u") != null ? m.group("u") : m.group("u2");
+        BigDecimal err = m.group("err") == null ? null : new BigDecimal(m.group("err"));
+        return new Reading(v, unit, err, m.group("q"), note);
+    }
+
+    /** 上標數字、正負號、字母轉成一般字元。 */
+    private static String plainSuperscript(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (char c : s.toCharArray()) {
+            int d = SUP_DIGITS.indexOf(c);
+            int l = SUP_LETTERS.indexOf(c);
+            sb.append(d >= 0 ? (char) ('0' + d) : l >= 0 ? (char) ('a' + l) : c == '⁻' ? '-' : c == '⁺' ? '+' : c);
+        }
+        return sb.toString();
+    }
+
     /** 全形數字、符號轉半形，去頭尾空白。 */
     public static String halfWidth(String s) {
         if (s == null) {
@@ -59,7 +140,7 @@ public final class TableNumbers {
     /** 是否看起來是數值格（單一數值或缺值記號）。 */
     public static boolean looksNumeric(String raw) {
         String s = halfWidth(raw);
-        return !s.isEmpty() && (SINGLE.matcher(s).matches() || isMissing(s));
+        return !s.isEmpty() && (SINGLE.matcher(s).matches() || isMissing(s) || read(s) != null);
     }
 
     /**

@@ -139,12 +139,13 @@ public class QueryAgent {
                     "before", before.result().contexts().size()));
         }
         QuestionType type = choice.analysis().type();
-        if (type != QuestionType.FACT && type != QuestionType.TREND) {
-            return new Enriched(current, List.of(), "不查表格事實（" + type + "）");
-        }
         List<RetrievalModels.Context> extra = new java.util.ArrayList<>();
         List<String> notes = new java.util.ArrayList<>();
-        if (ports().actionEnabled(r.projectId(), "facts")) {
+        // 表格事實只給數字題、趨勢題；圖譜補文件與問題類型無關，由圖譜自己的觸發條件（多個地區或年度）決定
+        boolean factType = type == QuestionType.FACT || type == QuestionType.TREND;
+        if (!factType) {
+            notes.add("不查表格事實（" + type + "）");
+        } else if (ports().actionEnabled(r.projectId(), "facts")) {
             QueryAgentPorts.Facts f = step(r, "facts", "查表格事實", () -> ports().facts(r.projectId(),
                     choice.analysis().question(),
                     choice.analysis().request().answers() == null ? Map.of() : choice.analysis().request().answers()),

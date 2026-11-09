@@ -14,19 +14,12 @@ import java.util.Map;
  * <ol>
  *   <li>所有文字簡轉繁（台灣用字，沿用 OCR 的 opencc4j 規則）：LLM 排版時偶爾飄成簡體。</li>
  *   <li>Jev 一次請求平行判斷：每個 Paragraph／Callout 是否忠於已寫好的回答（不忠的拿掉）、
- *       整份報告與資料的對應度（偏低時報告開頭加提醒）、用字是否為台灣繁體（只記錄）。</li>
+ *       用字是否為台灣繁體（只記錄）。依據不另判：回答已由 {@link AnswerSupport} 逐句判斷。</li>
  * </ol>
  * 沒有 Jev 時只做簡轉繁。
  */
 public class ReportChecker {
 
-    /** 送進 Jev 的資料字元上限（同回答的對應度判斷）。 */
-    private static final int MAX_SOURCE = 30_000;
-
-    private static final JevQuestion SUPPORTED = new JevQuestion.Noul(
-            "`report` 中的每個數字、年份與敘述，是否都能在 `source` 找到明確依據？",
-            "報告的數字與敘述都直接出自資料，數值一致",
-            "報告有資料沒有的數字或敘述、數值不符，或把推論寫成事實");
     private static final JevQuestion TRADITIONAL = new JevQuestion.Noul(
             "`report` 的文字是否全部使用台灣繁體中文（沒有簡體字，也沒有中國大陸用語）？",
             "全部是繁體字與台灣常用說法",
@@ -53,7 +46,7 @@ public class ReportChecker {
      *
      * @param spec          {@link ReportSpec} 產出的版面（會就地修改）
      * @param answer        已寫好的回答
-     * @param source        編號資料全文
+     * @param source        編號資料全文（目前未使用：依據改由回答逐句判斷，保留參數以免改動呼叫端）
      * @param threshold     機率低於此值視為不通過（設定 query.min-support）
      * @param correlationId 稽核關聯 ID
      */
@@ -87,11 +80,9 @@ public class ReportChecker {
                     "段落只是 `answer` 內容的節錄或改寫，沒有新增結論或數字",
                     "段落有 `answer` 沒有的結論、數字或推論，或與 `answer` 矛盾"));
         }
-        questions.put("supported", SUPPORTED);
         questions.put("traditional", TRADITIONAL);
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("answer", answer == null ? "" : answer);
-        state.put("source", source.length() > MAX_SOURCE ? source.substring(0, MAX_SOURCE) : source);
         state.put("report", report.toString());
         state.put("paragraphs", paragraphs);
         Map<String, JevAnswer> a = jev.ask("report-quality", state, questions, correlationId);
@@ -110,19 +101,8 @@ public class ReportChecker {
             notes.add("段落都與回答不符，不採用圖文報告");
             return new Checked(null, notes);
         }
-        // 2. 整體依據偏低：報告開頭加提醒
-        double support = prob(a.get("supported"));
-        if (support < threshold) {
-            String key = "jev-support";
-            Map<String, Object> callout = new LinkedHashMap<>();
-            callout.put("type", "Callout");
-            callout.put("props", new LinkedHashMap<>(Map.of("tone", "warn",
-                    "text", "報告與資料的對應度偏低（%.2f），請核對引用的來源。".formatted(support))));
-            callout.put("children", new ArrayList<>());
-            elements.put(key, callout);
-            rootChildren.addFirst(key);
-            notes.add("報告依據偏低（%.2f）".formatted(support));
-        }
+        // 2. 依據：不在這裡另判。段落已確認忠於回答、圖表數字由 ReportSpec 比對引用資料，
+        //    回答本身的依據由 AnswerSupport 逐句判斷，偏低時查詢頁會顯示提醒（整份報告對整份資料判斷一次的分數變異太大）
         // 3. 用字（已轉繁，只記錄）
         double traditional = prob(a.get("traditional"));
         if (traditional < threshold) {

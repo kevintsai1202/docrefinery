@@ -1,5 +1,5 @@
 /** 管理介面的 API 與型別：文件、處理時間軸、切塊、向量空間、設定。 */
-import { ApiError, getJson } from '@/lib/api'
+import { ApiError, getJson, type Project, type Topic } from '@/lib/api'
 
 /** 專案內的文件。 */
 export interface DocumentRow {
@@ -154,6 +154,8 @@ export interface Domain {
   id: string
   name: string
   description: string | null
+  /** 領域預設議題（建立專案時帶入） */
+  seedTopics?: { name: string; description: string | null }[]
 }
 
 export const domains = () => getJson<Domain[]>('/api/v1/domains')
@@ -166,6 +168,23 @@ export async function createProject(name: string, domain: string | null): Promis
     body: JSON.stringify({ name, domain }),
   })
   return (await res.json()) as { id: string }
+}
+
+/** 取代專案的議題（議題內容有變時後端會重新歸類）；回傳更新後的專案。 */
+export async function saveTopics(projectId: string, topics: Topic[]): Promise<Project> {
+  const res = await send(`/api/v1/projects/${encodeURIComponent(projectId)}/topics`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(topics.map((t) => ({ name: t.name, description: t.description, source: t.source }))),
+  })
+  return (await res.json()) as Project
+}
+
+/** 依領域與已上傳文件請 AI 建議議題（不存檔；沒有 LLM 金鑰時 503）。 */
+export async function suggestTopics(projectId: string): Promise<Topic[]> {
+  const res = await send(`/api/v1/projects/${encodeURIComponent(projectId)}/topic-suggestions`, { method: 'POST' })
+  const body = (await res.json()) as { topics: { name: string; description: string | null }[] }
+  return body.topics.map((t) => ({ ...t, source: 'AI' }))
 }
 
 /** 文件的表格（清單）。 */

@@ -74,6 +74,45 @@ class ParseWorkerTest {
         verify(tx, never()).fail(any(), anyString());
     }
 
+    /** 公式轉錄：PDF 合併後、完成前呼叫一次，拿到原檔與任務 id，結果就是存進去的文件。 */
+    @Test
+    void formulaStepRunsOnMergedPdf() throws IOException {
+        byte[] content = pdf(7);
+        claim(null, 0, content);
+        List<Integer> seenPages = new ArrayList<>();
+        worker.setFormulas((doc, pdf, taskId) -> {
+            seenPages.add(doc.pageCount());
+            assertThat(pdf).isEqualTo(content);
+            assertThat(taskId).isEqualTo(ID);
+            return doc.withIssues(List.of(new io.docrefinery.core.doc.ParseIssue("formula", "x", 1)));
+        });
+
+        worker.runOnce();
+
+        assertThat(seenPages).containsExactly(7);
+        ArgumentCaptor<UnifiedDoc> merged = ArgumentCaptor.forClass(UnifiedDoc.class);
+        verify(tx).complete(eq(ID), merged.capture());
+        assertThat(merged.getValue().issues()).extracting(io.docrefinery.core.doc.ParseIssue::component)
+                .contains("formula");
+    }
+
+    /** 非 PDF 不轉錄公式（沒有可截圖的頁面）。 */
+    @Test
+    void formulaStepSkippedForNonPdf() {
+        claim(null, 0, "PK docx".getBytes(StandardCharsets.US_ASCII));
+        parser.wholeDocPages = 2;
+        List<UUID> calls = new ArrayList<>();
+        worker.setFormulas((doc, pdf, taskId) -> {
+            calls.add(taskId);
+            return doc;
+        });
+
+        worker.runOnce();
+
+        assertThat(calls).isEmpty();
+        verify(tx).complete(eq(ID), any());
+    }
+
     /** 重試：已完成 5 頁且已有 1 批，從第 6 頁續跑、批次序號接 1。 */
     @Test
     void resumesFromCompletedBatches() throws IOException {

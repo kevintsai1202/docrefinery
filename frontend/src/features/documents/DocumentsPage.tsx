@@ -1,18 +1,20 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, CheckCircle2, FileText, Loader2, UploadCloud, XCircle } from 'lucide-react'
+import { Boxes, CheckCircle2, RotateCcw, FileText, Loader2, UploadCloud, XCircle } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
 import { StatBadge } from '@/components/common/StatBadge'
 import { ProjectSelect } from '@/components/layout/ProjectSelect'
-import { Pipeline } from '@/components/pipeline/Pipeline'
+import { useReplay } from '@/hooks/useReplay'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentProject } from '@/hooks/useCurrentProject'
 import { type DocumentRow, documents, type TimelineStage, timeline, upload } from '@/lib/admin'
 import { cn } from '@/lib/utils'
 import { ChunkBrowser } from './ChunkBrowser'
-import { active, progress, toSteps } from './stages'
+import { DocFlow, MiniFlow } from './DocFlow'
+import { replayTimeline } from './docLanes'
+import { active, cardStatus } from './stages'
 
 /** 上傳中的檔案（顯示進度列）。 */
 interface Uploading {
@@ -157,8 +159,6 @@ function DropZone({ onFiles, disabled }: { onFiles: (files: File[]) => void; dis
 
 /** 文件卡：名稱、進度條、目前階段。 */
 function DocCard({ doc, stages, index, selected, onClick }: { doc: DocumentRow; stages?: TimelineStage[]; index: number; selected: boolean; onClick: () => void }) {
-  const p = progress(stages)
-  const now = stages?.find((s) => s.status === 'RUNNING') ?? stages?.find((s) => s.status === 'FAILED')
   const running = active(stages)
   return (
     <motion.button
@@ -175,12 +175,12 @@ function DocCard({ doc, stages, index, selected, onClick }: { doc: DocumentRow; 
           {doc.sourceName}
         </span>
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-        <motion.div className={cn('h-full rounded-full', now?.status === 'FAILED' ? 'bg-destructive' : 'bg-primary')} initial={{ width: 0 }} animate={{ width: `${p * 100}%` }} transition={{ duration: 0.6 }} />
+      <div className="mt-2">
+        <MiniFlow stages={stages} />
       </div>
       <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
         {running && <Loader2 className="size-3 animate-spin text-primary" />}
-        {now ? `${now.label}${now.status === 'FAILED' ? '失敗' : '中'}` : stages ? '處理完成' : '讀取中…'}
+        {cardStatus(stages)}
         <span className="ml-auto">{doc.pageCount ?? doc.totalPages} 頁・{doc.tableCount} 表</span>
       </p>
     </motion.button>
@@ -190,9 +190,11 @@ function DocCard({ doc, stages, index, selected, onClick }: { doc: DocumentRow; 
 /** 文件明細：流水線（可點階段）＋階段明細。 */
 function DocDetail({ doc, stages, projectId }: { doc: DocumentRow; stages?: TimelineStage[]; projectId: string }) {
   const [picked, setPicked] = useState<string>('index')
+  // 重播：已處理完的文件把各階段逐一重跑一次動畫
+  const replay = useReplay(stages?.length ?? 0, 3200)
   if (!stages) return <Skeleton className="h-64 rounded-2xl" />
-  const steps = toSteps(stages)
-  const stage = stages.find((s) => s.stage === picked) ?? stages[0]
+  const shown = replay.step != null ? replayTimeline(stages, replay.step) : stages
+  const stage = replay.step != null ? (shown[Math.min(replay.step, shown.length) - 1] ?? stages[0]) : (stages.find((s) => s.stage === picked) ?? stages[0])
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border bg-card p-4 shadow-xs">
@@ -205,8 +207,17 @@ function DocDetail({ doc, stages, projectId }: { doc: DocumentRow; stages?: Time
           >
             <Boxes className="size-3.5" /> 向量
           </Link>
+          {!active(stages) && (
+            <button
+              type="button"
+              onClick={() => (replay.playing ? replay.stop() : replay.start())}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs hover:bg-muted"
+            >
+              <RotateCcw className={cn('size-3.5', replay.playing && 'animate-spin')} /> {replay.playing ? '停止重播' : '重播處理過程'}
+            </button>
+          )}
         </div>
-        <Pipeline steps={steps} selected={stage.stage} onSelect={setPicked} />
+        <DocFlow stages={shown} selected={stage.stage} onSelect={(k) => { replay.stop(); setPicked(k) }} />
       </div>
       <motion.div key={stage.stage} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border bg-card p-4 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center gap-2">

@@ -47,6 +47,18 @@ public class TableConfig {
         return worker;
     }
 
+    /** 公式看圖轉 LaTeX（解析完成前）：沒有 LLM 金鑰時原樣回傳；ParseWorker 以 setter 注入。 */
+    @Bean
+    io.docrefinery.api.task.ParseWorker.FormulaStep formulaStep(
+            ObjectProvider<io.docrefinery.llm.chat.LlmGateway> gateway,
+            io.docrefinery.storage.ai.AiResultCacheStore cache, RuntimeSettings settings, Clock clock, AiProperties ai) {
+        io.docrefinery.llm.chat.LlmGateway llm = gateway.getIfAvailable();
+        if (llm == null) {
+            return (doc, pdf, taskId) -> doc;
+        }
+        return new io.docrefinery.api.task.FormulaLlmSupport(llm, cache, settings, clock, ai.llm().model());
+    }
+
     @Bean
     TableWorkerScheduler tableWorkerScheduler(TableWorker worker, RuntimeSettings settings,
                                               DocrefineryProperties props) {

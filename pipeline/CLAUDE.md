@@ -21,6 +21,8 @@ pipeline 是解析之後的**確定性**處理流程，由設定檔驅動，不�
 - `table/summary`：`TableSummaryBuilder`（程式計算表格摘要 JSON，以原表欄列為單位；列依性質分開比較：增減列另計、樣本數與標準差等輔助統計不比大小（auxiliary）、比率列另成一組（kind=percent、unit %），VERSION 變更會觸發重算）、`TableHighlighter`（LLM 只看 JSON 寫重點，Jev 檢查依據）。
 - `figure`：`FigureCaptionEnricher` 從全文抽取圖式說明配對回圖片區塊。
 - `table`：`TableExtractor`、`TableNormalizer`、`TableClassifier`、`TableNumbers`（表格抽取、一格一筆正規化、數值與期間解析、規則＋Jev 型態分類）。
+  - `TableNumbers.read`（2026-11-09）：科學記號（1.2×10⁵、1.2x10^5、3.4E-02）、格內 %／‰（格內單位優先，與欄位單位不同時記說明；‰ 上限 1000）、±誤差、截斷值（<0.1、≦、p<0.001：value 留空、valid=true）、數值後附註（a、*、†、上標數字）。誤差、附註、截斷都寫在 `issue`（不改資料表結構）。`looksNumeric` 也認這些寫法。測試 `TableNumbersReadTest`、`NormalizerSymbolsTest` 用標準寫法（樣本尚未出現）。
+- `formula/FormulaTranscriber`（2026-11-09）：公式看圖轉 LaTeX。只處理有 bbox、文字空白或不像公式（沒有 `\ ^ _ =`）的 FORMULA 區塊；`text` 存不含 `$$` 的純 LaTeX。驗證：非空／非 NONE、≤2000 字、大括號平衡、無 `$`／程式碼框、`	ext{}` 外無中文、區域文字層的數字都要出現；不通過保留原文並加 `ParseIssue("formula", …)`。
 - `table/align`：`TableCategorizer`（歸入專案表格種類）、`TableAligner`（列／欄標籤對齊標準維度值、單位倍率換算、抽離指標名稱與未匹配標籤）、`IndicatorName`（清理指標雜訊）、`LabelKey`（標籤正規化鍵）。
 - `table/audit`：`SumCheck`（稽核第一項，表內加總一致性，確定性）。列、欄兩方向，候選細項組（同層兄弟、下一層分組、各組小計、小計＋未細分、未細分＋細項）任一組加得起來就一致。不判的情況：比率／平均／複選／分數標籤、合計小於最大細項（另一方向的比率）、細項有空值、單位不同；100% 分配表略過樣本數；隱含小計（臺灣地區）會辨識。容許誤差 (細項數＋1) × 0.5 × 10^-小數位數。驗收專案實測 409 → 77 筆，多數集中在尚未跨頁合併的續表。
 - `table/query`：`IndicatorResolver`（查詢前依雙字組重疊度初篩指標候選＋Jev 是非題打分，決定自動採用或請使用者選擇）。

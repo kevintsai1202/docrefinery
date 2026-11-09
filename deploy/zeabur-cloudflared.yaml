@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://schema.zeabur.app/template.json
+# Cloudflare Tunnel 連接器：在 Zeabur 專案內跑 cloudflared，對外流量經 Cloudflare 進到 api。
+# TUNNEL_TOKEN 不寫在檔內，部署後到 Zeabur Dashboard 的變數頁填入（Cloudflare Tunnels 頁面取得）。
+# 部署（PowerShell 7）：
+#   npx zeabur@latest template deploy -i=false -f deploy/zeabur-cloudflared.yaml --project-id <project-id>
+apiVersion: zeabur.com/v1
+kind: Template
+metadata:
+  name: docrefinery-cloudflared
+spec:
+  description: Cloudflare Tunnel connector for Docrefinery.
+  variables: []
+  services:
+    - name: cloudflared
+      template: PREBUILT_V2
+      spec:
+        source:
+          image: cloudflare/cloudflared:2025.11.1
+          # token 由環境變數 TUNNEL_TOKEN 提供
+          command:
+            - cloudflared
+            - tunnel
+            - --no-autoupdate
+            - run
+        env:
+          TUNNEL_TOKEN:
+            default: ""

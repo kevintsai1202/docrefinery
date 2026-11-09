@@ -11,6 +11,20 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
 })
 
+/**
+ * 部署後舊分頁的白畫面：舊版 index 要延後載入的頁面（設定、查詢…）時，舊檔名已被新版取代而 404，
+ * React.lazy 失敗就整頁空白。Vite 在動態載入失敗時發出 vite:preloadError，這裡改成自動重新整理拿新版。
+ * 10 秒內只重整一次，避免檔案真的不存在時無限重整。
+ */
+window.addEventListener('vite:preloadError', (e) => {
+  const KEY = 'docrefinery-chunk-reload'
+  const last = Number(sessionStorage.getItem(KEY) ?? 0)
+  if (Date.now() - last < 10_000) return
+  sessionStorage.setItem(KEY, String(Date.now()))
+  e.preventDefault()
+  window.location.reload()
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

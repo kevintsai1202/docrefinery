@@ -68,18 +68,21 @@ class ReportCheckerTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void 不忠於回答的段落拿掉_依據低加提醒_用字不符記下() {
+    void 不忠於回答的段落拿掉_用字不符記下_不另判整份依據() {
         JevClient jev = mock(JevClient.class);
         when(jev.ask(eq("report-quality"), any(), any(), anyString())).thenReturn(Map.of(
                 "faithful_0", new JevAnswer.Noul(0.9), "faithful_1", new JevAnswer.Noul(0.1),
-                "supported", new JevAnswer.Noul(0.3), "traditional", new JevAnswer.Noul(0.2)));
+                "traditional", new JevAnswer.Noul(0.2)));
         ReportChecker.Checked c = new ReportChecker(jev).check(spec(), "回答", "資料", 0.5, "q");
         assertThat((List<String>) el(c.spec(), "s").get("children")).containsExactly("p1");
-        List<String> rootChildren = (List<String>) el(c.spec(), "r").get("children");
-        assertThat(rootChildren).hasSize(2);
-        assertThat(el(c.spec(), rootChildren.getFirst()).get("type")).isEqualTo("Callout");
-        assertThat(c.notes()).anyMatch(n -> n.contains("p2")).anyMatch(n -> n.contains("依據"))
-                .anyMatch(n -> n.contains("繁體"));
+        // 依據由回答逐句判斷（AnswerSupport），報告不再加「對應度偏低」提示框
+        assertThat((List<String>) el(c.spec(), "r").get("children")).hasSize(1);
+        assertThat(c.notes()).anyMatch(n -> n.contains("p2")).anyMatch(n -> n.contains("繁體"))
+                .noneMatch(n -> n.contains("依據"));
+        org.mockito.ArgumentCaptor<Map<String, io.docrefinery.llm.jev.JevQuestion>> q =
+                org.mockito.ArgumentCaptor.forClass(Map.class);
+        org.mockito.Mockito.verify(jev).ask(eq("report-quality"), any(), q.capture(), anyString());
+        assertThat(q.getValue()).doesNotContainKey("supported");
     }
 
     @Test

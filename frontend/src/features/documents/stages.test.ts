@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TimelineStage } from '@/lib/admin'
-import { active, progress, toSteps } from './stages'
+import { active, cardStatus, progress, toSteps } from './stages'
 
 const stage = (s: Partial<TimelineStage>): TimelineStage => ({ stage: 'x', label: 'x', status: 'DONE', rawStatus: '', counts: {}, startedAt: null, error: null, ...s })
 
@@ -23,5 +23,13 @@ describe('documents stages', () => {
     expect(active(stages)).toBe(true)
     expect(active([stage({ status: 'DONE' })])).toBe(false)
     expect(progress(stages)).toBe(0.75)
+  })
+
+  it('cardStatus：執行中、失敗、排隊中、完成、讀取中', () => {
+    expect(cardStatus(undefined)).toBe('讀取中…')
+    expect(cardStatus([stage({ label: '解析', status: 'RUNNING' })])).toBe('解析中')
+    expect(cardStatus([stage({ label: '解析', status: 'FAILED' })])).toBe('解析失敗')
+    expect(cardStatus([stage({ status: 'DONE' }), stage({ label: '解析', status: 'QUEUED' })])).toBe('解析排隊中')
+    expect(cardStatus([stage({ status: 'DONE' }), stage({ status: 'SKIPPED' })])).toBe('處理完成')
   })
 })

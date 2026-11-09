@@ -135,10 +135,10 @@ public final class TableNormalizer {
                     textCells++;
                     continue;
                 }
-                BigDecimal v = TableNumbers.parse(raw);
-                facts.add(v == null
+                TableNumbers.Reading rd = TableNumbers.read(raw);
+                facts.add(rd == null
                         ? fact(r, c, rowPath, colLabels.get(c), tableUnit, null, raw, false, "無法解析為單一數值")
-                        : fact(r, c, rowPath, colLabels.get(c), tableUnit, v, raw, true, null));
+                        : fact(r, c, rowPath, colLabels.get(c), tableUnit, rd, raw));
             }
         }
         facts = markMagnitudeOutliers(facts);
@@ -311,6 +311,46 @@ public final class TableNormalizer {
             }
         }
         return null;
+    }
+
+    /**
+     * 進階寫法的數值格：格內寫明的單位（%、‰）優先於標籤與表格單位，不同時記在說明；
+     * 截斷值（&lt;0.1）不是精確數，value 留空但保留原文；±誤差與附註記號寫進說明（不影響驗證）。
+     */
+    private NormalizedFact fact(int r, int c, List<String> rowPath, List<String> colPath, String tableUnit,
+                                TableNumbers.Reading rd, String raw) {
+        List<String> notes = new ArrayList<>();
+        if (rd.qualifier() != null) {
+            notes.add("截斷值 " + rd.qualifier() + rd.value().toPlainString());
+        }
+        if (rd.error() != null) {
+            notes.add("誤差 ±" + rd.error().toPlainString());
+        }
+        if (rd.note() != null) {
+            notes.add("附註 " + rd.note());
+        }
+        NormalizedFact base = fact(r, c, rowPath, colPath, tableUnit, rd.qualifier() == null ? rd.value() : null, raw,
+                true, notes.isEmpty() ? null : String.join("；", notes));
+        if (rd.unit() == null) {
+            return base;
+        }
+        String issue = base.issue();
+        if (base.unit() != null && !base.unit().strip().equals(rd.unit())) {
+            String conflict = "格內單位 " + rd.unit() + " 與欄位單位 " + base.unit().strip() + " 不同";
+            issue = issue == null ? conflict : issue + "；" + conflict;
+        }
+        // 單位改成格內寫的，再套一次該單位的合理範圍
+        boolean valid = true;
+        BigDecimal v = base.value();
+        if (v != null && "%".equals(rd.unit()) && v.abs().compareTo(BigDecimal.valueOf(100.5)) > 0) {
+            valid = false;
+            issue = "百分比超過 100";
+        } else if (v != null && "‰".equals(rd.unit()) && v.abs().compareTo(BigDecimal.valueOf(1000.5)) > 0) {
+            valid = false;
+            issue = "千分比超過 1000";
+        }
+        return new NormalizedFact(r, c, base.rowLabels(), base.colLabels(), base.period(), rd.unit(), v, raw, valid,
+                issue);
     }
 
     /** 一格的事實：單位以列、欄標籤中的單位優先，期間以列標籤優先。 */

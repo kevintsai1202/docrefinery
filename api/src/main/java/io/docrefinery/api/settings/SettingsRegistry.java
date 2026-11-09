@@ -64,6 +64,11 @@ public class SettingsRegistry {
         add("table.chart-extraction", "表格入庫", "圖表轉數據",
                 "docling 判定為長條圖、折線圖、圓餅圖的圖片，送截圖給 LLM 轉成表格入庫（會把圖片送雲端模型）", "下次表格入庫生效",
                 SettingType.BOOLEAN, true, null, null, true);
+        // 公式看圖轉 LaTeX（2026-11-09：docling 不開公式模型時公式區塊是空的）。只能全域：解析結果依檔案雜湊跨專案共用
+        add("formula.llm-extraction", "背景處理", "公式看圖轉 LaTeX",
+                "docling 認出的公式區塊，依位置截圖送 LLM 轉成 LaTeX，再以程式驗證（括號平衡、區域文字層的數字都要出現），"
+                        + "不通過保留原文並記在解析問題（會把公式截圖送雲端模型）", "下次解析生效；既有文件要重新解析",
+                SettingType.BOOLEAN, false, null, null, true);
         add("table.chart-min-class-confidence", "表格入庫", "圖表分類信心下限",
                 "docling 圖片分類信心低於此值不送（專利工程圖常以低信心被判成長條圖）", "下次表格入庫生效",
                 SettingType.DOUBLE, true, 0.0, 1.0, 0.5);

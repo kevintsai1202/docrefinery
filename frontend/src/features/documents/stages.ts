@@ -58,3 +58,18 @@ export function progress(stages: TimelineStage[] | undefined): number {
   if (!stages?.length) return 0
   return stages.filter((s) => s.status === 'DONE' || s.status === 'SKIPPED').length / stages.length
 }
+
+/**
+ * 文件卡的狀態文字：執行中的階段「〇〇中」、失敗「〇〇失敗」、還在等的「〇〇排隊中」，都沒有才是「處理完成」。
+ * 時間軸還沒載入時為「讀取中…」。
+ */
+export function cardStatus(stages: TimelineStage[] | undefined): string {
+  if (!stages) return '讀取中…'
+  const running = stages.find((s) => s.status === 'RUNNING')
+  if (running) return `${running.label}中`
+  const failed = stages.find((s) => s.status === 'FAILED')
+  if (failed) return `${failed.label}失敗`
+  const waiting = stages.find((s) => ['QUEUED', 'WAITING', 'PENDING'].includes(s.status))
+  if (waiting) return `${waiting.label}排隊中`
+  return '處理完成'
+}

@@ -9,8 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { createProject, domains } from '@/lib/admin'
-import { getJson, type Project } from '@/lib/api'
+import { createProject, domains, saveTopics } from '@/lib/admin'
+import { getJson, type Project, type Topic } from '@/lib/api'
+import { TopicsEditor } from '@/features/topics/TopicsEditor'
 
 /** 專案列表：卡片呈現名稱、領域與議題，點了進入專案工作區；右上角新增專案。 */
 export function ProjectsPage() {
@@ -78,19 +79,33 @@ export function ProjectsPage() {
   )
 }
 
-/** 新增專案：名稱＋領域（領域決定預設議題與表格種類），建立後直接進入工作區上傳文件。 */
-function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+/**
+ * 新增專案：名稱＋領域（領域決定預設議題與表格種類）＋議題（選領域後帶入預設議題，可增刪），
+ * 建立後儲存議題並直接進入工作區上傳文件。
+ */
+export function CreateProjectDialog({ open, onOpenChange, initialDomain = '' }: { open: boolean; onOpenChange: (o: boolean) => void; initialDomain?: string }) {
   const [name, setName] = useState('')
-  const [domain, setDomain] = useState<string>('')
+  const [domain, setDomain] = useState<string>(initialDomain)
+  /** 要建立的議題；null＝還沒動過，跟著領域預設。 */
+  const [picked, setPicked] = useState<Topic[] | null>(null)
   const qc = useQueryClient()
   const navigate = useNavigate()
   const list = useQuery({ queryKey: ['domains'], queryFn: domains, enabled: open })
+  /** 領域預設議題（當作建議與初始值）。 */
+  const seeds: Topic[] = (list.data?.find((d) => d.id === domain)?.seedTopics ?? []).map((t) => ({ ...t, source: 'USER' }))
+  const topics = picked ?? seeds
   const create = useMutation({
-    mutationFn: () => createProject(name.trim(), domain || null),
+    mutationFn: async () => {
+      const p = await createProject(name.trim(), domain || null)
+      // 議題分開存：建立專案的 API 只收名稱與領域
+      if (topics.length) await saveTopics(p.id, topics)
+      return p
+    },
     onSuccess: async (p) => {
       await qc.invalidateQueries({ queryKey: ['projects'] })
       onOpenChange(false)
       setName('')
+      setPicked(null)
       navigate(`/projects/${p.id}/documents`)
     },
   })
@@ -114,7 +129,13 @@ function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           </label>
           <div className="space-y-1.5 text-sm">
             <span className="font-medium">領域</span>
-            <Select value={domain} onValueChange={setDomain}>
+            <Select
+              value={domain}
+              onValueChange={(v) => {
+                setDomain(v)
+                setPicked(null)
+              }}
+            >
               <SelectTrigger className="w-full" aria-label="領域">
                 <SelectValue placeholder="選擇領域" />
               </SelectTrigger>
@@ -129,6 +150,11 @@ function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             {list.data?.find((d) => d.id === domain)?.description && (
               <p className="text-xs text-muted-foreground">{list.data.find((d) => d.id === domain)!.description}</p>
             )}
+          </div>
+          <div className="space-y-1.5 text-sm">
+            <span className="font-medium">議題</span>
+            <p className="text-xs text-muted-foreground">文件內容會歸到這些議題，查詢與摘要依議題整理；建立後可在工作區調整。</p>
+            <TopicsEditor topics={topics} onChange={setPicked} suggestions={seeds} />
           </div>
           {create.error && <p className="text-sm text-destructive">{(create.error as Error).message}</p>}
           <DialogFooter>

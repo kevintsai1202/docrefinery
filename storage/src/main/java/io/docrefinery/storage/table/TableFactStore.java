@@ -502,13 +502,24 @@ public class TableFactStore {
                 ON CONFLICT (project_id, normalized_label) DO UPDATE SET
                     occurrences = GREATEST(alignment_candidate.occurrences, EXCLUDED.occurrences),
                     raw_samples = EXCLUDED.raw_samples, updated_at = EXCLUDED.updated_at
-                """, rows.stream().map(c -> new MapSqlParameterSource()
+                """, lockOrder(rows).stream().map(c -> new MapSqlParameterSource()
                 .addValue("id", UUID.randomUUID()).addValue("project", projectId)
                 .addValue("label", truncate(c.normalizedLabel(), 200))
                 .addValue("samples", json.writeValueAsString(c.rawSamples()))
                 .addValue("group", truncate(c.groupLabel(), 200)).addValue("n", c.occurrences())
                 .addValue("now", Timestamp.from(now)))
                 .toArray(MapSqlParameterSource[]::new));
+    }
+
+    /**
+     * 批次 upsert 的取鎖順序：依（截斷後的）標籤排序。同專案多份文件同時對齊時，各交易以相同順序鎖同一批列，
+     * 不會互相等待成死結（不排序時曾發生 PessimisticLockingFailureException）。
+     */
+    static List<CandidateRow> lockOrder(List<CandidateRow> rows) {
+        return rows.stream()
+                .sorted(java.util.Comparator.comparing((CandidateRow c) -> truncate(c.normalizedLabel(), 200),
+                        java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                .toList();
     }
 
     /** 專案的待確認標籤，依次數多到少。 */

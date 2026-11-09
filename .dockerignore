@@ -1,0 +1,10 @@
+# 建置映像時排除：金鑰、建置產物、前端相依、樣本與 log
+.env
+**/.env
+**/target/
+**/node_modules/
+samples/
+logs/
+e2e/
+.git/
+*.pdf

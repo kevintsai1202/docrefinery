@@ -85,6 +85,26 @@ public class ParseWorker {
         this.ocrToTraditional = ocrToTraditional;
     }
 
+    /** 解析完成前的公式轉錄（只對 PDF；預設不處理）。 */
+    @FunctionalInterface
+    public interface FormulaStep {
+        /**
+         * @param doc    合併後的整份文件
+         * @param pdf    原檔
+         * @param taskId 解析任務 id（稽核關聯用）
+         */
+        UnifiedDoc apply(UnifiedDoc doc, byte[] pdf, java.util.UUID taskId);
+    }
+
+    /** 公式轉錄（有 LLM 時由設定注入；沒有就原樣）。 */
+    private FormulaStep formulas = (doc, pdf, taskId) -> doc;
+
+    /** 注入公式轉錄步驟（沒有 LLM 金鑰時不會有這個 bean）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFormulas(FormulaStep formulas) {
+        this.formulas = formulas;
+    }
+
     /**
      * 處理至多一筆任務。
      *
@@ -196,8 +216,16 @@ public class ParseWorker {
             List<UnifiedDoc> parts = tx.batchContents(task.id()).stream().map(UnifiedDocJson::read).toList();
             // 合併後才組圖說：專利的圖式頁與說明書的圖式說明通常在不同批次
             // 分欄偵測放最後：前面各步驟重建 Page 時不必顧及 layout
-            tx.complete(task.id(), ColumnLayout.annotate(FIGURES.enrich(UnifiedDocs.merge(parts)),
-                    columnMinHeight.getAsDouble()));
+            UnifiedDoc merged = UnifiedDocs.merge(parts);
+            if (totalPages != null) {
+                // 公式看圖轉 LaTeX（整份一次，共用一個 PDF 工作階段）；失敗不影響解析完成
+                try {
+                    merged = formulas.apply(merged, content, task.id());
+                } catch (RuntimeException e) {
+                    log.warn("任務 {} 公式轉錄略過：{}", task.id(), e.toString());
+                }
+            }
+            tx.complete(task.id(), ColumnLayout.annotate(FIGURES.enrich(merged), columnMinHeight.getAsDouble()));
             log.info("任務 {} 解析完成", task.id());
         } catch (Exception e) {
             log.warn("任務 {} 解析失敗：{}", task.id(), e.toString());

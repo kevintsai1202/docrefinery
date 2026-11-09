@@ -10,7 +10,6 @@ import io.docrefinery.mcp.agent.QueryAgentPorts;
 import io.docrefinery.mcp.agent.QueryModels.Citation;
 import io.docrefinery.mcp.agent.QueryModels.Clarification;
 import io.docrefinery.mcp.agent.QueryModels.QuestionType;
-import io.docrefinery.pipeline.digest.JevDigestJudge;
 import io.docrefinery.pipeline.retrieval.RetrievalModels;
 import io.docrefinery.pipeline.retrieval.RetrievalOptions;
 import io.docrefinery.pipeline.retrieval.RetrievalPipeline;
@@ -120,7 +119,9 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
         if (reports == null) {
             return new Report(null, "未設定 LLM，不產生圖文報告");
         }
-        return reports.compose("query:" + runId, question, answer, contexts);
+        // 回答開頭的「依據不足」提醒是給文字回答看的，不帶進報告（報告會照抄成段落）
+        String body = answer == null ? "" : answer.replaceFirst("^（依據不足[^\n]*\n+", "");
+        return reports.compose("query:" + runId, question, body, contexts);
     }
 
     /** 設定圖譜路線的資料來源。 */
@@ -406,8 +407,10 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
         }
         Double support = null;
         if (jev != null && answer != null && !answer.isBlank()) {
-            String source = sb.length() > 30_000 ? sb.substring(0, 30_000) : sb.toString();
-            support = new JevDigestJudge(jev, null).judge(answer, source).support();
+            // 逐句判斷：每句只拿它引用的資料（整份一次判斷的分數變異太大）
+            support = AnswerSupport.judge(jev, answer,
+                    n -> n >= 1 && n <= contexts.size() ? contexts.get(n - 1).text() : null, sb.toString(),
+                    "query:" + runId);
         }
         String text = answer == null ? "" : answer.strip();
         // 依據偏低（Jev 判斷回答與資料對應度低）：回答前標註，提醒使用者核對來源（設定 query.min-support）

@@ -1,15 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { History, Loader2, Search, Sparkles } from 'lucide-react'
+import { History, Loader2, RotateCcw, Search, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
 import { ProjectSelect } from '@/components/layout/ProjectSelect'
-import { Pipeline } from '@/components/pipeline/Pipeline'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentProject } from '@/hooks/useCurrentProject'
 import { useEventStream } from '@/hooks/useEventStream'
+import { useReplay } from '@/hooks/useReplay'
 import { ask, getRun, recentRuns, type RunView } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import { ReportView } from '@/report/ReportView'
@@ -17,6 +17,8 @@ import { AnswerText } from './Cited'
 import { ClarifyCard } from './ClarifyCard'
 import { type StageKey, stages } from './flow'
 import { RelatedPanel, SourceDrawer } from './RelatedPanel'
+import { expandFocus, replayExpanding, replayFrames, replayView } from './lanes'
+import { QueryFlow } from './QueryFlow'
 import { StageDetail } from './StageDetail'
 
 /**
@@ -38,16 +40,23 @@ export function QueryPage() {
     runId && initial.data?.run.status === 'RUNNING' ? `/api/v1/query-runs/${runId}/events` : null,
     'run',
   )
-  const view: RunView | null = live.data && live.data.run.id === runId ? live.data : (initial.data ?? null)
+  const full: RunView | null = live.data && live.data.run.id === runId ? live.data : (initial.data ?? null)
+  // 重播：把已完成的查詢還原成逐步進行的樣子，畫面與即時查詢同一套
+  const replay = useReplay(full ? replayFrames(full) : 0, 3000)
+  const view: RunView | null = full && replay.step != null ? replayView(full, replay.step) : full
   const running = view?.run.status === 'RUNNING'
-  const pipeline = useMemo(() => stages(view), [view])
+  const expanding = full != null && replay.step != null && replayExpanding(full, replay.step)
+  const pipeline = useMemo(() => (expanding ? expandFocus(stages(view)) : stages(view)), [view, expanding])
   // 沒手動選階段時，自動跟著目前執行中的階段（結束後停在最後完成的）
   const auto = (pipeline.find((p) => p.state === 'running') ?? [...pipeline].reverse().find((p) => p.state === 'done'))?.key as StageKey | undefined
-  const stage = picked ?? auto ?? 'analyze'
+  const stage = (replay.playing ? auto : picked ?? auto) ?? 'analyze'
 
   useEffect(() => {
-    if (view && view.run.status !== 'RUNNING') qc.invalidateQueries({ queryKey: ['runs', project?.id] })
-  }, [view?.run.status, project?.id, qc, view])
+    if (full && full.run.status !== 'RUNNING') qc.invalidateQueries({ queryKey: ['runs', project?.id] })
+  }, [full?.run.status, project?.id, qc, full])
+  // 換查詢就停止重播
+  const stopReplay = replay.stop
+  useEffect(() => stopReplay(), [runId, stopReplay])
 
   const history = useQuery({ queryKey: ['runs', project?.id], queryFn: () => recentRuns(project!.id), enabled: Boolean(project) })
 
@@ -129,7 +138,16 @@ export function QueryPage() {
                 <p className="text-lg font-medium">{view.run.question}</p>
               </motion.div>
               <section className={cn('rounded-2xl border bg-card p-4 shadow-xs', running && 'ring-1 ring-primary/30')}>
-                <Pipeline steps={pipeline} selected={stage} onSelect={(k) => setPicked(k as StageKey)} />
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-medium text-muted-foreground">RAG 處理過程</h2>
+                  {full && full.run.status !== 'RUNNING' && full.steps.length > 0 && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => (replay.playing ? replay.stop() : (setPicked(null), replay.start()))}>
+                      <RotateCcw className={cn('size-3.5', replay.playing && 'animate-spin')} />
+                      {replay.playing ? '停止重播' : '重播過程'}
+                    </Button>
+                  )}
+                </div>
+                <QueryFlow view={view} expanding={expanding} selected={replay.playing ? undefined : stage} onSelect={(k) => { replay.stop(); setPicked(k) }} />
                 <div className="mt-4 border-t pt-4">
                   <StageDetail stage={stage} view={view} />
                 </div>

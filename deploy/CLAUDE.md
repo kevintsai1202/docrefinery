@@ -54,7 +54,38 @@ docker compose -f deploy/docker-compose.yml up -d
 - 需要 NVIDIA GPU（vLLM VLM 後端），本機只有 Intel Arc 內顯，無法執行。
 - 目前只維護 adapter 與單元測試（見 [../adapters/CLAUDE.md](../adapters/CLAUDE.md)）；compose 區塊保留註解，附有 GPU 主機的建置指令。
 
+## Zeabur 部署（Wonder Mesh 主機）
+
+- Project ID：`6af1220a222c7151f7abfe26`（docrefinery，server-69eeeb93f5343e60f36375c2）
+- api Service ID：`6af12303222c7151f7abfe7c`（根目錄 `Dockerfile` 直接部署）
+- 基礎服務由 [zeabur-infra.yaml](zeabur-infra.yaml) 建立：postgresql、rustfs、docling-serve
+- 重新部署 api（PowerShell 7，專案根目錄）：
+
+```powershell
+npx zeabur@latest deploy --project-id 6af1220a222c7151f7abfe26 --service-id 6af12303222c7151f7abfe7c --json -i=false
+```
+
+- api 環境變數：.env 的金鑰（含 `RERANK_MODEL`；.env 最後一行沒換行時逐行讀取會漏掉）、`SPRING_DATASOURCE_URL`、`DOCREFINERY_S3_ENDPOINT`、`DOCREFINERY_DOCLING_BASE_URL`（以 `${POSTGRESQL_HOST}` 等服務主機變數組成）。
+- Wonder Mesh 主機不能用 CLI 綁網域（`WONDER_MESH_SERVER_REQUIRES_GATEWAY`），改用 Cloudflare Tunnel 對外。
+- api 在 Zeabur 宣告的埠是 8080，`SERVER_PORT` 設為 8080（本機開發仍是 8090）。
+- 對外網址：`https://docrefinery.aibidding.tw/app/`，經 Cloudflare Tunnel `zeabur-docrefinery`：
+  - 連接器是專案內的 `cloudflared` 服務（`6af133abfae052d27224fcdb`，[zeabur-cloudflared.yaml](zeabur-cloudflared.yaml)），`TUNNEL_TOKEN` 在 Zeabur 變數頁設定，不進版控。
+  - Wonder Mesh 擋 QUIC（UDP 7844），須設 `TUNNEL_TRANSPORT_PROTOCOL=http2`。
+  - 路由 `docrefinery.aibidding.tw` → `http://service-6af12303222c7151f7abfe7c:8080`。
+
 ## 注意
 
 - C:、D: 剩餘空間各約 20 GB（2026-11-06），拉新映像前先確認空間。
 - 容器操作前先 `docker ps` 確認沒有埠衝突。
+
+## 示範專案與影片素材（2026-11-09）
+
+- 線上示範專案「勞動統計示範」：`81601471-3a1c-4aa7-be1d-09b5134339a7`（4 份勞動統計摘錄：mol-112／113 勞工生活、113 性別勞動、113 青年就業；議題在新增專案時帶入領域預設）。舊的「113 年勞動統計示範」`209e5be2-…` 為第一版錄影用，可刪。
+- 錄影腳本在 `e2e/scripts/demo/`（Playwright 1080p 錄影＋關鍵畫面截圖，輸出到 `logs/demo/`）：
+
+```powershell
+cd e2e
+node scripts/demo/01-upload.mjs "專案名稱" ..\samples\raw\gov\a.pdf ..\samples\raw\gov\b.pdf   # 建專案＋上傳
+node scripts/demo/wait-done.mjs <專案 id>                                                   # 等處理完成
+node scripts/demo/02-tour.mjs <專案 id>                                                     # 02～08 各功能段落
+```

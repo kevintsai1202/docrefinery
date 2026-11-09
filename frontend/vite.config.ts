@@ -4,10 +4,14 @@ import react from '@vitejs/plugin-react'
 import { type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-/** 只在建置輸出加 CSP（開發伺服器會注入行內腳本，加了會擋掉熱更新）。 */
+/**
+ * 只在建置輸出加 CSP（開發伺服器會注入行內腳本，加了會擋掉熱更新）。
+ * 允許 Cloudflare Web Analytics：Cloudflare 代理時自動插入 static.cloudflareinsights.com 的 beacon，
+ * beacon 回報到 cloudflareinsights.com（或同網域 /cdn-cgi/rum）。
+ */
 const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-  "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'"
+  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+  "font-src 'self'; connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'self'"
 function cspOnBuild(): Plugin {
   return {
     name: 'docrefinery-csp',
@@ -33,11 +37,10 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    proxy: {
-      '/api': 'http://localhost:8090',
-      '/projects': 'http://localhost:8090',
-      '/viewer': 'http://localhost:8090',
-    },
+    // 代理目標預設本機 api；設 API_TARGET（例如線上網址）可直接看線上資料
+    proxy: Object.fromEntries(
+      ['/api', '/projects', '/viewer'].map((k) => [k, { target: process.env.API_TARGET ?? 'http://localhost:8090', changeOrigin: true }]),
+    ),
   },
   test: {
     environment: 'jsdom',

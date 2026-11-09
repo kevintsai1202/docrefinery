@@ -9,7 +9,7 @@
 
 ## 版本（2026-11-09 由 npm 安裝時決定）
 
-React 19.3、Vite 8.3、TypeScript 7.0、three 0.187＋@react-three/fiber 9＋drei 10、echarts、@json-render/core＋react 0.22、zod、Tailwind CSS 4.3（`@tailwindcss/vite`，CSS-first，沒有 tailwind.config）、shadcn/ui（radix-nova 預設，元件在 `src/components/ui/`，以 `npx shadcn@latest add <名稱>` 加入）、framer-motion 14、TanStack Query 5、react-router 8、lucide-react、Vitest 5 + Testing Library。
+React 19.3、Vite 8.3、TypeScript 7.0、three 0.187＋@react-three/fiber 9＋drei 10、d3-force-3d 3.0.6（MIT，圖譜排版）、echarts、@json-render/core＋react 0.22、zod、Tailwind CSS 4.3（`@tailwindcss/vite`，CSS-first，沒有 tailwind.config）、shadcn/ui（radix-nova 預設，元件在 `src/components/ui/`，以 `npx shadcn@latest add <名稱>` 加入）、framer-motion 14、TanStack Query 5、react-router 8、lucide-react、Vitest 5 + Testing Library。
 
 ## 指令（PowerShell 7，於專案根目錄）
 
@@ -34,15 +34,17 @@ cd ..
 
 | 路徑 | 內容 | 主要檔案 |
 | --- | --- | --- |
-| `/app/projects` | 專案卡片（點了進工作區）；「新增專案」對話框（名稱＋領域） | `pages/ProjectsPage.tsx` |
-| `/app/projects/:id` | 專案工作區：標頭切換專案，分頁「文件／向量空間／查詢」；各分頁用 `useCurrentProject`（路徑 id 優先，其次 `?project=`） | `pages/ProjectWorkspace.tsx` |
-| `…/:id/documents` | 拖放上傳；文件進度條；選文件看 8 步處理流水線，點「切塊與向量索引」瀏覽切塊；文件標題旁「向量」到向量空間並聚焦該文件 | `features/documents/` |
+| `/app/projects` | 專案卡片（點了進工作區）；「新增專案」對話框（名稱＋領域＋議題：選領域後帶入預設議題，可增刪） | `pages/ProjectsPage.tsx`、`features/topics/` |
+| `/app/projects/:id` | 專案工作區：標頭切換專案、「議題 N」按鈕（編輯議題、AI 建議，儲存後後端重新歸類），分頁「文件／向量空間／查詢／圖譜／稽核」；各分頁用 `useCurrentProject`（路徑 id 優先，其次 `?project=`） | `pages/ProjectWorkspace.tsx` |
+| `…/:id/documents` | 拖放上傳；文件進度條；文件卡上是分段迷你進度（執行中那段有流光）；選文件看 8 關橫向處理動畫（`DocFlow`：每關白話說明＋依實際數量的方塊——頁面亮起、區塊縮成向量點、摘要打勾、表格拆成列），已完成的可「重播處理過程」；點「切塊與向量索引」瀏覽切塊；文件標題旁「向量」到向量空間並聚焦該文件 | `features/documents/` |
 | `…/:id/vectors` | 專案切塊的 3D 點雲（UMAP，依文件上色），`?doc=` 聚焦一份文件（其他變淡、座標不變），點選後右側顯示切塊內容與 k 近鄰；`?chunk=` 可分享 | `features/vectors/`（react-three-fiber） |
-| `…/:id/query` | 查詢流水線每步明細動畫；反問用選項卡片；結果是圖文報告＋關聯資料；點引用先看來源內容（切塊、表格、圖片或送進回答的文字），最後才是開原檔；`?run=` 可分享 | `features/query/`、`report/` |
-| `/app/documents`、`/vectors`、`/query` | 舊網址，帶 `?project=` 時轉到工作區對應分頁 | `App.tsx` `LegacyRedirect` |
+| `…/:id/query` | RAG 過程是 7 關橫向動畫（`QueryFlow`：每關一句白話說明，用 steps 裡的實際資料——區塊依分數飛入、被篩掉的劃線淡出、文件卡飛入、事實與圖譜連線、碎片匯聚成段落、長條長出），結束後可「重播過程」（`replayView` 把紀錄還原成第 k 格，與即時同一套邏輯；擴展來源與檢索同一後端步驟，重播時另給一格）；反問用選項卡片；結果是圖文報告＋關聯資料；點引用先看來源內容（切塊、表格、圖片或送進回答的文字），最後才是開原檔；`?run=` 可分享 | `features/query/`、`report/` |
+| `…/:id/graph` | 圖譜 3D 力導向圖；上方列出專案議題，點了聚焦（議題＋文件＋子項突顯，其他變淡），右側依種類列子項可勾選查數值；種類開關旁「只看」按鈕；切換只在前端過濾、座標固定（`layoutGraph` pinned），不重新抓資料、不重播散開動畫（`d3-force-3d` 排版、固定亂數種子，react-three-fiber 繪製，依種類上色、連線越多越大）；種類開關（表格預設關）、搜尋節點並加入圖中、點節點看內容與相連節點、勾選地區／指標／年度後「查數值」、重建圖譜 | `features/graph/`、`lib/insight.ts` |
+| `…/:id/audit` | 稽核：表內加總一致性（狀態篩選、每頁 50 筆分頁（後端一次回全部，前端切頁）、展開細項、原因判斷、確認錯誤／排除／改回待覆核、立即重跑）與跨表數值差異 | `features/audit/`、`lib/insight.ts` |
+| `/app/documents`、`/vectors`、`/query`、`/graph`、`/audit` | 舊網址與左側導覽的圖譜、稽核：轉到工作區對應分頁（`?project=` 優先，否則記住的或第一個專案） | `App.tsx` `LegacyRedirect` |
 | `/app/settings` | 5 大類＋金鑰與模型；檢索策略與問題類型對應用表單（`StrategyEditor`，可切回 JSON，存檔保留表單不認得的欄位）；開關、下拉、滑桿即時儲存，數字文字雙擊編輯，清單用標籤；全域／專案範圍切換、還原、儲存後可復原 | `features/settings/` |
 
-圖譜、稽核暫時連到舊版頁面。較重的頁面（查詢、向量空間）以 `React.lazy` 延後載入。
+較重的頁面（查詢、向量空間、圖譜、稽核）以 `React.lazy` 延後載入。e2e：`e2e/scripts/insight-tabs.mjs`（圖譜與稽核分頁）、`e2e/scripts/flow-anim.mjs`（重播查詢與文件處理動畫並逐格截圖）。開發伺服器可設 `$env:API_TARGET='https://docrefinery.aibidding.tw'` 代理到線上資料。
 
 ## 圖文報告（json-render）
 
@@ -54,9 +56,13 @@ cd ..
 ## 慣例與陷阱
 
 - 路徑別名 `@/` → `src/`。TypeScript 7 已移除 `baseUrl`，只用 `paths`。
+- **部署後舊分頁白畫面**：舊 index 延後載入的頁面檔名已換掉而 404，React.lazy 失敗整頁空白。`main.tsx` 監聽 `vite:preloadError` 自動重整一次（10 秒防護）；e2e `scripts/settings-nav.mjs` 模擬（要對建置成品跑，開發伺服器沒有分檔）。
 - 後端 SSE 是**具名事件**（時間軸 `timeline`、查詢 `run`、結束 `done`），`EventSource.onmessage` 收不到；用 `src/hooks/useEventStream.ts`（逐一 addEventListener，收到 done 關閉）。
 - `vite.config.ts` 從 `vitest/config` 匯入 `defineConfig`（才認得 `test` 區塊）。
 - 動畫用 `animate` 不用 `whileInView`：整頁截圖與列印不會捲動，沒進入視窗的內容會一直透明。
 - `spring-boot:run` 讀 `api/target/classes`；只改前端時 `npm run build` 後要把 `static/app` 複製到 `target/classes/static/app`（或重跑 `mvn -pl api install`），VS Code Java 外掛有時會刪掉 target 裡的檔案。
 - 測試未開 vitest globals，`src/test/setup.ts` 手動在每個測試後 `cleanup()`，否則前一個測試的 DOM 會殘留。
-- 共用元件：`Pipeline`（步驟流水線，執行中有脈動與流動光點）、`ExpandableCard`（預設收合、高度動畫）、`StatBadge`、`EmptyState`；shadcn 的 `Sheet` 當側邊抽屜。
+- `LegacyRedirect` 不可用 `useCurrentProject`：它會補寫 `?project=` 到網址，與轉址互相卡住（停在 `/app/graph?project=`）。
+- d3-force-3d 沒附型別，宣告在 `src/types/d3-force-3d.d.ts`（只含用到的部分）。
+- 具象場景 `components/pipeline/scenes.tsx`（SVG＋framer-motion，執行中循環、完成播一次）：上傳、解析掃描、文件裂成小塊→向量點、摘要打勾、議題籃子、表格列→事實→資料庫、跨文件對齊、查詢的向量點雲檢索；焦點關卡的 `scene` 顯示在關卡列下方的全寬舞台（關卡太窄放不下）。
+- 共用元件：`FlowLanes`（橫向關卡：焦點關卡放寬展開說明與資料、執行中有掃描光、背景 canvas 向量粒子；維持 aria-label「處理流程」、li data-state、aria-current 給 e2e 用）、`useReplay`（重播計時）、`Pipeline`（舊的節點流水線，目前只剩 `StepState` 型別被引用）、`ExpandableCard`（預設收合、高度動畫）、`StatBadge`、`EmptyState`；shadcn 的 `Sheet` 當側邊抽屜。

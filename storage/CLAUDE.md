@@ -76,3 +76,7 @@ V4 也在 `parsed_document` 加了索引狀態：`index_status`（PENDING → IN
 - **專案種類與維度定義（V12，`ProjectSchemaStore`）**：以 `(project_id, code)` 為穩定鍵 upsert（保留 id），刪除明確處理，每項變動寫入 `project_schema_audit`。
 - **維度對齊與指標（V13、V14，`TableFactStore`）**：`document.align_status` 狀態機 PENDING → ALIGNING → ALIGNED／FAILED（表格已 EXTRACTED 才領取）。對齊結果寫入 `doc_table.category_code` 與 `table_fact` 的 `dimensions`（JSONB）、`is_total`、`std_value`、`std_unit`、`indicator`（V14）。專案定義或字典修改時呼叫 `resetAlign(projectId)` 重設為 PENDING 並清除未處理的 `alignment_candidate`。
 - **檢視與結構化查詢（`FactQueryStore`）**：通用檢視 `v_table_fact`（V13、V14 重建，攤平標籤並帶出 `category_code`、`dimensions`、`indicator`、`std_value` 等）；`v_fact_<領域>` 由 api 啟動時依領域設定建立（`TableFactStore.createDomainView`，領域代號限小寫英數與連字號）。`FactQueryStore` 只接受結構化條件並以白名單檢查維度代碼，彙總查詢一律強制依 `indicator, std_unit` 分組；注意不要在 SQL 中使用 jsonb 的 `?` 運算子（會被 JDBC 當成參數佔位，改用 `dimensions -> :k IS NOT NULL`）。
+
+## 對齊候選標籤的寫入順序（2026-11-09）
+
+- `TableFactStore.upsertCandidates` 批次 upsert 前依標籤排序（`lockOrder`）。同專案多份文件同時對齊時，不排序會以不同順序鎖同一批 `alignment_candidate` 列而死結（線上曾發生 PessimisticLockingFailureException，該文件對齊標記 FAILED 且不會自動重試）。

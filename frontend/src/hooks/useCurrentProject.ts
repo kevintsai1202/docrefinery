@@ -5,7 +5,8 @@ import { getJson, type Project } from '@/lib/api'
 
 const KEY = 'docrefinery.project'
 
-function remembered(): string | null {
+/** 記住的專案 id（localStorage；無法讀取時為 null）。 */
+export function remembered(): string | null {
   try {
     return localStorage.getItem(KEY)
   } catch {

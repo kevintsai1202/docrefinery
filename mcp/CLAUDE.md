@@ -24,3 +24,7 @@ mvn -pl mcp -am clean test 2>&1 | Tee-Object -FilePath logs/mvn-mcp.log
 - 工具名稱是對外契約（外部 AI 依名稱呼叫），改名要同步改 `DocrefineryToolsTest.toolNamesAreStable`。
 - 工具說明要寫清楚使用順序與限制（例如分數接近時先問使用者、數字以 query_table_facts 為準）。
 - LLM 呼叫工具時的參數與回傳由 llm 的 `AuditingChatModel` 遮罩並記錄稽核。
+
+## 查詢 agent 的補資料步驟（2026-11-09）
+
+- `QueryAgent.enrich`：查表格事實只給 FACT／TREND 題；圖譜補代表文件與問題類型無關，由 `GraphCoverage` 的觸發條件（問題提到多個地區或年度）決定。原本整段被問題類型擋掉，比較題（Jev 常判成 SECTION）的「關聯資料」一律略過。測試 `QueryAgentEnrichTest`。
