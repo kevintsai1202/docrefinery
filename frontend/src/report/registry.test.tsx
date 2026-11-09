@@ -11,7 +11,7 @@ vi.mock('./ChartView', () => ({ ChartView: ({ chart }: { chart: { title: string 
 
 /** 每種元件一個元素，全部掛在 Report 下（Columns、Slide 內再放子元素）。 */
 const elements: Record<string, { type: string; props: Record<string, unknown>; children: string[] }> = {
-  root: { type: 'Report', props: { title: '整合測試報告', summary: '摘要〔1〕' }, children: ['sec', 'cols', 'slide', 'div', 'src'] },
+  root: { type: 'Report', props: { title: '整合測試報告', summary: '摘要〔1〕', template: 'two-period', templateName: '兩期比較' }, children: ['sec', 'cols', 'slide', 'div', 'src'] },
   sec: { type: 'Section', props: { title: '段落' }, children: ['para', 'call', 'hl', 'quote', 'steps', 'foot', 'kf', 'delta', 'gauge', 'rank', 'prog', 'chart', 'heat', 'map', 'table', 'cmp', 'tl', 'fig'] },
   cols: { type: 'Columns', props: { count: 2 }, children: [] },
   slide: { type: 'Slide', props: { title: '投影片頁', layout: 'title-content', transition: 'fade' }, children: [] },
@@ -50,6 +50,7 @@ describe('報告元件渲染', () => {
       </QueryClientProvider>,
     )
     expect(screen.queryByText('壞掉了')).toBeNull()
+    expect(screen.getByText('版型：兩期比較')).toBeTruthy()
     for (const t of ['整合測試報告', '投影片頁', '重點一', '原文引述', '步驟一', '註：四捨五入', '比率環', '排行', '比例條', '圖表：瀑布', '熱度表', '縣市地圖', '左邊', '事件二', '資料來源']) {
       expect(screen.getAllByText(t).length, t).toBeGreaterThan(0)
     }

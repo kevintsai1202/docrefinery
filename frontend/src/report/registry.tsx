@@ -96,7 +96,14 @@ export const { registry } = defineRegistry(catalog, {
       return (
         <article className="space-y-6">
           <header className="space-y-2">
-            <h2 className="text-xl font-semibold tracking-tight">{props.title}</h2>
+            <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
+              {props.title}
+              {props.templateName && (
+                <span className="rounded-full border border-primary/40 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary" title={`樣板：${props.template ?? ''}`}>
+                  版型：{props.templateName}
+                </span>
+              )}
+            </h2>
             {props.summary && (
               <p className="rounded-xl border-l-4 border-primary bg-primary/5 px-4 py-3 leading-relaxed">
                 <Cited text={props.summary} sources={sources} onOpen={onOpen} />

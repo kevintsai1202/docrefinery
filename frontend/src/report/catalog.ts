@@ -21,8 +21,14 @@ const unit = z.string().nullable()
 const components = {
   // ───── 版面 ─────
   Report: {
-    props: z.object({ title: z.string(), summary: z.string().nullable() }),
-    description: '報告根節點：標題與一兩句總結，子元素依序排列（Section 或其他內容）',
+    props: z.object({
+      title: z.string(),
+      summary: z.string().nullable(),
+      /** 用了哪個樣板（後端在驗證後填入，LLM 不用寫） */
+      template: z.string().nullable().optional(),
+      templateName: z.string().nullable().optional(),
+    }),
+    description: '報告根節點：標題與一兩句總結，子元素依序排列（Section 或其他內容）；template、templateName 不用填',
   },
   Section: {
     props: z.object({ title: z.string() }),

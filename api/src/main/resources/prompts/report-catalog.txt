@@ -1,6 +1,6 @@
 AVAILABLE COMPONENTS (19):
 
-- Report: { title: string, summary?: string } - 報告根節點：標題與一兩句總結，子元素依序排列（Section 或其他內容）
+- Report: { title: string, summary?: string, template?: string, templateName?: string } - 報告根節點：標題與一兩句總結，子元素依序排列（Section 或其他內容）；template、templateName 不用填
 - Section: { title: string } - 一個段落主題，子元素為其他內容元件
 - Paragraph: { text: string } - 文字段落；句末以〔n〕標註依據的資料編號，數字照資料原文
 - Callout: { tone: "info" | "warn", text: string } - 提示框：資料限制、口徑差異、依據不足等（warn）或補充說明（info）

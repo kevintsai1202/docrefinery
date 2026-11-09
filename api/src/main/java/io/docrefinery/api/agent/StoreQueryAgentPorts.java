@@ -114,14 +114,14 @@ public class StoreQueryAgentPorts implements QueryAgentPorts {
     }
 
     @Override
-    public Report report(UUID runId, UUID projectId, String question, String answer,
+    public Report report(UUID runId, UUID projectId, String question, String questionType, String answer,
                          List<RetrievalModels.Context> contexts) {
         if (reports == null) {
             return new Report(null, "未設定 LLM，不產生圖文報告");
         }
         // 回答開頭的「依據不足」提醒是給文字回答看的，不帶進報告（報告會照抄成段落）
         String body = answer == null ? "" : answer.replaceFirst("^（依據不足[^\n]*\n+", "");
-        return reports.compose("query:" + runId, question, body, contexts);
+        return reports.compose("query:" + runId, question, questionType, body, contexts);
     }
 
     /** 設定圖譜路線的資料來源。 */

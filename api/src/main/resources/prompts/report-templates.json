@@ -1,0 +1,168 @@
+[
+  {
+    "key": "quick-figure",
+    "name": "數字快報",
+    "description": "問單一個數字（某年、某項目是多少），一個大數字＋前後期對照＋來源",
+    "match": { "keywords": ["多少", "是多少", "幾", "比率為", "數字"], "types": ["FACT"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：問題的主題；summary：直接回答數字的一句話", "required": true, "props": {}, "children": ["s"] },
+      "s": { "type": "Section", "hint": "title：數字所屬項目", "required": true, "props": {}, "children": ["k", "d", "p", "c"] },
+      "k": { "type": "KeyFigures", "hint": "問題問的那個數字（1～3 個），value 照抄資料", "required": true, "props": {}, "children": [] },
+      "d": { "type": "Delta", "hint": "若資料有前一期，前後兩期對照；沒有就省略", "props": {}, "children": [] },
+      "p": { "type": "Paragraph", "hint": "照抄回答中說明這個數字的句子", "props": {}, "children": [] },
+      "c": { "type": "Callout", "hint": "資料時間、口徑或樣本的提醒（warn 或 info）", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "two-period",
+    "name": "兩期比較",
+    "description": "比較兩個年度或兩期的變化：增減卡＋對照長條＋重點",
+    "match": { "keywords": ["比較", "相比", "變化", "增減", "差異", "跟", "與", "vs", "VS"], "types": ["FACT", "TREND"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：兩期比較的主題；summary：整體變化一句話", "required": true, "props": {}, "children": ["s1", "s2"] },
+      "s1": { "type": "Section", "hint": "title：主要變化", "required": true, "props": {}, "children": ["d", "h"] },
+      "d": { "type": "Delta", "hint": "變化最受關注的一項：前一期與後一期的原始數值", "required": true, "props": {}, "children": [] },
+      "h": { "type": "Highlights", "hint": "3～5 個變化重點，每點一句並標〔n〕", "required": true, "props": {}, "children": [] },
+      "s2": { "type": "Section", "hint": "title：各項目兩期對照", "required": true, "props": {}, "children": ["ch", "p"] },
+      "ch": { "type": "Chart", "hint": "kind 用 bar：categories 是各項目，兩個 series 分別是兩期", "required": true, "props": {}, "children": [] },
+      "p": { "type": "Paragraph", "hint": "照抄回答中的補充說明", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "trend",
+    "name": "趨勢分析",
+    "description": "多年度的變化趨勢：折線或面積圖＋轉折重點＋時間軸",
+    "match": { "keywords": ["趨勢", "歷年", "近年", "逐年", "近五年", "近十年", "走勢", "成長"], "types": ["TREND"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：趨勢主題；summary：整體趨勢一句話", "required": true, "props": {}, "children": ["s1", "s2"] },
+      "s1": { "type": "Section", "hint": "title：歷年變化", "required": true, "props": {}, "children": ["ch", "k"] },
+      "ch": { "type": "Chart", "hint": "kind 用 line（單一數列可用 area）：categories 是年度", "required": true, "props": {}, "children": [] },
+      "k": { "type": "KeyFigures", "hint": "最新一期與起始一期的數字", "props": {}, "children": [] },
+      "s2": { "type": "Section", "hint": "title：轉折與說明", "required": true, "props": {}, "children": ["h", "tl"] },
+      "h": { "type": "Highlights", "hint": "趨勢中的轉折或特殊年度，每點標〔n〕", "required": true, "props": {}, "children": [] },
+      "tl": { "type": "Timeline", "hint": "資料提到的重要年度事件；沒有就省略", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "ranking",
+    "name": "排名榜",
+    "description": "哪一個最高、最低、前幾名：排行榜＋前三名重點",
+    "match": { "keywords": ["最高", "最低", "排名", "前幾", "前三", "前五", "哪個", "哪一", "最多", "最少"], "types": ["FACT"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：排名主題；summary：第一名與最後一名一句話", "required": true, "props": {}, "children": ["s"] },
+      "s": { "type": "Section", "hint": "title：排名", "required": true, "props": {}, "children": ["rk", "h", "c"] },
+      "rk": { "type": "Ranking", "hint": "全部項目與數值（照抄資料），畫面會自動排序", "required": true, "props": {}, "children": [] },
+      "h": { "type": "Highlights", "hint": "前三名或特殊值的說明", "props": {}, "children": [] },
+      "c": { "type": "Callout", "hint": "比較口徑（例如單位、樣本數差異）", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "regional",
+    "name": "地區差異",
+    "description": "各縣市或北中南東的比較：縣市地圖＋排行＋說明",
+    "match": { "keywords": ["縣市", "各縣", "地區", "北部", "中部", "南部", "東部", "臺北", "台北", "高雄", "臺中", "台中"], "types": ["FACT", "TREND"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：地區比較主題；summary：差異最大之處一句話", "required": true, "props": {}, "children": ["s1", "s2"] },
+      "s1": { "type": "Section", "hint": "title：各地區分布", "required": true, "props": {}, "children": ["map"] },
+      "map": { "type": "RegionMap", "hint": "各縣市數值（region 用縣市名稱）", "required": true, "props": {}, "children": [] },
+      "s2": { "type": "Section", "hint": "title：高低排序", "props": {}, "children": ["rk", "p"] },
+      "rk": { "type": "Ranking", "hint": "同一批縣市數值", "props": {}, "children": [] },
+      "p": { "type": "Paragraph", "hint": "照抄回答中的地區說明", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "composition",
+    "name": "組成結構",
+    "description": "各類別占比、結構分配：圓餅或比例條＋重點",
+    "match": { "keywords": ["比例", "占比", "佔比", "組成", "結構", "分配", "構成"], "types": ["FACT"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：組成主題；summary：最大類別一句話", "required": true, "props": {}, "children": ["s"] },
+      "s": { "type": "Section", "hint": "title：組成", "required": true, "props": {}, "children": ["ch", "pg", "h"] },
+      "ch": { "type": "Chart", "hint": "kind 用 pie（只一個 series）或 stacked-bar", "required": true, "props": {}, "children": [] },
+      "pg": { "type": "Progress", "hint": "各類別比例條（max 通常 100）", "props": {}, "children": [] },
+      "h": { "type": "Highlights", "hint": "結構上的重點", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "groups",
+    "name": "群體對照",
+    "description": "男女、年齡層、教育程度等群體差異：分組長條＋熱度表＋對照",
+    "match": { "keywords": ["男女", "性別", "年齡", "年齡層", "教育程度", "群體", "族群", "不同"], "types": ["FACT"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：群體比較主題；summary：差距最大的群體一句話", "required": true, "props": {}, "children": ["s1", "s2"] },
+      "s1": { "type": "Section", "hint": "title：各群體比較", "required": true, "props": {}, "children": ["ch"] },
+      "ch": { "type": "Chart", "hint": "kind 用 bar：categories 是群體", "required": true, "props": {}, "children": [] },
+      "s2": { "type": "Section", "hint": "title：細項差異", "props": {}, "children": ["hm", "cmp"] },
+      "hm": { "type": "Heatmap", "hint": "群體 × 項目的數值表", "props": {}, "children": [] },
+      "cmp": { "type": "Comparison", "hint": "兩個主要群體的差異重點", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "topic-brief",
+    "name": "議題簡報",
+    "description": "某議題的重點整理：關鍵數字＋重點條列＋原文引述＋提醒",
+    "match": { "keywords": ["重點", "概況", "整理", "摘要", "簡報", "說明", "有哪些"], "types": ["SECTION", "FULL"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：議題名稱；summary：最重要的結論", "required": true, "props": {}, "children": ["s1", "s2"] },
+      "s1": { "type": "Section", "hint": "title：關鍵數字", "required": true, "props": {}, "children": ["k"] },
+      "k": { "type": "KeyFigures", "hint": "2～4 個最重要的數字", "required": true, "props": {}, "children": [] },
+      "s2": { "type": "Section", "hint": "title：重點", "required": true, "props": {}, "children": ["h", "q", "c"] },
+      "h": { "type": "Highlights", "hint": "3～5 個重點，每點標〔n〕", "required": true, "props": {}, "children": [] },
+      "q": { "type": "Quote", "hint": "資料中最關鍵的一句原文", "props": {}, "children": [] },
+      "c": { "type": "Callout", "hint": "資料限制或待確認事項", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "doc-guide",
+    "name": "文件導讀",
+    "description": "這份報告在講什麼：章節重點＋關鍵數字＋閱讀順序",
+    "match": { "keywords": ["這份", "報告在講", "在講什麼", "內容", "導讀", "大綱", "全文"], "types": ["FULL", "SECTION"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：文件名稱；summary：文件主旨一句話", "required": true, "props": {}, "children": ["s1", "s2"] },
+      "s1": { "type": "Section", "hint": "title：主要內容", "required": true, "props": {}, "children": ["st"] },
+      "st": { "type": "Steps", "hint": "依章節順序的內容重點（每項一個章節）", "required": true, "props": {}, "children": [] },
+      "s2": { "type": "Section", "hint": "title：值得注意的數字", "props": {}, "children": ["k", "p"] },
+      "k": { "type": "KeyFigures", "hint": "文件中最重要的數字", "props": {}, "children": [] },
+      "p": { "type": "Paragraph", "hint": "照抄回答的補充說明", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "cross-doc",
+    "name": "跨文件對照",
+    "description": "兩份文件或兩個來源的說法差異：左右對照＋對照表",
+    "match": { "keywords": ["兩份", "不同報告", "說法", "對照", "一致", "不一致", "差別"], "types": ["SECTION", "FULL", "FACT"], "autoSelect": true },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：對照主題；summary：主要差異一句話", "required": true, "props": {}, "children": ["s1", "s2"] },
+      "s1": { "type": "Section", "hint": "title：兩方說法", "required": true, "props": {}, "children": ["cmp"] },
+      "cmp": { "type": "Comparison", "hint": "左右各列一份文件的重點，每點標〔n〕", "required": true, "props": {}, "children": [] },
+      "s2": { "type": "Section", "hint": "title：數字對照", "props": {}, "children": ["t", "c"] },
+      "t": { "type": "DataTable", "hint": "同一指標在兩份文件的數字", "props": {}, "children": [] },
+      "c": { "type": "Callout", "hint": "口徑或時間不同造成的差異提醒", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "data-quality",
+    "name": "資料品質報告",
+    "description": "表格加總、稽核發現與待確認清單（需要稽核資料，目前不自動選用）",
+    "match": { "keywords": ["稽核", "品質", "加總", "錯誤"], "types": [], "autoSelect": false },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：資料品質；summary：發現筆數與結論", "required": true, "props": {}, "children": ["s"] },
+      "s": { "type": "Section", "hint": "title：發現", "required": true, "props": {}, "children": ["k", "t", "c"] },
+      "k": { "type": "KeyFigures", "hint": "發現筆數、已排除、待覆核", "props": {}, "children": [] },
+      "t": { "type": "DataTable", "hint": "待確認的表格與差距", "required": true, "props": {}, "children": [] },
+      "c": { "type": "Callout", "hint": "建議處理方式", "props": {}, "children": [] }
+    } }
+  },
+  {
+    "key": "qa-list",
+    "name": "問答清單",
+    "description": "一次問多個小問題時，一問一答（需要多問題輸入，目前不自動選用）",
+    "match": { "keywords": [], "types": [], "autoSelect": false },
+    "spec": { "root": "r", "elements": {
+      "r": { "type": "Report", "hint": "title：問答主題；summary：總結", "required": true, "props": {}, "children": ["s"] },
+      "s": { "type": "Section", "hint": "title：問答", "required": true, "props": {}, "children": ["h", "src"] },
+      "h": { "type": "Highlights", "hint": "每個問題一項：title 是問題、text 是回答並標〔n〕", "required": true, "props": {}, "children": [] },
+      "src": { "type": "SourceList", "hint": "列出來源（固定元件）", "props": {}, "children": [] }
+    } }
+  }
+]

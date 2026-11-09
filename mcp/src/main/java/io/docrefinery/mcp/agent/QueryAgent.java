@@ -199,7 +199,8 @@ public class QueryAgent {
         // 圖文報告失敗不影響文字回答
         try {
             QueryAgentPorts.Report report = step(r, "report", "整理圖文報告", () -> ports().report(r.runId(),
-                    r.projectId(), retrieved.choice().analysis().question(), text.answer(), contexts),
+                    r.projectId(), retrieved.choice().analysis().question(), retrieved.choice().analysis().type().name(),
+                    text.answer(), contexts),
                     x -> Map.of("note", x.note(), "ok", x.spec() != null));
             return new QueryOutcome(text.kind(), text.answer(), text.citations(), text.support(), null, text.strategy(),
                     text.contextTokens(), text.sources(), report.spec());

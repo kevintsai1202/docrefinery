@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReportComposer {
 
     /** 提示詞版本（改提示要遞增，稽核紀錄分得出來）。 */
-    static final String PROMPT_VERSION = "3";
+    static final String PROMPT_VERSION = "4";
     /** 每段資料送進提示的字元上限（報告只需要數字與標籤，不必整段長文）。 */
     private static final int MAX_CHARS_PER_SOURCE = 4000;
 
@@ -64,10 +64,43 @@ public class ReportComposer {
         }
     }
 
-    /** 產生報告版面。 */
+    /** 可用的樣板（內建＋資料庫）；預設只有內建。 */
+    private java.util.function.Supplier<List<ReportTemplates.Template>> templates = ReportTemplates::builtins;
+
+    /** 設定樣板來源（之後由 ReportTemplateStore 提供內建＋專案自訂）。 */
+    public ReportComposer withTemplates(java.util.function.Supplier<List<ReportTemplates.Template>> templates) {
+        this.templates = templates;
+        return this;
+    }
+
+    /** 產生報告版面（不知道問題類型時）。 */
     public QueryAgentPorts.Report compose(String correlationId, String question, String answer,
                                           List<RetrievalModels.Context> contexts) {
-        String prompt = prompt(question, answer, contexts);
+        return compose(correlationId, question, null, answer, contexts);
+    }
+
+    /**
+     * 產生報告版面：依問題挑樣板（ReportTemplates.pick），挑中就照骨架排並收斂；必要元素留不到一半時改用自由版型再排一次。
+     *
+     * @param questionType 問題類型（FACT／SECTION／TREND／FULL），可為 null
+     */
+    public QueryAgentPorts.Report compose(String correlationId, String question, String questionType, String answer,
+                                          List<RetrievalModels.Context> contexts) {
+        ReportTemplates.Template t = ReportTemplates.pick(question, questionType, templates.get());
+        if (t != null) {
+            QueryAgentPorts.Report r = attempt(correlationId, templatePrompt(t, question, answer, contexts), answer, contexts, t);
+            if (r.spec() != null) {
+                return r;
+            }
+            QueryAgentPorts.Report free = attempt(correlationId, prompt(question, answer, contexts), answer, contexts, null);
+            return new QueryAgentPorts.Report(free.spec(), "版型「" + t.name() + "」填不起來（" + r.note() + "），改用自由版型；" + free.note());
+        }
+        return attempt(correlationId, prompt(question, answer, contexts), answer, contexts, null);
+    }
+
+    /** 呼叫 LLM 排版（最多 2 次，第 2 次附上錯誤）；有樣板時照骨架收斂。 */
+    private QueryAgentPorts.Report attempt(String correlationId, String prompt, String answer,
+                                           List<RetrievalModels.Context> contexts, ReportTemplates.Template template) {
         String error = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             String reply = gateway.text(ModelRole.SYNTHESIS, "query-report",
@@ -83,11 +116,21 @@ public class ReportComposer {
             ReportSpec.Result r = ReportSpec.validate(spec, contexts);
             if (r.spec() != null) {
                 List<String> notes = new ArrayList<>();
+                Object validated = r.spec();
+                if (template != null) {
+                    @SuppressWarnings("unchecked")
+                    ReportTemplates.Conformed c0 = ReportTemplates.conform((Map<String, Object>) validated, template);
+                    if (!c0.usable()) {
+                        return new QueryAgentPorts.Report(null, "必要元素不足（缺 " + String.join("、", c0.missing()) + "）");
+                    }
+                    validated = c0.spec();
+                    notes.add("版型：" + template.name() + (c0.missing().isEmpty() ? "" : "（缺 " + String.join("、", c0.missing()) + "）"));
+                }
                 if (!r.dropped().isEmpty()) {
                     notes.add("拿掉 " + r.dropped().size() + " 個未通過驗證的元素：" + String.join("；", r.dropped()));
                 }
                 @SuppressWarnings("unchecked")
-                ReportChecker.Checked c = checker.check((Map<String, Object>) r.spec(), answer, source(contexts),
+                ReportChecker.Checked c = checker.check((Map<String, Object>) validated, answer, source(contexts),
                         threshold.getAsDouble(), correlationId);
                 notes.addAll(c.notes());
                 String note = notes.isEmpty() ? "版面驗證通過" : String.join("；", notes);
@@ -96,6 +139,47 @@ public class ReportComposer {
             error = String.join("；", r.dropped());
         }
         return new QueryAgentPorts.Report(null, "未產生圖文報告：" + error);
+    }
+
+    /**
+     * 樣板模式的提示：保留數字、圖片、段落、繁體的規則，版面改由骨架決定（取代自由版型的「優先畫圖、1～3 段」規則）。
+     */
+    String templatePrompt(ReportTemplates.Template t, String question, String answer, List<RetrievalModels.Context> contexts) {
+        return """
+                你是統計報告的版面編排者。這次的報告使用「%s」版型：%s
+
+                依下列骨架輸出：保留每個元素的鍵與 type，依 hint 填 props（照元件目錄的欄位）；children 照骨架；
+                填不出的元素整個省略（required 的盡量填）；不要新增元素、不要改 type。
+                只輸出一個 JSON 物件，結構為 {"root": "...", "elements": {"<鍵>": {"type": "...", "props": {...}, "children": [...]}}}，不要輸出 hint。
+
+                骨架：
+                %s
+
+                規則：
+                1. 所有數字型元件的每個數字都必須照抄自 source 引用的資料（可去掉千分位逗號），不得計算、換算、推估或捏造；資料中找不到的數字不要放。增減、差額、比例由畫面計算，Delta 只給前後兩期的原始數值。
+                2. Figure 只能引用標示［圖片］的資料，而且是照片、示意圖這類無法改畫成圖表的純圖。
+                3. Paragraph 與重點的文字沿用回答的內容與〔n〕引用編號，不要加入回答沒有的結論。
+                4. 所有文字一律用台灣繁體中文（不得出現簡體字或中國大陸用語）。
+
+                元件目錄：
+                %s
+                %s""".formatted(t.name(), t.description(), ReportTemplates.skeleton(t), catalog, tail(question, answer, contexts));
+    }
+
+    /** 提示的尾段：問題、回答、編號資料（自由版型與樣板模式共用）。 */
+    private static String tail(String question, String answer, List<RetrievalModels.Context> contexts) {
+        StringBuilder data = new StringBuilder();
+        for (int i = 0; i < contexts.size(); i++) {
+            RetrievalModels.Context c = contexts.get(i);
+            String text = c.text() == null ? "" : c.text();
+            data.append("〔").append(i + 1).append("〕")
+                    .append("IMAGE".equals(c.chunkKind()) ? "［圖片］" : "TABLE".equals(c.chunkKind()) ? "［表格］" : "")
+                    .append(c.sourceName()).append(" 第 ").append(c.pageFrom()).append(" 頁")
+                    .append(c.label() == null || c.label().isBlank() ? "" : "｜" + c.label()).append('\n')
+                    .append(text.length() > MAX_CHARS_PER_SOURCE ? text.substring(0, MAX_CHARS_PER_SOURCE) + "…" : text)
+                    .append("\n\n");
+        }
+        return "問題：" + question + "\n\n回答：\n" + answer + "\n\n資料：\n" + data;
     }
 
     /** 給 Jev 核對的編號資料全文。 */
