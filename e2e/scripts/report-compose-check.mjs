@@ -28,6 +28,8 @@ if (spec) {
   const types = Object.values(spec.elements).map((e) => e.type);
   const count = types.reduce((m, t) => ({ ...m, [t]: (m[t] ?? 0) + 1 }), {});
   console.log(`報告元件：${JSON.stringify(count)}`);
+  const root = spec.elements[spec.root].props;
+  console.log(`版型：${root.templateName ?? '自由版型'}（${root.template ?? '-'}）`);
 }
 const report = view.steps.find((s) => s.action === 'report');
 console.log(`驗證說明：${report?.detail?.note ?? JSON.stringify(report?.detail ?? {})}`);
@@ -37,5 +39,5 @@ const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
 await page.goto(`${base}/app/ask?project=${project}&run=${runId}`);
 await page.locator('section[aria-label="結果"]').waitFor({ timeout: 30000 });
 await page.waitForTimeout(2500);
-await page.locator('section[aria-label="結果"]').screenshot({ path: '../logs/report-check.png' });
+await page.locator('section[aria-label="結果"]').screenshot({ path: process.env.SHOT ?? '../logs/report-check.png' });
 await browser.close();

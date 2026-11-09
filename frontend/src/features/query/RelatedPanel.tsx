@@ -1,3 +1,4 @@
+import { parseTableSummary, type TableSummaryView } from './tableSummary'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { Boxes, ExternalLink, FileText } from 'lucide-react'
@@ -102,7 +103,9 @@ function Thumb({ source, onOpen }: { source: Source; onOpen: (n: number) => void
  */
 export function SourceDrawer({ source, projectId, onClose }: { source: Source | null; projectId?: string; onClose: () => void }) {
   const textChunk = source?.text ? fromText(source) : null
-  const fallback = textChunk && source?.documentId ? <ChunkContent chunk={textChunk} documentId={source.documentId} /> : textChunk ? <PlainContent chunk={textChunk} /> : (
+  // 表格重點是 JSON（各欄合計與分組最高最低）：轉成卡片，不要直接顯示 JSON
+  const summary = source?.kind === 'TABLE_SUMMARY' && source.text ? parseTableSummary(source.text) : null
+  const fallback = summary ? <TableSummaryCards view={summary} /> : textChunk && source?.documentId ? <ChunkContent chunk={textChunk} documentId={source.documentId} /> : textChunk ? <PlainContent chunk={textChunk} /> : (
     <p className="text-sm text-muted-foreground">這筆查詢紀錄沒有保存內容，請開啟原檔查看。</p>
   )
   return (
@@ -144,6 +147,38 @@ export function SourceDrawer({ source, projectId, onClose }: { source: Source | 
         )}
       </SheetContent>
     </Sheet>
+  )
+}
+
+/** 表格重點：每一欄一張卡，列出合計與各分組的最高、最低。 */
+export function TableSummaryCards({ view }: { view: TableSummaryView }) {
+  return (
+    <div className="space-y-3" aria-label="表格重點">
+      <p className="text-sm text-muted-foreground">{view.title}・{view.size}</p>
+      {view.columns.map((c, i) => (
+        <section key={i} className="rounded-xl border p-3">
+          <h4 className="mb-1 text-sm font-medium">{c.label}</h4>
+          {c.total && <p className="mb-2 text-xs text-muted-foreground">合計：{c.total}</p>}
+          {c.groups.length > 0 && (
+            <table className="w-full text-xs">
+              <thead className="text-muted-foreground">
+                <tr><th className="py-1 text-left font-normal">分組</th><th className="text-left font-normal">最高</th><th className="text-left font-normal">最低</th><th className="text-right font-normal">項數</th></tr>
+              </thead>
+              <tbody>
+                {c.groups.map((g, k) => (
+                  <tr key={k} className="border-t">
+                    <td className="py-1">{g.group}</td>
+                    <td className="tabular-nums">{g.max}</td>
+                    <td className="tabular-nums">{g.min}</td>
+                    <td className="text-right tabular-nums">{g.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      ))}
+    </div>
   )
 }
 
