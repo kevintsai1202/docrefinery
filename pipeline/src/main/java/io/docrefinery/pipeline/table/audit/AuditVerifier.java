@@ -21,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class AuditVerifier {
 
     /** 提示詞版本（快取鍵的一部分；改提示詞時遞增）。 */
-    public static final String PROMPT_VERSION = "audit-verify-v1";
+    public static final String PROMPT_VERSION = "audit-verify-v2";
     /** 一次最多修正幾格（太多代表整張表都讀歪了，交給人工）。 */
     private static final int MAX_CORRECTIONS = 3;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -68,7 +68,7 @@ public final class AuditVerifier {
         sb.append("""
                 請逐格對照圖上的數字，判斷是哪一種情況，只輸出 JSON：
                 {"verdict": "PARSE_ERROR | SOURCE_AS_IS | UNSURE", "reason": "一句中文說明", "corrections": [{"label": "格子標籤", "value": "圖上的數字"}]}
-                - PARSE_ERROR：有格子抽錯了，corrections 列出抽錯的格子與圖上的正確數字（只列抽錯的，最多 3 格，標籤用上面列的名稱）。
+                - PARSE_ERROR：有格子抽錯了，corrections 列出抽錯的格子與圖上的正確數字（只列抽錯的，最多 3 格，label 只寫「」裡面的名稱，不要加「合計」「細項」或引號）。
                 - SOURCE_AS_IS：圖上的數字本身就加不起來（例如四捨五入、原表誤植、本來就不是加總關係），corrections 給空陣列。
                 - UNSURE：看不清楚或無法判斷。
                 """);
@@ -110,7 +110,7 @@ public final class AuditVerifier {
             if (v == null) {
                 return Result.unsure("建議值不是數字：" + c.path("value").asString(""));
             }
-            fixes.add(new Correction(c.path("label").asString("").strip(), v));
+            fixes.add(new Correction(bareLabel(c.path("label").asString("")), v));
         }
         if (fixes.isEmpty() || fixes.size() > MAX_CORRECTIONS) {
             return Result.unsure("建議修正的格數不合理（" + fixes.size() + " 格）");
@@ -139,6 +139,17 @@ public final class AuditVerifier {
             }
         }
         return new Result(Verdict.PARSE_ERROR, reason, List.copyOf(fixes));
+    }
+
+    /**
+     * 去掉模型照抄提示詞的包裝：「合計「X」」「細項「X」」→ X（2026-11-10 線上實測模型會這樣回）。
+     */
+    static String bareLabel(String label) {
+        String s = label.strip().replaceFirst("^(合計|細項)\\s*", "");
+        if (s.startsWith("「") && s.endsWith("」")) {
+            s = s.substring(1, s.length() - 1);
+        }
+        return s.strip();
     }
 
     /** 該格有修正就用修正值。 */

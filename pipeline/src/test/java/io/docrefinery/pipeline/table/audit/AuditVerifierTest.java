@@ -35,6 +35,14 @@ class AuditVerifierTest {
     }
 
     @Test
+    void 標籤帶了提示詞的前綴與引號也認得() {
+        String out = "{\"verdict\":\"PARSE_ERROR\",\"reason\":\"x\",\"corrections\":[{\"label\":\"細項「普通」\",\"value\":\"22.6\"}]}";
+        Result r = AuditVerifier.evaluate(out, DETAIL, List.of());
+        assertThat(r.verdict()).isEqualTo(Verdict.PARSE_ERROR);
+        assertThat(r.corrections()).containsExactly(new Correction("普通", d("22.6")));
+    }
+
+    @Test
     void 修正後仍不平衡_降為不確定() {
         String out = "{\"verdict\":\"PARSE_ERROR\",\"reason\":\"x\",\"corrections\":[{\"label\":\"普通\",\"value\":\"24.0\"}]}";
         Result r = AuditVerifier.evaluate(out, DETAIL, List.of());
