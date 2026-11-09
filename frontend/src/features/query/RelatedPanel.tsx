@@ -155,6 +155,7 @@ export function TableSummaryCards({ view }: { view: TableSummaryView }) {
   return (
     <div className="space-y-3" aria-label="表格重點">
       <p className="text-sm text-muted-foreground">{view.title}・{view.size}</p>
+      {view.truncated && <p className="text-xs text-muted-foreground">內容較長，只列出前 {view.columns.length} 欄；完整數據請看原檔頁面。</p>}
       {view.columns.map((c, i) => (
         <section key={i} className="rounded-xl border p-3">
           <h4 className="mb-1 text-sm font-medium">{c.label}</h4>

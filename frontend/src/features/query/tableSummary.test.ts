@@ -26,6 +26,15 @@ describe('parseTableSummary', () => {
     ])
   })
 
+  it('內容被截斷（後端來源上限 6000 字，尾端加「…」）時，仍顯示完整的欄位', () => {
+    const cut = json.slice(0, json.indexOf('"label":"女"')) + '…'
+    const t = parseTableSummary(cut)!
+    expect(t.title).toBe('表3-1 勞工對整體工作之滿意情形')
+    expect(t.size).toBe('25 列 × 8 欄')
+    expect(t.columns.map((c) => c.label)).toEqual(['總計'])
+    expect(t.truncated).toBe(true)
+  })
+
   it('不是表格重點格式回 null', () => {
     expect(parseTableSummary('一般文字')).toBeNull()
     expect(parseTableSummary('{"a":1}')).toBeNull()

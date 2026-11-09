@@ -14,7 +14,7 @@ let target = null;
 for (const r of runs.filter((x) => x.status === 'ANSWERED')) {
   const v = await (await fetch(`${base}/api/v1/query-runs/${r.id}`)).json();
   const s = (v.outcome?.sources ?? []).find((x) => x.kind === 'TABLE_SUMMARY');
-  if (s) { target = { run: r.id, n: s.n, label: s.label ?? s.sourceName ?? '' }; break; }
+  if (s && (!process.env.RUN || r.id === process.env.RUN)) { target = { run: r.id, n: s.n, label: s.label ?? s.sourceName ?? '' }; break; }
 }
 if (!target) throw new Error('找不到有表格重點來源的查詢');
 const browser = await chromium.launch();
