@@ -51,12 +51,18 @@ export const Columns = ({ props, children }: P<{ count: number }>) => (
   <div className={cn('grid gap-4', props.count === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2')}>{children}</div>
 )
 
-export const Slide = ({ props, children }: P<{ title: string | null; layout: string; transition: string }>) => (
-  <section className="space-y-3 rounded-2xl border bg-card p-5 shadow-xs" data-layout={props.layout}>
-    {props.title && <h3 className="text-lg font-semibold">{props.title}</h3>}
-    <div className={cn(props.layout === 'two-column' && 'grid gap-4 md:grid-cols-2', props.layout === 'figures' && 'grid gap-3 sm:grid-cols-3')}>{children}</div>
-  </section>
-)
+export const Slide = ({ props, children }: P<{ title: string | null; layout: string; transition: string }>) => {
+  const { mode } = useContext(ReportContext)
+  const grid = cn('grid gap-5', props.layout === 'two-column' && 'md:grid-cols-2', props.layout === 'figures' && 'sm:grid-cols-3')
+  // 投影片／長頁：標題由頁面畫，這裡只排版型
+  if (mode && mode !== 'report') return <div className={grid} data-layout={props.layout}>{children}</div>
+  return (
+    <section className="space-y-3 rounded-2xl border bg-card p-5 shadow-xs" data-layout={props.layout}>
+      {props.title && <h3 className="text-lg font-semibold">{props.title}</h3>}
+      <div className={cn(props.layout === 'two-column' && 'grid gap-4 md:grid-cols-2', props.layout === 'figures' && 'grid gap-3 sm:grid-cols-3')}>{children}</div>
+    </section>
+  )
+}
 
 export const Divider = () => <hr className="my-2 border-dashed" />
 

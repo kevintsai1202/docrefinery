@@ -5,6 +5,8 @@ import type { Source } from '@/lib/query'
 export interface ReportEnv {
   sources: Source[]
   onOpen: (n: number) => void
+  /** 呈現方式：網頁報告（預設）、投影片、沉浸式長頁；後兩者由頁面本身提供標題與外框，Section／Slide 不再畫卡片 */
+  mode?: 'report' | 'slides' | 'immersive'
 }
 
 /** 報告元件共用的來源資料（registry 與新元件共用，獨立成檔避免互相引用）。 */

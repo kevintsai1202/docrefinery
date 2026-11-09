@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { History, Loader2, RotateCcw, Search, Sparkles } from 'lucide-react'
+import { History, Loader2, Presentation, RotateCcw, ScrollText, Search, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -15,6 +15,7 @@ import { ask, getRun, recentRuns, type RunView } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import { exampleQuestions } from '@/pages/AskPage'
 import { ReportView } from '@/report/ReportView'
+import { SlideDeck } from '@/report/SlideDeck'
 import { AnswerText } from './Cited'
 import { ClarifyCard } from './ClarifyCard'
 import { type StageKey, stages } from './flow'
@@ -34,6 +35,8 @@ export function QueryPage() {
   const [question, setQuestion] = useState('')
   const [picked, setPicked] = useState<StageKey | null>(null)
   const [openSource, setOpenSource] = useState<number | null>(null)
+  /** 報告的另一種呈現（投影片／沉浸式長頁），null＝一般網頁報告 */
+  const [deck, setDeck] = useState<'slides' | 'immersive' | null>(null)
   const qc = useQueryClient()
 
   // 先取一次完整紀錄（已結束的查詢不必等 SSE），進行中的再以 SSE 更新
@@ -215,6 +218,19 @@ export function QueryPage() {
                   <div className="min-w-0">
                     {outcome.support != null && outcome.support < 0.5 && (
                       <p className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">依據程度較低，請核對引用的來源。</p>
+                    )}
+                    {outcome.report && (
+                      <div className="mb-3 flex justify-end gap-2" aria-label="呈現方式">
+                        <Button variant="outline" size="sm" onClick={() => setDeck('slides')}>
+                          <Presentation /> 投影片
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => setDeck('immersive')}>
+                          <ScrollText /> 長頁
+                        </Button>
+                      </div>
+                    )}
+                    {outcome.report && deck && (
+                      <SlideDeck spec={outcome.report} env={{ sources, onOpen: setOpenSource }} mode={deck} onClose={() => setDeck(null)} />
                     )}
                     {outcome.report ? (
                       <ReportView

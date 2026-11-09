@@ -114,7 +114,11 @@ export const { registry } = defineRegistry(catalog, {
         </article>
       )
     },
-    Section: ({ props, children }) => (
+    Section: ({ props, children }) => {
+      const { mode } = useContext(ReportContext)
+      // 投影片／長頁：標題由頁面畫，這裡只排內容
+      if (mode && mode !== 'report') return <div className="grid gap-5">{children}</div>
+      return (
       <Appear>
         <section className="space-y-3">
           <h3 className="flex items-center gap-2 text-base font-semibold">
@@ -124,7 +128,8 @@ export const { registry } = defineRegistry(catalog, {
           <div className="grid gap-4">{children}</div>
         </section>
       </Appear>
-    ),
+      )
+    },
     Paragraph: ({ props }) => {
       const { sources, onOpen } = useContext(ReportContext)
       return (
