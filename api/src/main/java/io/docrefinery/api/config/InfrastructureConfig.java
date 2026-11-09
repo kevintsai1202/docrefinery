@@ -51,6 +51,14 @@ public class InfrastructureConfig {
         return ProfileCatalog.load(found);
     }
 
+    /** 領域設定頁（自訂領域存資料庫，建立時掛到 ProfileCatalog）。 */
+    @Bean
+    io.docrefinery.api.project.DomainService domainService(ProfileCatalog catalog,
+            io.docrefinery.storage.domain.DomainProfileStore store, io.docrefinery.storage.table.TableFactStore facts,
+            Clock clock) {
+        return new io.docrefinery.api.project.DomainService(catalog, store, facts, clock);
+    }
+
     /** 統一時間來源，測試可替換。 */
     @Bean
     Clock clock() {

@@ -91,12 +91,6 @@ public class ProjectController {
     public record SuggestionsView(List<TopicDefinition> topics) {
     }
 
-    /** 可選的領域（profiles/*.yaml）。 */
-    @GetMapping("/domains")
-    public List<DomainProfile> domains() {
-        return profiles.all();
-    }
-
     @GetMapping("/projects")
     public List<ProjectView> list() {
         return projects.list();
@@ -107,7 +101,7 @@ public class ProjectController {
         ProjectView created = projects.create(body.name(), body.domain());
         // 新專案：複製領域範本的表格種類與維度，之後在專案頁調整
         if (schema != null) {
-            schema.initialize(created.id(), created.domain());
+            schema.initialize(created.id(), profiles.templateDomain(created.domain())); // 自訂領域用它沿用的範本
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }

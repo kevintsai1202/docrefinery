@@ -156,9 +156,38 @@ export interface Domain {
   description: string | null
   /** 領域預設議題（建立專案時帶入） */
   seedTopics?: { name: string; description: string | null }[]
+  /** 內建（profiles/*.yaml，唯讀）或設定頁新增的自訂領域 */
+  builtin?: boolean
+  /** 自訂領域：表格種類範本沿用的內建領域 */
+  baseDomain?: string | null
 }
 
 export const domains = () => getJson<Domain[]>('/api/v1/domains')
+
+/** 設定頁新增／修改領域的內容。baseDomain：表格種類範本沿用的內建領域。 */
+export interface DomainInput {
+  name: string
+  description: string | null
+  seedTopics: { name: string; description: string | null }[]
+  baseDomain: string | null
+}
+
+/** 新增自訂領域（代號由後端產生）。 */
+export async function createDomain(input: DomainInput): Promise<Domain> {
+  const res = await send('/api/v1/domains', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
+  return (await res.json()) as Domain
+}
+
+/** 修改自訂領域（內建領域後端會拒絕）。 */
+export async function updateDomain(id: string, input: DomainInput): Promise<Domain> {
+  const res = await send(`/api/v1/domains/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
+  return (await res.json()) as Domain
+}
+
+/** 刪除自訂領域（有專案在用時後端回 409）。 */
+export async function deleteDomain(id: string): Promise<void> {
+  await send(`/api/v1/domains/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
 
 /** 建立專案；回傳新專案。 */
 export async function createProject(name: string, domain: string | null): Promise<{ id: string }> {

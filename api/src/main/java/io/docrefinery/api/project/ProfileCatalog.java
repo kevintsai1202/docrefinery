@@ -13,21 +13,58 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /**
- * 領域設定目錄：啟動時讀取 profiles/*.yaml（*.yml）。設定檔有誤直接失敗並指出檔名，不帶病啟動。
+ * 領域設定目錄：啟動時讀取 profiles/*.yaml（*.yml）作為內建領域；設定檔有誤直接失敗並指出檔名，不帶病啟動。
+ * 另外可掛上自訂領域來源（設定頁新增、存資料庫，見 {@link DomainService}），{@link #all()}／{@link #find} 同時看得到兩種。
  */
 public final class ProfileCatalog {
 
     /** id → 設定，依 id 排序。 */
     private final Map<String, DomainProfile> profiles;
 
+    /** 自訂領域來源（每次查詢都重讀，設定頁改了立即生效）；預設沒有。 */
+    private volatile Supplier<List<Custom>> custom = List::of;
+
+    /**
+     * 一個自訂領域。
+     *
+     * @param baseDomain 表格種類與維度範本沿用的領域（null＝不帶範本）
+     */
+    public record Custom(DomainProfile profile, String baseDomain) {
+    }
+
     private ProfileCatalog(Map<String, DomainProfile> profiles) {
         this.profiles = profiles;
+    }
+
+    /** 掛上自訂領域來源（DomainService 建立時呼叫）。 */
+    public void useCustom(Supplier<List<Custom>> source) {
+        this.custom = source;
+    }
+
+    /** 是否為內建（YAML）領域。 */
+    public boolean isBuiltin(String id) {
+        return id != null && profiles.containsKey(id);
+    }
+
+    /** 自訂領域。 */
+    public List<Custom> custom() {
+        return custom.get();
+    }
+
+    /** 建專案時套用哪個領域的表格範本：內建是自己，自訂是它的範本來源（可能 null）。 */
+    public String templateDomain(String id) {
+        if (isBuiltin(id)) {
+            return id;
+        }
+        return custom().stream().filter(c -> c.profile().id().equals(id)).map(Custom::baseDomain)
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
     }
 
     /**
@@ -56,13 +93,20 @@ public final class ProfileCatalog {
         return new ProfileCatalog(byId);
     }
 
-    /** 全部領域，依 id 排序。 */
+    /** 全部領域：內建（依 id 排序）在前，接著自訂領域。 */
     public List<DomainProfile> all() {
-        return List.copyOf(profiles.values());
+        List<DomainProfile> out = new ArrayList<>(profiles.values());
+        custom().forEach(c -> out.add(c.profile()));
+        return List.copyOf(out);
     }
 
     public Optional<DomainProfile> find(String id) {
-        return Optional.ofNullable(id == null ? null : profiles.get(id));
+        if (id == null) {
+            return Optional.empty();
+        }
+        DomainProfile p = profiles.get(id);
+        return p != null ? Optional.of(p)
+                : custom().stream().map(Custom::profile).filter(c -> c.id().equals(id)).findFirst();
     }
 
     private static boolean isYaml(Path f) {

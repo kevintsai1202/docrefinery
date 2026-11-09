@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bot, Cpu, FileCog, KeyRound, Layers, RotateCcw, Search, Sparkles, Table2, Undo2 } from 'lucide-react'
+import { Bot, Cpu, FileCog, Globe, KeyRound, Layers, RotateCcw, Search, Sparkles, Table2, Undo2 } from 'lucide-react'
 import { type ComponentType, useMemo, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useCurrentProject } from '@/hooks/useCurrentProject'
 import { resetSetting, saveSetting, type Setting, settings } from '@/lib/admin'
 import { cn } from '@/lib/utils'
+import { DomainsPanel } from './DomainsPanel'
 import { SettingEditor } from './SettingEditor'
 import { ByTypeEditor, StrategiesEditor } from './StrategyEditor'
 
@@ -138,6 +139,10 @@ export function SettingsPage() {
               </button>
             )
           })}
+          <button type="button" onClick={() => { setCat('domains'); setQ('') }} className={cn('flex items-center gap-2 rounded-lg px-3 py-2 text-sm whitespace-nowrap hover:bg-muted', cat === 'domains' && !q && 'bg-muted font-medium')}>
+            <Globe className="size-4 text-muted-foreground" />
+            領域
+          </button>
           {data?.readOnly && (
             <button type="button" onClick={() => { setCat('readonly'); setQ('') }} className={cn('flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-muted', cat === 'readonly' && 'bg-muted font-medium')}>
               <KeyRound className="size-4 text-muted-foreground" />
@@ -149,7 +154,9 @@ export function SettingsPage() {
         <div className="min-w-0 space-y-6">
           {isPending && <Skeleton className="h-96 rounded-2xl" />}
           {error && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-          {cat === 'readonly' && !q ? (
+          {cat === 'domains' && !q ? (
+            <DomainsPanel />
+          ) : cat === 'readonly' && !q ? (
             <section className="rounded-2xl border bg-card">
               {data?.readOnly.map((r, i) => (
                 <div key={i} className="flex flex-wrap items-center gap-3 border-t px-4 py-3 first:border-t-0">
