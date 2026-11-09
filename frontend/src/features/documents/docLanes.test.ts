@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TimelineStage } from '@/lib/admin'
-import { DOC_CAPTION, docTokens, replayTimeline } from './docLanes'
+import { DOC_CAPTION, docCollapsed, docTokens, replayTimeline } from './docLanes'
 
 const st = (stage: string, status: string, counts: Record<string, unknown> = {}): TimelineStage => ({
   stage, label: stage, status, rawStatus: status, counts, startedAt: null, error: null,
@@ -23,5 +23,19 @@ describe('docLanes', () => {
     expect(replayTimeline(s, 2).map((x) => x.status)).toEqual(['DONE', 'RUNNING', 'QUEUED', 'QUEUED'])
     expect(replayTimeline(s, 3).map((x) => x.status)).toEqual(['DONE', 'DONE', 'SKIPPED', 'QUEUED'])
     expect(replayTimeline(s, 9)).toBe(s)
+  })
+})
+
+/** 文件處理完成後收成完成列。 */
+describe('docCollapsed', () => {
+  it('沒有進行中、沒重播、沒點關卡才收起', () => {
+    expect(docCollapsed({ active: false, replaying: false, userPicked: false })).toBe(true)
+    expect(docCollapsed({ active: true, replaying: false, userPicked: false })).toBe(false)
+    expect(docCollapsed({ active: false, replaying: true, userPicked: false })).toBe(false)
+    expect(docCollapsed({ active: false, replaying: false, userPicked: true })).toBe(false)
+  })
+
+  it('剛處理完的停留期間不收起', () => {
+    expect(docCollapsed({ active: false, replaying: false, userPicked: false, holding: true })).toBe(false)
   })
 })

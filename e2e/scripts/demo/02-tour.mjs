@@ -59,6 +59,10 @@ const SECTIONS = {
       await click(list.locator('button').nth(i));
       await hold(2000);
     }
+    await step('重播處理過程：解析 → 切塊轉向量 → 摘要 → 歸類 → 表格入庫 → 對齊');
+    await click(page.getByRole('button', { name: '重播處理過程' }));
+    while (await page.getByRole('button', { name: '停止重播' }).count()) await hold(1000);
+    await shot('重播完成');
     await step('逐階段成果：解析、章節摘要、表格入庫');
     const detail = page.locator('section[aria-label="處理明細"]');
     for (const label of ['解析', '章節與文件摘要', '報告×議題摘要', '表格入庫', '表格歸類與維度對齊']) {
@@ -188,6 +192,11 @@ const SECTIONS = {
     }
     const result = page.locator('section[aria-label="結果"]');
     await result.waitFor({ timeout: 10000 });
+    await step('重播 RAG 過程：每一關的資料怎麼被找出、篩選、重組');
+    await page.getByLabel('處理流程').scrollIntoViewIfNeeded();
+    await click(page.getByRole('button', { name: '重播過程' }));
+    while (await page.getByRole('button', { name: '停止重播' }).count()) await hold(1000);
+    await shot('重播完成');
     await step('逐步明細：理解問題、命中的區塊、擴展來源、關聯資料（表格事實＋圖譜）、圖文報告');
     const pipeline = page.locator('section').filter({ has: page.locator('[aria-label="檢索流程"]') }).first();
     for (const label of ['理解問題', '檢索區塊', '擴展來源', '關聯資料', '圖文報告']) {
@@ -240,6 +249,21 @@ const SECTIONS = {
     await zoomIn(page, page.locator('[data-testid="graph-canvas"] canvas'));
     await hold(4000);
     await shot('圖譜全景');
+    await step('點議題：聚焦議題與相關文件，右側列出子項');
+    const topicChips = page.getByRole('group', { name: '專案議題' }).getByRole('button');
+    if (await topicChips.count()) {
+      await click(topicChips.first());
+      await hold(4000);
+      await shot('議題聚焦');
+      await step('只看指標，再顯示全部（位置不變、不重新散開）');
+      await click(page.getByRole('button', { name: '只看指標' }));
+      await hold(3000);
+      await shot('只看指標');
+      await click(page.getByRole('button', { name: '顯示全部' }));
+      await hold(2000);
+      await click(topicChips.first());
+      await hold(1500);
+    }
     await step('打開表格節點');
     await click(page.getByRole('group', { name: '節點種類' }).getByRole('button', { name: '表格', exact: true }));
     await hold(5000);

@@ -1,11 +1,12 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Boxes, CheckCircle2, RotateCcw, FileText, Loader2, UploadCloud, XCircle } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
 import { StatBadge } from '@/components/common/StatBadge'
 import { ProjectSelect } from '@/components/layout/ProjectSelect'
+import { useHold } from '@/hooks/useHold'
 import { useReplay } from '@/hooks/useReplay'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentProject } from '@/hooks/useCurrentProject'
@@ -13,7 +14,7 @@ import { type DocumentRow, documents, type TimelineStage, timeline, upload } fro
 import { cn } from '@/lib/utils'
 import { ChunkBrowser } from './ChunkBrowser'
 import { DocFlow, MiniFlow } from './DocFlow'
-import { replayTimeline } from './docLanes'
+import { docCollapsed, replayTimeline } from './docLanes'
 import { active, cardStatus } from './stages'
 
 /** 上傳中的檔案（顯示進度列）。 */
@@ -189,10 +190,21 @@ function DocCard({ doc, stages, index, selected, onClick }: { doc: DocumentRow; 
 
 /** 文件明細：流水線（可點階段）＋階段明細。 */
 function DocDetail({ doc, stages, projectId }: { doc: DocumentRow; stages?: TimelineStage[]; projectId: string }) {
+  // picked：下方明細顯示哪一關（預設切塊）；userPicked：使用者點過關卡（點過就不自動收起）
   const [picked, setPicked] = useState<string>('index')
+  const [userPicked, setUserPicked] = useState(false)
   // 重播：已處理完的文件把各階段逐一重跑一次動畫
   const replay = useReplay(stages?.length ?? 0, 3200)
+  // 親眼看著處理完時先停留 2 秒再收成完成列
+  const holding = useHold(active(stages), 2000)
+  // 換文件時回到預設（處理完的會收成完成列）
+  useEffect(() => {
+    setPicked('index')
+    setUserPicked(false)
+  }, [doc.documentId])
   if (!stages) return <Skeleton className="h-64 rounded-2xl" />
+  const collapsed = docCollapsed({ active: active(stages), replaying: replay.playing, userPicked, holding })
+  const n = (k: string, s: string) => Number(stages.find((x) => x.stage === s)?.counts?.[k] ?? 0)
   const shown = replay.step != null ? replayTimeline(stages, replay.step) : stages
   const stage = replay.step != null ? (shown[Math.min(replay.step, shown.length) - 1] ?? stages[0]) : (stages.find((s) => s.stage === picked) ?? stages[0])
   return (
@@ -217,7 +229,18 @@ function DocDetail({ doc, stages, projectId }: { doc: DocumentRow; stages?: Time
             </button>
           )}
         </div>
-        <DocFlow stages={shown} selected={stage.stage} onSelect={(k) => { replay.stop(); setPicked(k) }} />
+        <DocFlow
+          stages={shown}
+          selected={stage.stage}
+          onSelect={(k) => { replay.stop(); setPicked(k); setUserPicked(true) }}
+          collapse={{
+            collapsed,
+            doneLabel: stages.some((x) => x.status === 'FAILED')
+              ? '處理結束，有階段失敗，點關卡看原因'
+              : `處理完成：${n('chunks', 'index')} 塊・${n('tables', 'table')} 表・${n('facts', 'table')} 筆事實，切塊在下方 ↓`,
+            onExpand: () => setUserPicked(true),
+          }}
+        />
       </div>
       <motion.div key={stage.stage} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border bg-card p-4 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center gap-2">

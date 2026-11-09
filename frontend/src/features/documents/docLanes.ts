@@ -48,3 +48,9 @@ export function replayTimeline(stages: TimelineStage[], k: number): TimelineStag
     return { ...s, status: 'QUEUED' }
   })
 }
+
+/** 文件處理動畫是否收成完成列：沒有進行中的階段、沒在重播、使用者沒點某一關。 */
+export function docCollapsed(s: { active: boolean; replaying: boolean; userPicked: boolean; holding?: boolean }): boolean {
+  // holding：剛處理完的停留期（至少 2 秒）
+  return !s.active && !s.replaying && !s.userPicked && !s.holding
+}

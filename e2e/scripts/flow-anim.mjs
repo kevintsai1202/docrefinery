@@ -6,7 +6,8 @@
  *
  * 用法（PowerShell 7，於 e2e 目錄；應用需執行中）：
  *   node scripts/flow-anim.mjs ../logs/flow <專案 id>
- * 位址可用環境變數 DOCREFINERY_URL 覆寫（預設 http://localhost:8090）。
+ * 位址可用環境變數 DOCREFINERY_URL 覆寫（預設 http://localhost:8090）；DOCREFINERY_DARK=1 用深色主題（跟隨系統）。
+ * 也檢查：處理完的紀錄打開時與重播結束後，動畫收成完成列（role=status）。
  * 產出：../logs/flow-query-<n>.png、-doc-<n>.png
  */
 import { chromium } from '@playwright/test';
@@ -16,7 +17,7 @@ if (!project) throw new Error('請給專案 id');
 const base = process.env.DOCREFINERY_URL ?? 'http://localhost:8090';
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, colorScheme: process.env.DOCREFINERY_DARK === '1' ? 'dark' : 'light' });
 const problems = [];
 page.on('pageerror', (e) => problems.push(`頁面錯誤：${e.message}`));
 
@@ -31,14 +32,22 @@ async function capture(button, tag) {
   for (let i = 1; i <= 12; i++) {
     await page.waitForTimeout(i === 1 ? 1800 : 3000);
     const lane = await runningLane();
-    // 動畫層固定高度：每格記錄流程區塊高度，結束時檢查沒有變動
-    heights.push(Math.round((await page.getByLabel('處理流程').locator('..').boundingBox()).height));
+    // 動畫層固定高度：重播期間每格記錄流程區塊高度（結束後會收成完成列，高度本來就會變，不列入）
+    if (await page.getByRole('button', { name: /停止重播/ }).count()) {
+      heights.push(Math.round((await page.getByLabel('處理流程').locator('..').boundingBox()).height));
+    }
     await page.screenshot({ path: `${prefix}-${tag}-${i}.png` });
     console.log(`${tag} #${i}：執行中＝${lane}`);
     if (!(await page.getByRole('button', { name: /停止重播/ }).count())) break;
   }
   if (new Set(heights).size > 1) problems.push(`${tag} 動畫層高度不固定：${heights.join(',')}`);
   else console.log(`${tag} 動畫層高度固定 ${heights[0]}px`);
+  // 重播結束：應收成完成列
+  await page.waitForTimeout(1200);
+  const done = await page.getByRole('status').filter({ hasText: /完成/ }).count();
+  if (!done) problems.push(`${tag} 重播結束後沒有收成完成列`);
+  else console.log(`${tag} 重播結束已收成完成列：${(await page.getByRole('status').filter({ hasText: /完成/ }).first().textContent()).trim()}`);
+  await page.screenshot({ path: `${prefix}-${tag}-done.png` });
 }
 
 // 查詢：最近的查詢第一筆 → 重播

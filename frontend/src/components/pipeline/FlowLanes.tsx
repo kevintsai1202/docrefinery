@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { Check, Loader2, X } from 'lucide-react'
+import { Check, ChevronDown, Loader2, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import type { StepState } from './Pipeline'
@@ -33,32 +33,73 @@ function duration(ms?: number): string | null {
  * 其他關卡收窄只留名稱與成果。關卡列與下方舞台都是固定高度（切換時版面不跳）：
  * 舞台左邊放焦點關卡的具象場景、右邊放它的實際資料。背景是向資料流方向漂移的向量粒子，有關卡執行中時才流動。
  * 結構維持 aria-label「處理流程」、li data-state、按鈕 aria-current，給 e2e 腳本使用。
+ *
+ * 收起（collapsed）：跑完後關卡列縮成一行小標籤、舞台收掉，顯示完成列（doneLabel、展開、actions），
+ * 讓使用者知道已經完成、結果在下方。結構（ol／li／button）不變，點小標籤＝選該關（呼叫端據此展開）。
  */
 export function FlowLanes({
   lanes,
   selected,
   onSelect,
   className,
+  collapsed = false,
+  doneLabel,
+  onExpand,
+  actions,
 }: {
   lanes: FlowLane[]
   selected?: string
   onSelect?: (key: string) => void
   className?: string
+  /** 收成完成列。 */
+  collapsed?: boolean
+  /** 完成列文字，例如「已完成，報告在下方」。 */
+  doneLabel?: ReactNode
+  /** 按「展開」。 */
+  onExpand?: () => void
+  /** 完成列右側的其他按鈕（例如重播）。 */
+  actions?: ReactNode
 }) {
   const running = lanes.some((l) => l.state === 'running')
   const focus = selected ?? lanes.find((l) => l.state === 'running')?.key
   const focusLane = lanes.find((l) => l.key === focus)
   return (
     <div className={cn('relative overflow-hidden rounded-xl', className)}>
-      <FlowParticles active={running} />
-      <ol className="relative flex h-36 gap-2 overflow-x-auto p-1" aria-label="處理流程">
+      {!collapsed && <FlowParticles active={running} />}
+      {collapsed && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-1 flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2"
+          role="status"
+        >
+          <span className="flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <Check className="size-4" />
+          </span>
+          <span className="text-sm font-medium">{doneLabel ?? '已完成'}</span>
+          <span className="ml-auto flex items-center gap-2">
+            {actions}
+            {onExpand && (
+              <button type="button" onClick={onExpand} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs hover:bg-muted">
+                <ChevronDown className="size-3.5" />
+                展開
+              </button>
+            )}
+          </span>
+        </motion.div>
+      )}
+      <motion.ol
+        layout
+        className={cn('relative flex gap-2 overflow-x-auto p-1', collapsed ? 'h-11' : 'h-36')}
+        aria-label="處理流程"
+      >
         {lanes.map((l, i) => {
-          const open = l.key === focus
+          const open = !collapsed && l.key === focus
           return (
             <li
               key={l.key}
               data-state={l.state}
-              className={cn('flex min-w-[5.5rem] transition-[flex-grow] duration-500 ease-out', open ? 'grow-[3] basis-0' : 'grow basis-0')}
+              className={cn('flex transition-[flex-grow] duration-500 ease-out', collapsed ? 'min-w-0' : 'min-w-[5.5rem]', open ? 'grow-[3] basis-0' : 'grow basis-0')}
             >
               <button
                 type="button"
@@ -66,7 +107,8 @@ export function FlowLanes({
                 onClick={() => onSelect?.(l.key)}
                 aria-current={selected === l.key ? 'step' : undefined}
                 className={cn(
-                  'relative flex w-full flex-col gap-1.5 overflow-hidden rounded-xl border bg-card/80 p-2.5 text-left backdrop-blur-sm transition-colors outline-none',
+                  'relative flex w-full overflow-hidden rounded-xl border bg-card/80 text-left backdrop-blur-sm transition-colors outline-none',
+                  collapsed ? 'items-center px-2 py-1' : 'flex-col gap-1.5 p-2.5',
                   onSelect && 'cursor-pointer hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring',
                   l.state === 'running' && 'border-primary/60 shadow-[0_0_24px_-6px] shadow-primary/50',
                   l.state === 'skipped' && 'border-dashed opacity-60',
@@ -79,7 +121,7 @@ export function FlowLanes({
                   <StateDot state={l.state} index={i + 1} />
                   <span className="truncate text-sm font-medium" title={l.label}>{l.label}</span>
                 </span>
-                <span className="text-xs text-muted-foreground" aria-label={STATE_LABEL[l.state]}>
+                <span className={cn('text-xs text-muted-foreground', collapsed && 'sr-only')} aria-label={STATE_LABEL[l.state]}>
                   {l.state === 'done' || l.state === 'failed' ? (l.detail ?? STATE_LABEL[l.state]) : STATE_LABEL[l.state]}
                   {duration(l.durationMs) && <span className="ml-1 text-muted-foreground/70">{duration(l.durationMs)}</span>}
                 </span>
@@ -92,9 +134,19 @@ export function FlowLanes({
             </li>
           )
         })}
-      </ol>
+      </motion.ol>
       {/* 舞台：固定高度，切換關卡時版面不跳動。左邊具象場景、右邊這一關的實際資料（多時框內捲動）；都沒有時顯示說明 */}
-      <div className="relative mx-1 mt-2 h-72 overflow-hidden rounded-xl border bg-card/80 backdrop-blur-sm" aria-label="處理動畫">
+      <AnimatePresence initial={false}>
+      {!collapsed && (
+      <motion.div
+        key="stage"
+        initial={{ height: 0, opacity: 0 }}
+        animate={{ height: 288, opacity: 1 }}
+        exit={{ height: 0, opacity: 0 }}
+        transition={{ duration: 0.4, ease: 'easeInOut' }}
+        className="relative mx-1 mt-2 overflow-hidden rounded-xl border bg-card/80 backdrop-blur-sm"
+        aria-label="處理動畫"
+      >
         <AnimatePresence mode="wait">
           <motion.div
             key={focus ?? 'none'}
@@ -116,7 +168,9 @@ export function FlowLanes({
             )}
           </motion.div>
         </AnimatePresence>
-      </div>
+      </motion.div>
+      )}
+      </AnimatePresence>
     </div>
   )
 }

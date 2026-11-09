@@ -156,3 +156,12 @@ export function replayView(view: RunView, k: number): RunView {
     steps: sorted.slice(0, f.upto + 1).map((s, i) => (i === f.upto && f.running ? { ...s, status: 'RUNNING', finishedAt: null } : s)),
   }
 }
+
+/**
+ * 處理動畫是否收成完成列：查詢已結束、沒在重播、使用者也沒點某一關時收起，
+ * 讓使用者一眼看出已經跑完、結果在下方。點任一關或按重播會再展開。
+ */
+export function shouldCollapse(s: { finished: boolean; replaying: boolean; picked: string | null; holding?: boolean }): boolean {
+  // holding：剛跑完的停留期（useHold，至少 2 秒），讓最後一關的動畫播得到再收
+  return s.finished && !s.replaying && s.picked == null && !s.holding
+}

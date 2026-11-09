@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { History, Loader2, RotateCcw, Search, Sparkles } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { EmptyState } from '@/components/common/EmptyState'
 import { ProjectSelect } from '@/components/layout/ProjectSelect'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useCurrentProject } from '@/hooks/useCurrentProject'
 import { useEventStream } from '@/hooks/useEventStream'
+import { useHold } from '@/hooks/useHold'
 import { useReplay } from '@/hooks/useReplay'
 import { ask, getRun, recentRuns, type RunView } from '@/lib/query'
 import { cn } from '@/lib/utils'
@@ -17,7 +18,7 @@ import { AnswerText } from './Cited'
 import { ClarifyCard } from './ClarifyCard'
 import { type StageKey, stages } from './flow'
 import { RelatedPanel, SourceDrawer } from './RelatedPanel'
-import { expandFocus, replayExpanding, replayFrames, replayView } from './lanes'
+import { expandFocus, replayExpanding, replayFrames, replayView, shouldCollapse } from './lanes'
 import { QueryFlow } from './QueryFlow'
 import { StageDetail } from './StageDetail'
 
@@ -55,6 +56,19 @@ export function QueryPage() {
     if (full && full.run.status !== 'RUNNING') qc.invalidateQueries({ queryKey: ['runs', project?.id] })
   }, [full?.run.status, project?.id, qc, full])
   // 換查詢就停止重播
+  // 跑完收成完成列；只有「這次親眼看著跑完」才自動捲到結果（打開舊紀錄、重播結束都不捲）
+  const finished = full != null && full.run.status !== 'RUNNING'
+  // 親眼看著跑完時先停留 2 秒（最後一關的動畫看得到）再收成完成列
+  const holding = useHold(full?.run.status === 'RUNNING', 2000)
+  const collapsed = shouldCollapse({ finished, replaying: replay.playing, picked, holding })
+  const prevStatus = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const was = prevStatus.current
+    prevStatus.current = full?.run.status
+    if (was === 'RUNNING' && full && full.run.status !== 'RUNNING') {
+      setTimeout(() => document.querySelector('[aria-label="結果"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 2300)
+    }
+  }, [full?.run.status, full])
   const stopReplay = replay.stop
   useEffect(() => stopReplay(), [runId, stopReplay])
 
@@ -147,10 +161,25 @@ export function QueryPage() {
                     </Button>
                   )}
                 </div>
-                <QueryFlow view={view} expanding={expanding} selected={replay.playing ? undefined : stage} onSelect={(k) => { replay.stop(); setPicked(k) }} />
-                <div className="mt-4 border-t pt-4">
-                  <StageDetail stage={stage} view={view} />
-                </div>
+                <QueryFlow
+                  view={view}
+                  expanding={expanding}
+                  selected={replay.playing ? undefined : stage}
+                  onSelect={(k) => { replay.stop(); setPicked(k) }}
+                  collapse={{
+                    collapsed,
+                    doneLabel: outcome?.kind === 'ANSWER'
+                      ? `已完成${outcome.citations.length ? `：${outcome.citations.length} 處引用` : ''}，${outcome.report ? '圖文報告' : '回答'}在下方 ↓`
+                      : outcome?.kind === 'CLARIFY' ? '需要補充條件，請回答下方的問題 ↓'
+                      : view.run.status === 'FAILED' ? '查詢失敗，點關卡看在哪一步' : '已完成，請看下方',
+                    onExpand: () => setPicked(auto ?? 'analyze'),
+                  }}
+                />
+                {!collapsed && (
+                  <div className="mt-4 border-t pt-4">
+                    <StageDetail stage={stage} view={view} />
+                  </div>
+                )}
               </section>
 
               <AnimatePresence>

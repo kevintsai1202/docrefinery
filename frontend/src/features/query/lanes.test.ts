@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RunView, Step } from '@/lib/query'
-import { LANE_CAPTION, laneCards, expandFocus, replayExpanding, retrieveFunnel, replayFrames, replayView } from './lanes'
+import { LANE_CAPTION, laneCards, expandFocus, replayExpanding, retrieveFunnel, replayFrames, replayView, shouldCollapse } from './lanes'
 import { stages } from './flow'
 
 const step = (ordinal: number, action: string, detail: Record<string, unknown>, status = 'DONE'): Step => ({
@@ -105,5 +105,19 @@ describe('replayView', () => {
 
   it('超過最後一步就是原本的結果', () => {
     expect(replayView(view, 99)).toBe(view)
+  })
+})
+
+/** 跑完後收成完成列：查詢結束、沒在重播、使用者沒點關卡時收起。 */
+describe('shouldCollapse', () => {
+  it('結束且沒重播、沒點關卡才收起', () => {
+    expect(shouldCollapse({ finished: true, replaying: false, picked: null })).toBe(true)
+    expect(shouldCollapse({ finished: false, replaying: false, picked: null })).toBe(false)
+    expect(shouldCollapse({ finished: true, replaying: true, picked: null })).toBe(false)
+    expect(shouldCollapse({ finished: true, replaying: false, picked: 'retrieve' })).toBe(false)
+  })
+
+  it('剛跑完的停留期間（至少 2 秒）不收起，讓最後一關的動畫看得到', () => {
+    expect(shouldCollapse({ finished: true, replaying: false, picked: null, holding: true })).toBe(false)
   })
 })

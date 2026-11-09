@@ -26,3 +26,12 @@ e2e/playwright-report/
 /.env
 /.env.*
 !/.env.example
+
+# 宣傳影片：語音取樣、混音、成片、配樂與快照不進版控（可由 scripts 重產）
+docs/video/promo/voice/
+docs/video/promo/music-audition/
+docs/video/promo/hf/renders/
+docs/video/promo/hf/.hyperframes/
+docs/video/promo/hf/assets/audio/
+docs/video/promo/hf/assets/music/
+docs/video/promo/hf/index.html

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Database, FileText, Network, Sparkles } from 'lucide-react'
 import { FlowLanes, type FlowLane } from '@/components/pipeline/FlowLanes'
-import { AnalyzeScene, EnrichScene, ExpandScene, StrategyScene } from '@/components/pipeline/queryScenes'
+import { AnalyzeScene, EnrichScene, ExpandScene, GenerateScene, ReportScene, StrategyScene } from '@/components/pipeline/queryScenes'
 import { VectorSearchScene } from '@/components/pipeline/scenes'
 import type { RunView } from '@/lib/query'
 import { cn } from '@/lib/utils'
@@ -15,7 +15,14 @@ import { expandFocus, type FunnelStep, LANE_CAPTION, type LaneCard, laneCards, r
  *
  * @param expanding 重播的「擴展來源」格（同一個後端步驟，畫面上另給一關）
  */
-export function QueryFlow({ view, selected, onSelect, expanding }: { view: RunView | null; selected?: string; onSelect?: (k: StageKey) => void; expanding?: boolean }) {
+export function QueryFlow({ view, selected, onSelect, expanding, collapse }: {
+  view: RunView | null
+  selected?: string
+  onSelect?: (k: StageKey) => void
+  expanding?: boolean
+  /** 跑完後收成完成列（FlowLanes 的 collapsed／doneLabel／onExpand／actions）。 */
+  collapse?: Pick<React.ComponentProps<typeof FlowLanes>, 'collapsed' | 'doneLabel' | 'onExpand' | 'actions'>
+}) {
   const base = stages(view)
   const lanes: FlowLane[] = (expanding ? expandFocus(base) : base).map((s) => {
     const key = s.key as StageKey
@@ -23,7 +30,7 @@ export function QueryFlow({ view, selected, onSelect, expanding }: { view: RunVi
     return { ...s, caption: LANE_CAPTION[key], content: <LaneContent stage={key} cards={cards} funnel={key === 'retrieve' ? retrieveFunnel(view) : []} running={s.state === 'running'} />,
       scene: sceneOf(key, cards, s.state === 'running', view) }
   })
-  return <FlowLanes lanes={lanes} selected={selected} onSelect={onSelect as (k: string) => void} />
+  return <FlowLanes lanes={lanes} selected={selected} onSelect={onSelect as (k: string) => void} {...collapse} />
 }
 
 /** 每一關的具象場景：理解（拆詞＋類型章）、策略（路線分岔）、檢索（向量點雲）、擴展（區塊長成文件）、關聯（資料庫＋圖譜匯入）、整理（LLM 重組）、報告（圖表重生）。 */
@@ -37,8 +44,8 @@ function sceneOf(key: StageKey, cards: LaneCard[], running: boolean, view: RunVi
     return <EnrichScene running={running} facts={cards.some((c) => c.id === 'facts')} graph={Number(g ?? 0)} />
   }
   if (key === 'retrieve') return <VectorSearchScene running={running} hits={cards.filter((c) => c.score != null).length} />
-  if (key === 'generate') return <div className="w-full max-w-md"><Reassemble cards={cards} /></div>
-  if (key === 'report') return <div className="w-full max-w-md"><ChartRebirth card={cards[0]} /></div>
+  if (key === 'generate') return <GenerateScene running={running} citations={Number(cards[0].title.match(/\d+/)?.[0] ?? 0)} />
+  if (key === 'report') return <ReportScene running={running} ok={cards[0].title === '圖文報告'} />
   return undefined
 }
 
@@ -179,47 +186,4 @@ function EnrichLinks({ cards }: { cards: LaneCard[] }) {
   )
 }
 
-/** LLM 重組：四散的資料碎片往中間匯聚，融合成段落（閃動的文字列），再浮現引用數。 */
-function Reassemble({ cards }: { cards: LaneCard[] }) {
-  const shards = Array.from({ length: 8 }, (_, i) => i)
-  return (
-    <div className="relative h-24 overflow-hidden rounded-lg border bg-background/80 p-2">
-      {shards.map((i) => (
-        <motion.span
-          key={i}
-          className="absolute h-1.5 w-6 rounded-full bg-primary/60"
-          initial={{ left: `${(i * 37) % 90}%`, top: `${(i * 53) % 80}%`, opacity: 0.9 }}
-          animate={{ left: '40%', top: '35%', opacity: 0 }}
-          transition={{ duration: 0.9, delay: i * 0.06, ease: 'easeIn' }}
-        />
-      ))}
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }} className="space-y-1.5">
-        {[92, 78, 85, 50].map((w, i) => (
-          <motion.div key={i} className="h-1.5 rounded-full bg-gradient-to-r from-primary/50 via-primary/20 to-primary/50 bg-[length:200%_100%]" style={{ width: `${w}%` }} animate={{ backgroundPositionX: ['0%', '200%'] }} transition={{ duration: 2, repeat: Infinity, ease: 'linear' }} />
-        ))}
-        <div className="flex items-center gap-1 pt-1 text-xs font-medium">
-          <Sparkles className="size-3.5 text-primary" /> {cards[0].title}
-        </div>
-      </motion.div>
-    </div>
-  )
-}
 
-/** 圖表重生：數字從上方（資料庫）落下，長條依序長出。 */
-function ChartRebirth({ card }: { card: LaneCard }) {
-  const bars = [0.45, 0.7, 0.55, 0.9, 0.65]
-  return (
-    <div className="rounded-lg border bg-background/80 p-2">
-      <div className="flex h-16 items-end gap-1.5">
-        {bars.map((h, i) => (
-          <div key={i} className="relative flex h-full flex-1 items-end">
-            <motion.span className="absolute left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-primary" initial={{ top: '-10%', opacity: 1 }} animate={{ top: `${(1 - h) * 100}%`, opacity: 0 }} transition={{ delay: i * 0.15, duration: 0.5, ease: 'easeIn' }} />
-            <motion.div className="w-full rounded-t bg-primary/70" initial={{ height: 0 }} animate={{ height: `${h * 100}%` }} transition={{ delay: 0.45 + i * 0.15, type: 'spring', stiffness: 120, damping: 14 }} />
-          </div>
-        ))}
-      </div>
-      <div className="mt-1.5 text-xs font-medium">{card.title}</div>
-      {card.sub && <div className="text-[11px] text-muted-foreground">{card.sub}</div>}
-    </div>
-  )
-}

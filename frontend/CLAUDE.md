@@ -64,5 +64,6 @@ cd ..
 - 測試未開 vitest globals，`src/test/setup.ts` 手動在每個測試後 `cleanup()`，否則前一個測試的 DOM 會殘留。
 - `LegacyRedirect` 不可用 `useCurrentProject`：它會補寫 `?project=` 到網址，與轉址互相卡住（停在 `/app/graph?project=`）。
 - d3-force-3d 沒附型別，宣告在 `src/types/d3-force-3d.d.ts`（只含用到的部分）。
-- 具象場景 `components/pipeline/scenes.tsx`（SVG＋framer-motion，執行中循環、完成播一次）：上傳、解析掃描、文件裂成小塊→向量點、摘要打勾、議題籃子、表格列→事實→資料庫、跨文件對齊、查詢的向量點雲檢索；焦點關卡的 `scene` 顯示在關卡列下方的全寬舞台（關卡太窄放不下）。
+- 具象場景 `components/pipeline/scenes.tsx`（文件 8 關＋檢索點雲）、`queryScenes.tsx`（理解、策略、擴展、關聯、整理、報告）：由宣傳影片 `docs/video/promo/template.html` 移植，viewBox 480×220 配合舞台左欄；**顏色只用 CSS 變數**（`index.css` 的 `--scene-accent/warn/ok/alt/bad` 日夜各一組，加 `--primary`、`--card`、`--border`、`--muted-foreground`），不寫死色碼；framer-motion 不能在 var() 間補間，顏色不做動畫。數字用真實資料（counts、問題、命中、文件名、引用數），沒有的畫示意形狀。焦點關卡的 `scene` 顯示在全寬舞台。
+- **跑完收成完成列**（2026-11-09）：`FlowLanes` 的 `collapsed`／`doneLabel`／`onExpand`／`actions`；收起時同一組 `ol/li/button` 縮成一行小標籤（e2e 選擇器不變）、舞台收掉、上方 `role=status` 完成列。查詢 `shouldCollapse`（結束、沒重播、沒點關卡）；文件 `docCollapsed`（沒有進行中、沒重播、沒點關卡），文件頁的 `picked`（下方明細）與 `userPicked`（點過就不自動收起）分開。親眼看著跑完時先停留 2 秒（`hooks/useHold`）再收起，查詢才自動捲到結果；打開舊紀錄不停留。e2e `flow-anim.mjs` 支援 `DOCREFINERY_DARK=1`，高度檢查只在重播期間。
 - 共用元件：`FlowLanes`（橫向關卡：焦點關卡放寬展開說明與資料、執行中有掃描光、背景 canvas 向量粒子；維持 aria-label「處理流程」、li data-state、aria-current 給 e2e 用）、`useReplay`（重播計時）、`Pipeline`（舊的節點流水線，目前只剩 `StepState` 型別被引用）、`ExpandableCard`（預設收合、高度動畫）、`StatBadge`、`EmptyState`；shadcn 的 `Sheet` 當側邊抽屜。

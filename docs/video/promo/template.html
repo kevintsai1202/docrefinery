@@ -1,0 +1,648 @@
+<!doctype html>
+<!--
+  RAG 宣傳影片（HyperFrames）。不要直接改 index.html：它由 scripts/build.py 依 timeline.json 從這個範本產生。
+  畫面節點全部以旁白時間（TL）排定：T('s1-03') 是該句開始秒數，E() 是結束秒數，W('s1-01','錯') 是某字出現的秒數。
+-->
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "NotoTC";
+        src: url("assets/fonts/NotoSansTC-subset.woff2") format("woff2");
+        font-weight: 100 900;
+        font-display: block;
+      }
+      :root {
+        --bg: #0b1020;
+        --panel: #141b33;
+        --line: #2a3566;
+        --ink: #eef2ff;
+        --muted: #8b95c9;
+        --primary: #818cf8;
+        --cyan: #22d3ee;
+        --amber: #fbbf24;
+        --red: #f87171;
+        --green: #34d399;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+      #root { position: relative; width: 1920px; height: 1080px; font-family: "NotoTC", sans-serif; color: var(--ink); overflow: hidden; }
+      /* 背景：漸層＋網格 */
+      #bg { position: absolute; inset: 0; background: radial-gradient(1200px 700px at 30% 20%, #1e2a5a 0%, transparent 60%), radial-gradient(900px 600px at 80% 80%, #2a1a5a 0%, transparent 60%), var(--bg); }
+      #grid { position: absolute; inset: 0; opacity: 0.18; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 64px 64px; }
+      .scene { position: absolute; inset: 0 0 128px 0; opacity: 0; }
+      .center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+      .title { font-size: 84px; font-weight: 800; letter-spacing: 2px; text-align: center; }
+      .kicker { font-size: 30px; font-weight: 600; color: var(--cyan); letter-spacing: 6px; text-align: center; }
+      .card { position: absolute; background: var(--panel); border: 2px solid var(--line); border-radius: 24px; }
+      .card h3 { font-size: 36px; font-weight: 700; }
+      .label { font-size: 30px; font-weight: 700; }
+      .small { font-size: 24px; color: var(--muted); }
+      /* 字幕 */
+      #subs { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; display: flex; align-items: center; justify-content: center; background: linear-gradient(transparent, rgba(5, 8, 20, 0.85) 35%); }
+      .sub { position: absolute; max-width: 1640px; text-align: center; font-size: 40px; font-weight: 700; line-height: 1.3; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.6); opacity: 0; }
+      svg text { font-family: "NotoTC", sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="__TOTAL__" data-width="1920" data-height="1080">
+      <div id="bg"></div>
+      <div id="grid"></div>
+      <div id="stage"></div>
+      <div id="subs">__SUBS__</div>
+      <audio id="mix" src="assets/audio/mix.wav" data-start="0" data-duration="__TOTAL__" data-volume="1"></audio>
+    </div>
+    <script>
+      // BEATS:BEGIN（build.py 產生，勿手改）
+      const TL = __TIMELINE__;
+      // BEATS:END
+      const L = Object.fromEntries(TL.lines.map((l) => [l.id, l]));
+      /** 句子開始／結束秒數。 */
+      const T = (id) => L[id].start;
+      const E = (id) => L[id].start + L[id].dur;
+      /** 某字（第一次出現）在影片中的秒數；找不到回傳句子開始。 */
+      const W = (id, ch) => {
+        const w = L[id].words.find((x) => x.w.includes(ch));
+        return w ? w.start : L[id].start;
+      };
+      const tl = gsap.timeline({ paused: true });
+      const stage = document.getElementById("stage");
+      const NS = "http://www.w3.org/2000/svg";
+
+      /** 建立 DOM 元素（決定性：載入時一次建好，之後只用 GSAP 動）。 */
+      function el(tag, attrs = {}, parent = stage, html = "") {
+        const isSvg = ["svg", "g", "rect", "circle", "path", "line", "text", "ellipse", "polygon"].includes(tag);
+        const n = isSvg ? document.createElementNS(NS, tag) : document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+        if (html) n.innerHTML = html;
+        parent.appendChild(n);
+        return n;
+      }
+      /** 一幕：從 a 秒淡入、到 b 秒淡出。 */
+      function scene(id, a, b) {
+        const s = el("div", { class: "scene", id });
+        tl.fromTo(s, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" }, a);
+        tl.to(s, { opacity: 0, duration: 0.4, ease: "power2.in" }, b - 0.4);
+        return s;
+      }
+      /** 全螢幕 SVG 畫布（viewBox 1920×952，字幕區之上）。 */
+      function canvas(parent) {
+        return el("svg", { viewBox: "0 0 1920 952", width: 1920, height: 952, style: "position:absolute;inset:0" }, parent);
+      }
+      const pop = (n, at, extra = {}) => tl.fromTo(n, { opacity: 0, scale: 0.6, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(2)", ...extra }, at);
+      const fadeIn = (n, at, d = 0.4) => tl.fromTo(n, { opacity: 0 }, { opacity: 1, duration: d }, at);
+      const fadeOut = (n, at, d = 0.4) => tl.to(n, { opacity: 0, duration: d }, at);
+      /** 文件頁圖示（SVG）：左上 (x,y)、寬高。 */
+      function page(g, x, y, w = 120, h = 160, lines = 6) {
+        const p = el("g", {}, g);
+        el("path", { d: `M${x} ${y} h${w - 26} l26 26 v${h - 26} h${-w} z`, fill: "#1b2448", stroke: "#8b95c9", "stroke-width": 3 }, p);
+        for (let i = 0; i < lines; i++) el("rect", { x: x + 16, y: y + 36 + i * ((h - 52) / lines), width: (w - 32) * (i % 3 === 2 ? 0.6 : 1), height: 8, rx: 4, fill: "#8b95c9", opacity: 0.6 }, p);
+        return p;
+      }
+      /** 資料庫圓柱。 */
+      function db(g, cx, cy, r = 90, h = 120, label = "資料庫") {
+        const d = el("g", {}, g);
+        el("path", { d: `M${cx - r} ${cy} v${h} a${r} ${r * 0.28} 0 0 0 ${2 * r} 0 v${-h}`, fill: "rgba(129,140,248,.18)", stroke: "#818cf8", "stroke-width": 3 }, d);
+        el("ellipse", { cx, cy, rx: r, ry: r * 0.28, fill: "rgba(129,140,248,.35)", stroke: "#818cf8", "stroke-width": 3 }, d);
+        el("text", { x: cx, y: cy + h + r * 0.28 + 44, "text-anchor": "middle", "font-size": 30, fill: "#c7d2fe", "font-weight": 700 }, d).textContent = label;
+        return d;
+      }
+
+      // ───────── 第 1 幕　一般 RAG 的坑 ─────────
+      {
+        const a = 0, b = T("s2-01") - 0.2;
+        const s = scene("s1", a, b);
+        const c = canvas(s);
+        // 1-1 答錯：PDF 飛進對話框，AI 回答錯的數字，蓋上紅章
+        const chat = el("g", {}, c);
+        el("rect", { x: 560, y: 150, width: 800, height: 600, rx: 32, fill: "#141b33", stroke: "#2a3566", "stroke-width": 3 }, chat);
+        // 標題列：說明這是透過 RAG 問報告（旁白「你透過 RAG，問一篇報告裡的數字」）
+        el("rect", { x: 600, y: 170, width: 190, height: 44, rx: 22, fill: "rgba(34,211,238,.15)", stroke: "#22d3ee", "stroke-width": 2 }, chat);
+        el("text", { x: 695, y: 200, "text-anchor": "middle", "font-size": 24, fill: "#22d3ee", "font-weight": 800 }, chat).textContent = "RAG 問答";
+        const pdf = page(chat, 140, 360, 150, 200);
+        el("text", { x: 215, y: 610, "text-anchor": "middle", "font-size": 34, fill: "#fbbf24", "font-weight": 800 }, pdf).textContent = "PDF";
+        const q = el("g", {}, chat);
+        el("rect", { x: 820, y: 220, width: 500, height: 90, rx: 45, fill: "#4f46e5" }, q);
+        el("text", { x: 1070, y: 278, "text-anchor": "middle", "font-size": 32, fill: "#fff", "font-weight": 700 }, q).textContent = "113 年滿意度多少？";
+        const ans = el("g", {}, chat);
+        el("rect", { x: 600, y: 360, width: 640, height: 150, rx: 28, fill: "#1e2a5a" }, ans);
+        el("text", { x: 640, y: 425, "font-size": 34, fill: "#c7d2fe" }, ans).textContent = "根據報告，113 年";
+        const wrong = el("text", { x: 640, y: 480, "font-size": 44, fill: "#fff", "font-weight": 800 }, ans);
+        wrong.textContent = "滿意度是 82.5%！";
+        const stamp = el("g", {}, chat);
+        el("rect", { x: 820, y: 540, width: 420, height: 120, rx: 18, fill: "none", stroke: "#f87171", "stroke-width": 8 }, stamp);
+        el("text", { x: 1030, y: 595, "text-anchor": "middle", "font-size": 40, fill: "#f87171", "font-weight": 900 }, stamp).textContent = "✕ 錯！";
+        el("text", { x: 1030, y: 642, "text-anchor": "middle", "font-size": 30, fill: "#f87171", "font-weight": 700 }, stamp).textContent = "原文是 74.6%";
+        tl.fromTo(pdf, { x: -300, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, T("s1-01") - 0.6);
+        tl.to(pdf, { x: 560, y: -40, scale: 0.5, opacity: 0, transformOrigin: "50% 50%", duration: 0.6, ease: "power2.in" }, T("s1-01") + 0.2);
+        pop(q, T("s1-01") + 0.5);
+        pop(ans, W("s1-01", "頭"));
+        tl.fromTo(stamp, { opacity: 0, scale: 2.4, rotation: -14, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, rotation: -8, duration: 0.3, ease: "power4.in" }, W("s1-01", "錯") - 0.15);
+        tl.to(wrong, { fill: "#f87171", duration: 0.2 }, W("s1-01", "錯"));
+        fadeOut(chat, T("s1-02") - 0.1);
+
+        // 1-2 為什麼？
+        const why = el("div", { class: "center title" }, s, "為什麼會這樣？");
+        pop(why, T("s1-02"));
+        fadeOut(why, T("s1-03") - 0.3);
+
+        // 1-3～1-6 四個坑（2×2 卡片）
+        const pits = [
+          { id: "s1-03", x: 120, y: 40, t: "① 只看文字", d: "圖表數據被丟掉" },
+          { id: "s1-04", x: 990, y: 40, t: "② 多欄與表格", d: "順序打亂、對不上欄位" },
+          { id: "s1-05", x: 120, y: 500, t: "③ 跨文件數據", d: "兩份報告互不認識" },
+          { id: "s1-06", x: 990, y: 500, t: "④ 大量內容", d: "切太碎、只撈到片段" },
+        ];
+        const pitGroups = pits.map((p) => {
+          const g = el("g", {}, c);
+          el("rect", { x: p.x, y: p.y, width: 810, height: 420, rx: 28, fill: "#141b33", stroke: "#2a3566", "stroke-width": 3 }, g);
+          el("text", { x: p.x + 36, y: p.y + 62, "font-size": 40, fill: "#eef2ff", "font-weight": 800 }, g).textContent = p.t;
+          el("text", { x: p.x + 36, y: p.y + 108, "font-size": 28, fill: "#8b95c9" }, g).textContent = p.d;
+          pop(g, T(p.id) - 0.1);
+          return g;
+        });
+        // ① 頁面：文字留下、圖表被擦掉
+        {
+          const g = pitGroups[0], x = 180, y = 170;
+          page(g, x, y, 220, 220, 5);
+          const chart = el("g", {}, g);
+          [60, 110, 80, 140].forEach((h, i) => el("rect", { x: 480 + i * 70, y: 380 - h, width: 48, height: h, rx: 6, fill: "#22d3ee" }, chart));
+          el("text", { x: 620, y: 420, "text-anchor": "middle", "font-size": 24, fill: "#22d3ee" }, chart).textContent = "圖表";
+          const eraser = el("rect", { x: 440, y: 200, width: 360, height: 220, fill: "#141b33" }, g);
+          tl.fromTo(eraser, { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 0.8, ease: "power2.inOut" }, W("s1-03", "丟"));
+          tl.to(chart, { opacity: 0.15, duration: 0.6 }, W("s1-03", "丟") - 0.2);
+        }
+        // ② 兩欄文字打散成一串、表格格子掉落
+        {
+          const g = pitGroups[1];
+          const bars = [];
+          for (let i = 0; i < 6; i++) {
+            bars.push(el("rect", { x: 1050 + (i % 2) * 190, y: 180 + Math.floor(i / 2) * 50, width: 160, height: 26, rx: 6, fill: i % 2 ? "#fbbf24" : "#818cf8" }, g));
+          }
+          bars.forEach((r, i) => tl.to(r, { x: (i % 2 ? -190 : 0) + (i * 37) % 120, y: (i * 53) % 90, rotation: (i % 2 ? 8 : -6), duration: 0.7, ease: "power2.inOut" }, W("s1-04", "亂") + i * 0.04));
+          for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) {
+            const cell = el("rect", { x: 1480 + k * 64, y: 180 + r * 50, width: 58, height: 42, fill: "none", stroke: "#22d3ee", "stroke-width": 3 }, g);
+            tl.to(cell, { y: 40 + ((r * 4 + k) * 29) % 50, rotation: ((r + k) % 3 - 1) * 25, opacity: 0.4, duration: 0.8, ease: "power2.in" }, W("s1-04", "表") + (r * 4 + k) * 0.03);
+          }
+        }
+        // ③ 兩份報告之間的連線斷掉
+        {
+          const g = pitGroups[2];
+          const p1 = page(g, 220, 640, 150, 190, 5), p2 = page(g, 640, 640, 150, 190, 5);
+          el("text", { x: 295, y: 870, "text-anchor": "middle", "font-size": 28, fill: "#c7d2fe" }, g).textContent = "112 年";
+          el("text", { x: 715, y: 870, "text-anchor": "middle", "font-size": 28, fill: "#c7d2fe" }, g).textContent = "113 年";
+          const l1 = el("line", { x1: 380, y1: 735, x2: 505, y2: 735, stroke: "#34d399", "stroke-width": 6, "stroke-dasharray": "14 10" }, g);
+          const l2 = el("line", { x1: 515, y1: 735, x2: 630, y2: 735, stroke: "#34d399", "stroke-width": 6, "stroke-dasharray": "14 10" }, g);
+          tl.to([l1, l2], { stroke: "#f87171", duration: 0.2 }, W("s1-05", "互"));
+          tl.to(l1, { rotation: 25, y: 30, opacity: 0.3, transformOrigin: "100% 50%", duration: 0.5 }, W("s1-05", "互") + 0.1);
+          tl.to(l2, { rotation: -25, y: 30, opacity: 0.3, transformOrigin: "0% 50%", duration: 0.5 }, W("s1-05", "互") + 0.1);
+          tl.to(p1, { x: -30, duration: 0.6 }, W("s1-05", "互") + 0.1);
+          tl.to(p2, { x: 30, duration: 0.6 }, W("s1-05", "互") + 0.1);
+        }
+        // ④ 一堆小塊只撈到 3 塊
+        {
+          const g = pitGroups[3];
+          for (let i = 0; i < 60; i++) {
+            const hit = [7, 23, 41].includes(i);
+            const blk = el("rect", { x: 1050 + (i % 12) * 58, y: 640 + Math.floor(i / 12) * 48, width: 46, height: 36, rx: 6, fill: hit ? "#fbbf24" : "#818cf8", opacity: 0.8 }, g);
+            tl.fromTo(blk, { opacity: 0 }, { opacity: 0.8, duration: 0.2 }, T("s1-06") + i * 0.012);
+            if (!hit) tl.to(blk, { opacity: 0.08, duration: 0.5 }, W("s1-06", "片") - 0.2);
+            else tl.to(blk, { scale: 1.3, transformOrigin: "50% 50%", duration: 0.3, yoyo: true, repeat: 1 }, W("s1-06", "片"));
+          }
+        }
+        // 1-7 缺口匯成大洞 → 幻覺
+        tl.to(pitGroups, { scale: 0.25, opacity: 0, x: (i) => [780, -90, 780, -90][i], y: (i) => [320, 320, -140, -140][i], transformOrigin: "50% 50%", duration: 0.7, ease: "power3.in", stagger: 0.05 }, T("s1-07") - 0.2);
+        const hole = el("g", {}, c);
+        el("circle", { cx: 960, cy: 470, r: 230, fill: "#05070f", stroke: "#f87171", "stroke-width": 6, "stroke-dasharray": "18 12" }, hole);
+        el("text", { x: 960, y: 450, "text-anchor": "middle", "font-size": 44, fill: "#8b95c9" }, hole).textContent = "資料缺口";
+        el("text", { x: 960, y: 510, "text-anchor": "middle", "font-size": 34, fill: "#fbbf24" }, hole).textContent = "AI：我來補… 82.5%？";
+        pop(hole, T("s1-07") + 0.4);
+        const halluc = el("div", { class: "center title", style: "top:86%;color:#f87171;font-size:110px" }, s, "幻覺！");
+        tl.fromTo(halluc, { opacity: 0, scale: 2 }, { opacity: 1, scale: 1, duration: 0.3, ease: "power4.in" }, W("s1-07", "幻") - 0.1);
+        tl.to(halluc, { x: 10, duration: 0.05, repeat: 9, yoyo: true }, W("s1-07", "幻") + 0.2);
+      }
+
+      // ───────── 第 2 幕　四個改善方向 ─────────
+      {
+        const a = T("s2-01") - 0.3, b = T("s3-01") - 0.3;
+        const s = scene("s2", a, b);
+        const c = canvas(s);
+        // 2-1 光掃過補洞 → 產品畫面
+        const patch = el("circle", { cx: 960, cy: 470, r: 230, fill: "none", stroke: "#34d399", "stroke-width": 10 }, c);
+        tl.fromTo(patch, { scale: 1.6, opacity: 0, transformOrigin: "50% 50%" }, { scale: 1, opacity: 1, duration: 0.6, ease: "power3.out" }, a + 0.1);
+        const ok = el("text", { x: 960, y: 500, "text-anchor": "middle", "font-size": 90, fill: "#34d399", "font-weight": 900 }, c);
+        ok.textContent = "✓";
+        pop(ok, a + 0.5);
+        fadeOut(patch, W("s2-01", "整") - 0.2);
+        fadeOut(ok, W("s2-01", "整") - 0.2);
+        const ui = el("img", { src: "assets/img/ui-query.png", style: "position:absolute;left:310px;top:40px;width:1300px;border-radius:24px;box-shadow:0 30px 80px rgba(0,0,0,.6);opacity:0" }, s);
+        tl.fromTo(ui, { opacity: 0, y: 40, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: "power3.out" }, W("s2-01", "整"));
+        tl.to(ui, { opacity: 0, scale: 0.9, duration: 0.5 }, W("s2-01", "四") - 0.1);
+        // 2-2～2-5 四個方向（四欄）
+        const dirs = [
+          { id: "s2-02", t: "數據進資料庫" },
+          { id: "s2-03", t: "命中後往上擴展" },
+          { id: "s2-04", t: "圖表轉說明與數據" },
+          { id: "s2-05", t: "文字、數據分流" },
+        ];
+        dirs.forEach((d, i) => {
+          const x = 70 + i * 450;
+          const g = el("g", {}, c);
+          el("rect", { x, y: 120, width: 420, height: 700, rx: 28, fill: "#141b33", stroke: "#2a3566", "stroke-width": 3 }, g);
+          el("circle", { cx: x + 60, cy: 190, r: 34, fill: "#4f46e5" }, g);
+          el("text", { x: x + 60, y: 202, "text-anchor": "middle", "font-size": 36, fill: "#fff", "font-weight": 800 }, g).textContent = String(i + 1);
+          el("text", { x: x + 110, y: 204, "font-size": 34, fill: "#eef2ff", "font-weight": 800 }, g).textContent = d.t;
+          pop(g, T(d.id) - 0.15);
+          const at = T(d.id) + 0.3;
+          if (i === 0) {
+            // 表格格子飛進資料庫
+            for (let k = 0; k < 9; k++) {
+              const cell = el("rect", { x: x + 90 + (k % 3) * 80, y: 280 + Math.floor(k / 3) * 56, width: 72, height: 48, rx: 6, fill: "#22d3ee", opacity: 0.85 }, g);
+              tl.to(cell, { x: 160 - (k % 3) * 80 + 0, y: 330 - Math.floor(k / 3) * 56, scale: 0.4, opacity: 0, transformOrigin: "50% 50%", duration: 0.6, ease: "power2.in" }, at + 0.6 + k * 0.06);
+            }
+            db(g, x + 210, 590, 110, 110, "精準查詢");
+          } else if (i === 1) {
+            // 區塊 → 章節 → 文件
+            const box = el("rect", { x: x + 160, y: 620, width: 90, height: 50, rx: 8, fill: "rgba(129,140,248,.25)", stroke: "#818cf8", "stroke-width": 4 }, g);
+            const hit = el("rect", { x: x + 175, y: 630, width: 60, height: 30, rx: 5, fill: "#fbbf24" }, g);
+            tl.to(box, { attr: { x: x + 110, y: 460, width: 200, height: 220 }, duration: 0.7, ease: "power2.out" }, at + 0.3);
+            tl.to(box, { attr: { x: x + 60, y: 280, width: 300, height: 420 }, duration: 0.7, ease: "power2.out" }, at + 1.3);
+            const tags = ["區塊", "章節", "整份文件"];
+            tags.forEach((t, k) => {
+              const tx = el("text", { x: x + 210, y: 740, "text-anchor": "middle", "font-size": 30, fill: "#c7d2fe", "font-weight": 700, opacity: 0 }, g);
+              tx.textContent = t;
+              tl.to(tx, { opacity: 1, duration: 0.2 }, at + k * 1.0);
+              if (k < 2) tl.to(tx, { opacity: 0, duration: 0.2 }, at + k * 1.0 + 0.9);
+            });
+            void hit;
+          } else if (i === 2) {
+            // 長條圖 → 說明卡＋數據表
+            [90, 150, 120, 190].forEach((h, k) => {
+              const r = el("rect", { x: x + 70 + k * 70, y: 520 - h, width: 50, height: h, rx: 6, fill: "#22d3ee" }, g);
+              tl.fromTo(r, { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: 0.5, ease: "back.out(1.6)" }, at + k * 0.1);
+            });
+            const note = el("g", {}, g);
+            el("rect", { x: x + 40, y: 560, width: 340, height: 200, rx: 16, fill: "#1e2a5a", stroke: "#22d3ee", "stroke-width": 2 }, note);
+            el("text", { x: x + 64, y: 606, "font-size": 26, fill: "#22d3ee", "font-weight": 700 }, note).textContent = "說明：113 年最高";
+            ["112 年｜26.5%", "113 年｜29.1%"].forEach((t, k) => (el("text", { x: x + 64, y: 660 + k * 44, "font-size": 26, fill: "#eef2ff" }, note).textContent = t));
+            pop(note, at + 1.0);
+          } else {
+            // 文字點 → 向量雲（上）；數字 → 資料庫（下）
+            for (let k = 0; k < 10; k++) {
+              const isNum = k % 2 === 1;
+              const t = el("text", { x: x + 90 + (k % 5) * 60, y: 290 + Math.floor(k / 5) * 50, "font-size": 30, fill: isNum ? "#fbbf24" : "#c7d2fe", "font-weight": 700 }, g);
+              t.textContent = isNum ? ["74", "29", "4085", "113", "26"][k >> 1] : ["文", "字", "說", "明", "段"][k >> 1];
+              tl.to(t, { x: isNum ? 60 - (k % 5) * 50 : 20 + (k % 5) * 10, y: isNum ? 360 : 110, opacity: 0, duration: 0.7, ease: "power2.in" }, at + 0.5 + k * 0.06);
+            }
+            el("text", { x: x + 210, y: 470, "text-anchor": "middle", "font-size": 26, fill: "#c7d2fe" }, g).textContent = "文字 → 向量空間";
+            for (let k = 0; k < 14; k++) el("circle", { cx: x + 120 + (k * 47) % 200, cy: 380 + (k * 31) % 60, r: 6, fill: "#818cf8" }, g);
+            db(g, x + 210, 560, 80, 80, "數字 → 資料庫");
+          }
+        });
+      }
+
+      // ───────── 第 3 幕　文件處理流程 ─────────
+      {
+        const a = T("s3-01") - 0.3, b = T("s4-01") - 0.3;
+        const s = scene("s3", a, b);
+        const c = canvas(s);
+        // 上方流程條：六個關卡，當前關卡亮起
+        const steps = [["s3-01", "上傳"], ["s3-02", "解析"], ["s3-03", "切塊向量"], ["s3-04", "摘要檢驗"], ["s3-05", "表格入庫"], ["s3-06", "跨文件對齊"]];
+        steps.forEach(([id, t], i) => {
+          const g = el("g", {}, c);
+          const pill = el("rect", { x: 160 + i * 270, y: 40, width: 240, height: 64, rx: 32, fill: "#141b33", stroke: "#2a3566", "stroke-width": 3 }, g);
+          el("text", { x: 280 + i * 270, y: 83, "text-anchor": "middle", "font-size": 28, fill: "#eef2ff", "font-weight": 700 }, g).textContent = `${i + 1} ${t}`;
+          tl.to(pill, { fill: "#4f46e5", stroke: "#a5b4fc", duration: 0.3 }, T(id) - 0.1);
+          tl.to(pill, { fill: "#1e2a5a", stroke: "#34d399", duration: 0.3 }, (i < 5 ? T(steps[i + 1][0]) : b) - 0.2);
+        });
+        const area = (id) => {
+          const g = el("g", {}, c);
+          const nxt = { "s3-01": "s3-02", "s3-02": "s3-03", "s3-03": "s3-04", "s3-04": "s3-05", "s3-05": "s3-06" }[id];
+          tl.fromTo(g, { opacity: 0 }, { opacity: 1, duration: 0.35 }, T(id) - 0.15);
+          if (nxt) tl.to(g, { opacity: 0, duration: 0.3 }, T(nxt) - 0.3);
+          return g;
+        };
+        // 上傳：PDF 落進儲存庫，浮出雜湊
+        {
+          const g = area("s3-01");
+          const store = el("g", {}, g);
+          el("rect", { x: 1040, y: 500, width: 420, height: 220, rx: 24, fill: "rgba(129,140,248,.15)", stroke: "#818cf8", "stroke-width": 4 }, store);
+          el("text", { x: 1250, y: 552, "text-anchor": "middle", "font-size": 32, fill: "#c7d2fe", "font-weight": 700 }, store).textContent = "物件儲存";
+          const p = page(g, 420, 250, 220, 290, 7);
+          tl.fromTo(p, { x: -200, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, T("s3-01"));
+          tl.to(p, { x: 760, y: 330, scale: 0.35, transformOrigin: "50% 50%", duration: 0.8, ease: "power2.in" }, T("s3-01") + 1.4);
+          const hash = el("text", { x: 1250, y: 450, "text-anchor": "middle", "font-size": 30, fill: "#22d3ee", "font-family": "monospace" }, g);
+          hash.textContent = "sha256: 9f3a…c1";
+          fadeIn(hash, T("s3-01") + 2.3);
+        }
+        // 解析：掃描線＋框出各種區塊
+        {
+          const g = area("s3-02");
+          el("path", { d: "M560 150 h470 l50 50 v680 h-520 z", fill: "#1b2448", stroke: "#8b95c9", "stroke-width": 4 }, g);
+          const blocks = [
+            { y: 190, h: 50, w: 400, k: "標題", c: "#fbbf24" },
+            { y: 260, h: 90, w: 440, k: "文字", c: "#c7d2fe" },
+            { y: 370, h: 200, w: 230, k: "表格", c: "#22d3ee" },
+            { y: 370, h: 200, w: 190, x: 860, k: "圖片", c: "#f472b6" },
+            { y: 600, h: 90, w: 440, k: "公式", c: "#34d399" },
+            { y: 720, h: 120, w: 440, k: "文字", c: "#c7d2fe" },
+          ];
+          blocks.forEach((bk, i) => {
+            const x = bk.x ?? 600;
+            el("rect", { x, y: bk.y, width: bk.w, height: bk.h, rx: 8, fill: bk.c, opacity: 0.18 }, g);
+            if (bk.k === "公式") el("text", { x: x + 40, y: bk.y + 58, "font-size": 34, fill: "#34d399", "font-style": "italic" }, g).textContent = "n = Z²·p(1−p) / e²";
+            const frame = el("rect", { x: x - 6, y: bk.y - 6, width: bk.w + 12, height: bk.h + 12, rx: 10, fill: "none", stroke: bk.c, "stroke-width": 5 }, g);
+            // 表格與圖片同一列：圖片標籤往下錯開，避免重疊
+            const tag = el("text", { x: 1140, y: bk.y + bk.h / 2 + 12 + (bk.k === "圖片" ? 56 : bk.k === "表格" ? -20 : 0), "font-size": 34, fill: bk.c, "font-weight": 800 }, g);
+            tag.textContent = `← ${bk.k}`;
+            const at = T("s3-02") + 0.4 + ((bk.y - 150) / 730) * 2.6;
+            fadeIn(frame, at, 0.2);
+            tl.fromTo(tag, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.3 }, at);
+          });
+          const scan = el("rect", { x: 540, y: 150, width: 560, height: 8, fill: "#22d3ee", opacity: 0.9 }, g);
+          tl.fromTo(scan, { y: 0 }, { y: 730, duration: 2.8, ease: "none" }, T("s3-02") + 0.3);
+          tl.to(scan, { opacity: 0, duration: 0.3 }, T("s3-02") + 3.1);
+        }
+        // 切塊：文件裂成小塊 → 點 → 向量空間
+        {
+          const g = area("s3-03");
+          const ax = el("g", { stroke: "#8b95c9", "stroke-width": 3, opacity: 0.6 }, g);
+          el("line", { x1: 1180, y1: 820, x2: 1760, y2: 820 }, ax);
+          el("line", { x1: 1180, y1: 820, x2: 1180, y2: 220 }, ax);
+          el("line", { x1: 1180, y1: 820, x2: 1460, y2: 620, "stroke-dasharray": "10 8" }, ax);
+          el("text", { x: 1470, y: 880, "text-anchor": "middle", "font-size": 30, fill: "#c7d2fe", "font-weight": 700 }, g).textContent = "向量空間";
+          const frame = el("rect", { x: 250, y: 200, width: 420, height: 600, fill: "none", stroke: "#eef2ff", "stroke-width": 5 }, g);
+          const t0 = T("s3-03") + 0.6, crack = W("s3-03", "切"), fly = W("s3-03", "向");
+          for (let i = 0; i < 24; i++) {
+            const cx = i % 4, ry = Math.floor(i / 4);
+            const x0 = 250 + cx * 105, y0 = 200 + ry * 100;
+            const r = el("rect", { x: x0, y: y0, width: 105, height: 100, fill: "#818cf8", opacity: 0.45, stroke: "#0b1020", "stroke-width": 3 }, g);
+            const sx = (cx - 1.5) * 40, sy = (ry - 2.5) * 22;
+            const tx = 1240 + ((i * 97) % 480) - x0, ty = 260 + ((i * 61) % 500) - y0;
+            tl.to(r, { x: sx, y: sy, duration: 0.5, ease: "power2.out" }, Math.max(t0, crack) + i * 0.01);
+            tl.to(r, { x: tx, y: ty, attr: { width: 22, height: 22, rx: 11 }, opacity: 1, fill: i % 3 ? "#818cf8" : "#22d3ee", duration: 1.0, ease: "power2.inOut" }, Math.max(t0 + 0.8, fly) + i * 0.035);
+          }
+          tl.to(frame, { opacity: 0, duration: 0.4 }, Math.max(t0, crack) + 0.1);
+          const cnt = el("text", { x: 460, y: 880, "text-anchor": "middle", "font-size": 34, fill: "#fbbf24", "font-weight": 800 }, g);
+          cnt.textContent = "1 份文件 → 26 塊 → 26 個向量";
+          fadeIn(cnt, fly + 0.3);
+        }
+        // 摘要：區塊疊成章節 → 摘要卡 → 打勾
+        {
+          const g = area("s3-04");
+          const t0 = T("s3-04");
+          for (let i = 0; i < 5; i++) {
+            const r = el("rect", { x: 260 + (i % 2) * 140, y: 220 + i * 110, width: 260, height: 70, rx: 10, fill: "#818cf8", opacity: 0.5 }, g);
+            tl.to(r, { x: 140 - (i % 2) * 140, y: 160 - i * 80, duration: 0.7, ease: "power2.inOut" }, t0 + 0.2 + i * 0.08);
+          }
+          const card = el("g", {}, g);
+          el("rect", { x: 900, y: 260, width: 640, height: 400, rx: 24, fill: "#141b33", stroke: "#818cf8", "stroke-width": 4 }, card);
+          el("text", { x: 940, y: 330, "font-size": 40, fill: "#eef2ff", "font-weight": 800 }, card).textContent = "章節摘要";
+          [400, 460, 520, 580].forEach((y, k) => el("rect", { x: 940, y, width: [540, 480, 520, 360][k], height: 16, rx: 8, fill: "#8b95c9", opacity: 0.6 }, card));
+          pop(card, t0 + 1.1);
+          const chk = el("g", {}, g);
+          el("circle", { cx: 1540, cy: 260, r: 60, fill: "#34d399" }, chk);
+          el("path", { d: "M1510 262 l22 22 l40 -46", stroke: "#0b1020", "stroke-width": 12, fill: "none", "stroke-linecap": "round" }, chk);
+          el("text", { x: 1540, y: 380, "text-anchor": "middle", "font-size": 28, fill: "#34d399", "font-weight": 700 }, chk).textContent = "忠於原文";
+          pop(chk, W("s3-04", "忠") - 0.2);
+        }
+        // 表格入庫：一列列抽出 → 事實 → 資料庫
+        {
+          const g = area("s3-05");
+          const t0 = T("s3-05");
+          el("rect", { x: 200, y: 250, width: 640, height: 70, fill: "#22d3ee", opacity: 0.35 }, g);
+          el("text", { x: 230, y: 297, "font-size": 30, fill: "#eef2ff", "font-weight": 700 }, g).textContent = "滿意程度｜112 年｜113 年";
+          const rows = [["很滿意", "26.5", "29.1"], ["滿意", "48.1", "45.5"], ["不滿意", "3.0", "2.8"], ["合計", "77.6", "77.4"]];
+          rows.forEach((rw, i) => {
+            const r = el("g", {}, g);
+            el("rect", { x: 200, y: 330 + i * 80, width: 640, height: 70, fill: "#141b33", stroke: "#2a3566", "stroke-width": 2 }, r);
+            el("text", { x: 230, y: 377 + i * 80, "font-size": 30, fill: "#eef2ff" }, r).textContent = `${rw[0]}｜${rw[1]}%｜${rw[2]}%`;
+            tl.to(r, { x: 760, y: 120 - i * 80, scale: 0.4, opacity: 0, transformOrigin: "50% 50%", duration: 0.8, ease: "power2.in" }, t0 + 0.6 + i * 0.45);
+          });
+          db(g, 1400, 380, 170, 230, "table_fact");
+          const chips = el("g", {}, g);
+          ["指標：很滿意", "年度：113", "數值：29.1%"].forEach((t, k) => {
+            const ch = el("g", {}, chips);
+            el("rect", { x: 1180 + k * 0, y: 780 + 0, width: 0, height: 0 }, ch);
+            const tx = el("text", { x: 1400, y: 260 - k * 0, "text-anchor": "middle", "font-size": 28, fill: "#fbbf24", "font-weight": 700 }, ch);
+            tx.textContent = t;
+            tl.fromTo(ch, { opacity: 0, y: -40 - k * 40 }, { opacity: 1, y: -k * 40 - 20, duration: 0.4 }, t0 + 1.4 + k * 0.4);
+          });
+          const sum = el("text", { x: 520, y: 720, "text-anchor": "middle", "font-size": 32, fill: "#34d399", "font-weight": 800 }, g);
+          sum.textContent = "✓ 加總核對";
+          pop(sum, W("s3-05", "核") - 0.2);
+        }
+        // 對齊：兩份文件的表格滑到同一種類
+        {
+          const g = area("s3-06");
+          const t0 = T("s3-06");
+          const zone = el("rect", { x: 980, y: 180, width: 760, height: 640, rx: 28, fill: "rgba(52,211,153,.06)", stroke: "#34d399", "stroke-width": 4, "stroke-dasharray": "16 10" }, g);
+          el("text", { x: 1360, y: 240, "text-anchor": "middle", "font-size": 34, fill: "#34d399", "font-weight": 800 }, g).textContent = "種類：工作滿意度";
+          void zone;
+          [["112 年報告・表 3-17", 260], ["113 年報告・表 8", 560]].forEach(([t, y], i) => {
+            const tb = el("g", {}, g);
+            el("rect", { x: 160, y, width: 600, height: 220, rx: 16, fill: "#141b33", stroke: "#8b95c9", "stroke-width": 3 }, tb);
+            el("text", { x: 190, y: y + 50, "font-size": 30, fill: "#eef2ff", "font-weight": 700 }, tb).textContent = t;
+            for (let k = 0; k < 3; k++) el("rect", { x: 190 + k * 185, y: y + 90, width: 170, height: 100, rx: 8, fill: "#22d3ee", opacity: 0.3 }, tb);
+            tl.to(tb, { x: 900, y: (i === 0 ? 30 : -110), duration: 0.9, ease: "power3.inOut" }, t0 + 0.8 + i * 0.5);
+          });
+          for (let k = 0; k < 3; k++) {
+            const ln = el("line", { x1: 1175 + k * 185, x2: 1175 + k * 185, y1: 330, y2: 760, stroke: "#34d399", "stroke-width": 4, "stroke-dasharray": "8 8" }, g);
+            fadeIn(ln, t0 + 2.4 + k * 0.15, 0.3);
+          }
+        }
+      }
+
+      // ───────── 第 4 幕　查詢組裝 ─────────
+      {
+        const a = T("s4-01") - 0.3, b = T("s5-01") - 0.3;
+        const s = scene("s4", a, b);
+        const c = canvas(s);
+        // 問題句 → 詞塊 → 類型章
+        const qbox = el("g", {}, c);
+        el("rect", { x: 260, y: 60, width: 1400, height: 110, rx: 55, fill: "#4f46e5" }, qbox);
+        el("text", { x: 960, y: 130, "text-anchor": "middle", "font-size": 38, fill: "#fff", "font-weight": 700 }, qbox).textContent = "112 跟 113 年，勞工的滿意度有什麼變化？";
+        pop(qbox, T("s4-01"));
+        const toks = ["112 年", "113 年", "勞工", "滿意度", "變化"];
+        toks.forEach((t, i) => {
+          const g = el("g", {}, c);
+          el("rect", { x: 400 + i * 230, y: 230, width: 200, height: 70, rx: 35, fill: "rgba(129,140,248,.25)", stroke: "#818cf8", "stroke-width": 3 }, g);
+          el("text", { x: 500 + i * 230, y: 277, "text-anchor": "middle", "font-size": 30, fill: "#eef2ff" }, g).textContent = t;
+          tl.fromTo(g, { opacity: 0, y: -120 }, { opacity: 1, y: 0, duration: 0.5, ease: "back.out(1.6)" }, T("s4-01") + 1.5 + i * 0.12);
+          fadeOut(g, T("s4-03") - 0.3, 0.3);
+        });
+        const typ = el("g", {}, c);
+        el("rect", { x: 1520, y: 220, width: 220, height: 90, rx: 12, fill: "none", stroke: "#fbbf24", "stroke-width": 6 }, typ);
+        el("text", { x: 1630, y: 280, "text-anchor": "middle", "font-size": 40, fill: "#fbbf24", "font-weight": 900 }, typ).textContent = "看趨勢";
+        tl.fromTo(typ, { opacity: 0, scale: 2, rotation: -10, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, rotation: -6, duration: 0.3, ease: "power4.in" }, T("s4-02") + 0.3);
+        // 路線分岔
+        const routes = el("g", {}, c);
+        [["區塊", 420], ["章節", 560], ["全文摘要", 700]].forEach(([t, y], i) => {
+          const d = `M300 560 C 600 560, 640 ${y}, 980 ${y}`;
+          const p = el("path", { d, fill: "none", stroke: i === 1 ? "#22d3ee" : "#2a3566", "stroke-width": i === 1 ? 8 : 4 }, routes);
+          el("text", { x: 1010, y: y + 12, "font-size": 34, fill: i === 1 ? "#22d3ee" : "#8b95c9", "font-weight": 700 }, routes).textContent = t;
+          if (i === 1) {
+            const len = 760;
+            tl.fromTo(p, { attr: { "stroke-dasharray": `${len}`, "stroke-dashoffset": len } }, { attr: { "stroke-dashoffset": 0 }, duration: 0.9 }, T("s4-02") + 0.6);
+          }
+        });
+        el("circle", { cx: 300, cy: 560, r: 30, fill: "#4f46e5" }, routes);
+        fadeIn(routes, T("s4-02"));
+        fadeOut(routes, T("s4-03") - 0.3, 0.3);
+        fadeOut(qbox, T("s4-03") - 0.3, 0.3);
+        fadeOut(typ, T("s4-03") - 0.3, 0.3);
+        // 向量點雲＋雷達＋漏斗
+        const vs = el("g", {}, c);
+        const pts = [];
+        for (let i = 0; i < 70; i++) pts.push({ x: 160 + ((i * 97) % 820), y: 140 + ((i * 53) % 680) });
+        const q = { x: 560, y: 470 };
+        const near = pts.map((p, i) => ({ ...p, i, d: Math.hypot(p.x - q.x, p.y - q.y) })).sort((m, n) => m.d - n.d).slice(0, 8);
+        const nearSet = new Set(near.map((n) => n.i));
+        pts.forEach((p, i) => { if (!nearSet.has(i)) el("circle", { cx: p.x, cy: p.y, r: 8, fill: "#818cf8", opacity: 0.45 }, vs); });
+        const star = el("text", { x: q.x, y: q.y + 20, "text-anchor": "middle", "font-size": 64, fill: "#fbbf24" }, vs);
+        star.textContent = "★";
+        const ring = el("circle", { cx: q.x, cy: q.y, r: 10, fill: "none", stroke: "#fbbf24", "stroke-width": 4 }, vs);
+        tl.fromTo(ring, { attr: { r: 10 }, opacity: 1 }, { attr: { r: 260 }, opacity: 0, duration: 1.2, repeat: 2, ease: "power1.out" }, T("s4-03") + 0.2);
+        near.forEach((n, k) => {
+          const dot = el("circle", { cx: n.x, cy: n.y, r: 10, fill: "#fbbf24" }, vs);
+          tl.to(dot, { attr: { cx: 1100, cy: 560 + k * 38, r: 9 }, duration: 0.8, ease: "power2.inOut" }, W("s4-03", "八") - 0.4 + k * 0.05);
+        });
+        fadeIn(vs, T("s4-03") - 0.2);
+        const funnel = el("g", {}, c);
+        const f = [["向量相似", 300, 77], ["合併去重", 175, 40], ["重新排序", 40, 15], ["相關性判斷", 15, 8]];
+        f.forEach(([t, i0, o], k) => {
+          const y = 170 + k * 90;
+          el("text", { x: 1090, y: y + 34, "font-size": 28, fill: "#c7d2fe" }, funnel).textContent = t;
+          el("rect", { x: 1260, y, width: 440 * (i0 / 300), height: 48, rx: 8, fill: "#2a3566" }, funnel);
+          const bar = el("rect", { x: 1260, y, width: 440 * (i0 / 300), height: 48, rx: 8, fill: "#22d3ee" }, funnel);
+          el("text", { x: 1720, y: y + 34, "font-size": 28, fill: "#eef2ff", "font-family": "monospace" }, funnel).textContent = `${i0}→${o}`;
+          tl.to(bar, { attr: { width: Math.max(10, 440 * (o / 300)) }, duration: 0.6, ease: "power2.inOut" }, W("s4-03", "篩") + k * 0.45);
+        });
+        fadeIn(funnel, W("s4-03", "篩") - 0.3);
+        const eight = el("text", { x: 1400, y: 900, "text-anchor": "middle", "font-size": 44, fill: "#fbbf24", "font-weight": 900 }, c);
+        eight.textContent = "300 塊 → 8 塊";
+        pop(eight, W("s4-03", "八"));
+        tl.to([vs, funnel, eight], { opacity: 0, duration: 0.3 }, T("s4-04") - 0.3);
+        // 擴展：8 個區塊長成 3 份文件
+        const ex = el("g", {}, c);
+        fadeIn(ex, T("s4-04") - 0.2);
+        ["112 年勞工生活", "113 年勞工生活", "113 年性別勞動"].forEach((t, i) => {
+          const x = 260 + i * 500;
+          const box = el("rect", { x: x + 120, y: 640, width: 120, height: 60, rx: 8, fill: "rgba(129,140,248,.25)", stroke: "#818cf8", "stroke-width": 4 }, ex);
+          tl.to(box, { attr: { x, y: 200, width: 360, height: 500 }, duration: 1.1, ease: "power2.inOut" }, T("s4-04") + 0.5 + i * 0.2);
+          el("rect", { x: x + 140, y: 650, width: 80, height: 40, rx: 6, fill: "#fbbf24" }, ex);
+          const lb = el("text", { x: x + 180, y: 760, "text-anchor": "middle", "font-size": 30, fill: "#c7d2fe", "font-weight": 700 }, ex);
+          lb.textContent = t;
+          fadeIn(lb, T("s4-04") + 1.6 + i * 0.2);
+        });
+        fadeOut(ex, T("s4-05") - 0.3, 0.3);
+        // 關聯資料：資料庫＋圖譜 → 回答素材 → 段落＋引用
+        const en = el("g", {}, c);
+        fadeIn(en, T("s4-05") - 0.2);
+        db(en, 330, 300, 140, 170, "表格事實");
+        const center = el("g", {}, en);
+        el("rect", { x: 760, y: 280, width: 400, height: 220, rx: 24, fill: "#141b33", stroke: "#eef2ff", "stroke-width": 4 }, center);
+        el("text", { x: 960, y: 405, "text-anchor": "middle", "font-size": 40, fill: "#eef2ff", "font-weight": 800 }, center).textContent = "回答素材";
+        [["29.1%", 0], ["26.5%", 1], ["74.6%", 2]].forEach(([t, k]) => {
+          const n = el("text", { x: 400, y: 340, "font-size": 34, fill: "#fbbf24", "font-family": "monospace", "font-weight": 700 }, en);
+          n.textContent = t;
+          tl.fromTo(n, { x: 0, opacity: 0 }, { x: 380, opacity: 1, duration: 0.8, ease: "power2.inOut" }, W("s4-05", "數") + k * 0.3);
+          tl.to(n, { opacity: 0, duration: 0.2 }, W("s4-05", "數") + k * 0.3 + 0.8);
+        });
+        [["指標", 1450, 170], ["年度", 1720, 300], ["議題", 1720, 520], ["文件", 1660, 720]].forEach(([t, x, y], k) => {
+          const ln = el("line", { x1: 1160, y1: 390, x2: x, y2: y, stroke: "#34d399", "stroke-width": 4, "stroke-dasharray": "10 8" }, en);
+          tl.fromTo(ln, { opacity: 0 }, { opacity: 1, duration: 0.3 }, W("s4-05", "圖") + k * 0.15);
+          el("circle", { cx: x, cy: y, r: 54, fill: "#141b33", stroke: "#34d399", "stroke-width": 4 }, en);
+          el("text", { x, y: y + 11, "text-anchor": "middle", "font-size": 30, fill: "#34d399", "font-weight": 700 }, en).textContent = t;
+        });
+        const para = el("g", {}, en);
+        el("rect", { x: 460, y: 600, width: 1000, height: 250, rx: 24, fill: "#1e2a5a", stroke: "#818cf8", "stroke-width": 3 }, para);
+        ["113 年整體滿意 74.6%，與 112 年持平〔1〕〔2〕", "很滿意由 26.5% 升至 29.1%〔1〕", "不滿意由 3.0% 降至 2.8%〔1〕〔2〕"].forEach((t, k) => {
+          const tx = el("text", { x: 500, y: 670 + k * 64, "font-size": 34, fill: "#eef2ff" }, para);
+          tx.textContent = t;
+          fadeIn(tx, W("s4-05", "重") + k * 0.4, 0.3);
+        });
+        tl.fromTo(para, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5 }, W("s4-05", "重") - 0.3);
+      }
+
+      // ───────── 第 5 幕　圖文報告 ─────────
+      {
+        const a = T("s5-01") - 0.3, b = T("s6-01") - 0.3;
+        const s = scene("s5", a, b);
+        const c = canvas(s);
+        const t0 = T("s5-01");
+        const pg = el("g", {}, c);
+        el("rect", { x: 360, y: 40, width: 1200, height: 870, rx: 28, fill: "#f8fafc" }, pg);
+        pop(pg, t0);
+        const ttl = el("text", { x: 420, y: 130, "font-size": 48, fill: "#0b1020", "font-weight": 900 }, c);
+        ttl.textContent = "112 vs 113 年 勞工工作滿意度";
+        tl.fromTo(ttl, { opacity: 0, y: -40 }, { opacity: 1, y: 0, duration: 0.5 }, t0 + 0.6);
+        [["整體滿意", "74.6%", "持平"], ["很滿意", "+2.6", "個百分點"], ["不滿意", "−0.2", "個百分點"]].forEach(([k, v, u], i) => {
+          const g = el("g", {}, c);
+          el("rect", { x: 420 + i * 370, y: 180, width: 340, height: 170, rx: 20, fill: "#eef2ff" }, g);
+          el("text", { x: 450 + i * 370, y: 230, "font-size": 28, fill: "#475569" }, g).textContent = k;
+          el("text", { x: 450 + i * 370, y: 310, "font-size": 64, fill: "#4f46e5", "font-weight": 900 }, g).textContent = v;
+          el("text", { x: 450 + i * 370, y: 342, "font-size": 24, fill: "#475569" }, g).textContent = u;
+          pop(g, t0 + 1.2 + i * 0.3);
+        });
+        // 長條圖：數字從資料庫落下 → 長條長出
+        const base = 820;
+        [["很滿意", 26.5, 29.1], ["滿意", 48.1, 45.5], ["不滿意", 3.0, 2.8]].forEach(([k, v1, v2], i) => {
+          const x = 520 + i * 330;
+          [v1, v2].forEach((v, j) => {
+            const h = v * 7;
+            const bar = el("rect", { x: x + j * 110, y: base - h, width: 90, height: h, rx: 8, fill: j ? "#4f46e5" : "#a5b4fc" }, c);
+            const at = W("s5-01", "圖表") + 0.2 + i * 0.25 + j * 0.1;
+            const drop = el("text", { x: x + j * 110 + 45, y: base - h - 14, "text-anchor": "middle", "font-size": 28, fill: "#0b1020", "font-weight": 800 }, c);
+            drop.textContent = `${v.toFixed(1)}%`;
+            tl.fromTo(drop, { y: -300, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "bounce.out" }, at - 0.4);
+            tl.fromTo(bar, { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: 0.6, ease: "back.out(1.4)" }, at);
+          });
+          el("text", { x: x + 100, y: base + 50, "text-anchor": "middle", "font-size": 30, fill: "#334155", "font-weight": 700 }, c).textContent = k;
+        });
+        const cite = el("text", { x: 1500, y: 880, "text-anchor": "end", "font-size": 26, fill: "#4f46e5" }, c);
+        cite.textContent = "資料來源〔1〕〔2〕〔18〕";
+        fadeIn(cite, E("s5-01") - 1.0);
+      }
+
+      // ───────── 第 6 幕　收尾 ─────────
+      {
+        const a = T("s6-01") - 0.3, b = TL.total;
+        const s = scene("s6", a, b + 1);
+        const c = canvas(s);
+        // 圖示用 SVG 自己畫（算圖環境沒有彩色 emoji 字型）
+        const icons = [
+          (g, cx) => { [80, 55, 30].forEach((r, k) => el("circle", { cx, cy: 360, r, fill: "none", stroke: k === 2 ? "#fbbf24" : "#818cf8", "stroke-width": 10 }, g)); el("circle", { cx, cy: 360, r: 10, fill: "#fbbf24" }, g); },
+          (g, cx) => { el("rect", { x: cx - 95, y: 320, width: 90, height: 80, rx: 12, fill: "none", stroke: "#22d3ee", "stroke-width": 10 }, g); el("rect", { x: cx + 5, y: 320, width: 90, height: 80, rx: 12, fill: "none", stroke: "#22d3ee", "stroke-width": 10 }, g); el("line", { x1: cx - 20, y1: 360, x2: cx + 20, y2: 360, stroke: "#fbbf24", "stroke-width": 10 }, g); },
+          (g, cx) => { el("rect", { x: cx - 60, y: 280, width: 120, height: 160, rx: 12, fill: "none", stroke: "#34d399", "stroke-width": 10 }, g); [310, 345, 380, 415].forEach((y) => el("line", { x1: cx - 35, y1: y, x2: cx + 35, y2: y, stroke: "#34d399", "stroke-width": 8 }, g)); },
+          (g, cx) => { [[-70, 60], [-20, 110], [30, 80], [80, 140]].forEach(([dx, h]) => el("rect", { x: cx + dx - 18, y: 440 - h, width: 36, height: h, rx: 6, fill: "#f472b6" }, g)); },
+        ];
+        const badges = [["精準數據", "數據"], ["跨文件分析", "跨"], ["全程歷程記錄", "紀錄"], ["精美報告", "報告"]];
+        badges.forEach(([t, key], i) => {
+          const g = el("g", {}, c);
+          el("rect", { x: 130 + i * 430, y: 220, width: 380, height: 380, rx: 40, fill: "#141b33", stroke: "#818cf8", "stroke-width": 4 }, g);
+          icons[i](g, 320 + i * 430);
+          el("text", { x: 320 + i * 430, y: 530, "text-anchor": "middle", "font-size": 42, fill: "#eef2ff", "font-weight": 800 }, g).textContent = t;
+          pop(g, W("s6-01", key) - 0.15);
+          tl.to(g, { opacity: 0, y: -60, duration: 0.4 }, T("s6-02") - 0.4);
+        });
+        const tag = el("div", { class: "center", style: "text-align:center" }, s, '<div class="kicker">新一代 RAG</div><div class="title" style="margin-top:24px">從文件，到可信的答案</div>');
+        tl.fromTo(tag, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.6, ease: "power3.out" }, T("s6-02"));
+      }
+
+      // ───────── 字幕 ─────────
+      document.querySelectorAll(".sub").forEach((n) => {
+        const a = Number(n.dataset.a), b = Number(n.dataset.b);
+        tl.fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.2 }, a);
+        tl.to(n, { opacity: 0, duration: 0.2 }, b);
+      });
+
+      tl.to({}, { duration: 0.01 }, TL.total - 0.01);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -81,9 +81,20 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+    /* 處理動畫場景（components/pipeline/*Scenes.tsx）的強調色：日間偏深、夜間偏亮，兩種背景都看得清楚 */
+    --scene-accent: oklch(0.6 0.13 215);
+    --scene-warn: oklch(0.68 0.16 70);
+    --scene-ok: oklch(0.58 0.14 160);
+    --scene-alt: oklch(0.6 0.19 350);
+    --scene-bad: oklch(0.58 0.2 25);
 }
 
 .dark {
+    --scene-accent: oklch(0.8 0.13 215);
+    --scene-warn: oklch(0.83 0.16 85);
+    --scene-ok: oklch(0.78 0.15 160);
+    --scene-alt: oklch(0.75 0.17 350);
+    --scene-bad: oklch(0.72 0.18 25);
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);

@@ -15,7 +15,13 @@ const SHAPE: Record<string, 'page' | 'vector' | 'check' | 'row'> = {
  * 文件處理的橫向關卡（完整版）：每關說明這一步做什麼，並依實際數量畫方塊動畫——
  * 解析時頁面一格格亮起、切塊時區塊縮成向量點並飄起、摘要與檢驗逐一打勾、表格拆成一列列事實。
  */
-export function DocFlow({ stages, selected, onSelect }: { stages: TimelineStage[]; selected?: string; onSelect?: (k: string) => void }) {
+export function DocFlow({ stages, selected, onSelect, collapse }: {
+  stages: TimelineStage[]
+  selected?: string
+  onSelect?: (k: string) => void
+  /** 處理完收成完成列（FlowLanes 的 collapsed／doneLabel／onExpand／actions）。 */
+  collapse?: Pick<React.ComponentProps<typeof FlowLanes>, 'collapsed' | 'doneLabel' | 'onExpand' | 'actions'>
+}) {
   const lanes: FlowLane[] = stages.map((s) => ({
     key: s.stage,
     label: s.label,
@@ -25,7 +31,7 @@ export function DocFlow({ stages, selected, onSelect }: { stages: TimelineStage[
     content: <Tokens stage={s} />,
     scene: <Scene stage={s} />,
   }))
-  return <FlowLanes lanes={lanes} selected={selected} onSelect={onSelect} />
+  return <FlowLanes lanes={lanes} selected={selected} onSelect={onSelect} {...collapse} />
 }
 
 /** 各階段的具象場景（執行中循環播放、完成播一次）；排隊與略過不畫。 */
@@ -37,19 +43,19 @@ function Scene({ stage }: { stage: TimelineStage }) {
     case 'upload':
       return <UploadScene running={running} />
     case 'parse':
-      return <ParseScene running={running} />
+      return <ParseScene running={running} pages={`${n('pagesDone')}/${n('totalPages')} 頁`} />
     case 'index':
       return <ChunkScene running={running} chunks={n('chunks')} />
     case 'digest':
-      return <DigestScene running={running} />
+      return <DigestScene running={running} sections={n('sections')} />
     case 'classify':
-      return <ClassifyScene running={running} />
+      return <ClassifyScene running={running} chunks={n('chunks')} />
     case 'summary':
-      return <SummaryScene running={running} />
+      return <SummaryScene running={running} summaries={n('summaries')} />
     case 'table':
-      return <TableScene running={running} facts={n('facts')} />
+      return <TableScene running={running} tables={n('tables')} facts={n('facts')} />
     case 'align':
-      return <AlignScene running={running} />
+      return <AlignScene running={running} categorized={n('categorized')} />
     default:
       return null
   }
