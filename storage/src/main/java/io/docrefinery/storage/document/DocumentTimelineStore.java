@@ -79,6 +79,118 @@ public class DocumentTimelineStore {
                 """).param(documentId).query(DocumentTimelineStore::map).optional();
     }
 
+    /**
+     * 一個階段的樣本：給前端處理動畫列出實際資料。
+     *
+     * @param title 標題（非 null）
+     * @param sub   副標（非 null，可為空字串）
+     */
+    public record Sample(String title, String sub) {
+    }
+
+    /** 每個階段最多回傳的樣本數。 */
+    static final int SAMPLE_LIMIT = 8;
+
+    /**
+     * 文件各處理階段最近產出的樣本（唯讀）。六個階段 key（index、digest、classify、summary、table、align）
+     * 一律存在，沒有資料為空陣列；最新產出的在前（以 created_at 倒序，同時間再以 ordinal 倒序）。
+     * 注意 id 對應：document_chunk、chunk_digest 的 document_id 指向 parsed_document.id，
+     * 其餘表指向 document.id。文件不存在為 empty。
+     */
+    public Optional<Map<String, List<Sample>>> samples(UUID documentId) {
+        // 取 document.id 與其對應的 parsed_document.id（解析未完成時為 null）
+        Optional<UUID[]> ids = jdbc.sql("""
+                SELECT d.id AS doc_id, t.document_id AS parsed_id
+                FROM document d JOIN parse_task t ON t.id = d.task_id
+                WHERE d.id = ?
+                """).param(documentId).query((rs, n) -> new UUID[] {
+                        rs.getObject("doc_id", UUID.class), rs.getObject("parsed_id", UUID.class)}).optional();
+        if (ids.isEmpty()) {
+            return Optional.empty();
+        }
+        UUID parsedId = ids.get()[1];
+        Map<String, List<Sample>> out = new LinkedHashMap<>();
+
+        out.put("index", parsedId == null ? List.of() : jdbc.sql("""
+                SELECT heading_path ->> -1 AS heading, content, page_from, kind
+                FROM document_chunk WHERE document_id = ?
+                ORDER BY created_at DESC, ordinal DESC LIMIT ?
+                """).params(parsedId, SAMPLE_LIMIT).query((rs, n) -> new Sample(
+                        title(rs.getString("heading"), rs.getString("content")),
+                        "p." + rs.getInt("page_from") + "・" + rs.getString("kind"))).list());
+
+        out.put("digest", parsedId == null ? List.of() : jdbc.sql("""
+                SELECT heading_path ->> -1 AS heading, content
+                FROM chunk_digest WHERE document_id = ?
+                ORDER BY created_at DESC, ordinal DESC LIMIT ?
+                """).params(parsedId, SAMPLE_LIMIT).query((rs, n) -> new Sample(
+                        title(rs.getString("heading"), rs.getString("content")),
+                        clip(rs.getString("content"), 60))).list());
+
+        out.put("classify", jdbc.sql("""
+                SELECT c.heading_path ->> -1 AS heading, c.content, ct.topic, ct.confidence
+                FROM chunk_topic ct JOIN document_chunk c ON c.id = ct.chunk_id
+                WHERE ct.document_id = ?
+                ORDER BY ct.created_at DESC, c.ordinal DESC LIMIT ?
+                """).params(documentId, SAMPLE_LIMIT).query((rs, n) -> new Sample(
+                        title(rs.getString("heading"), rs.getString("content")),
+                        "→ " + rs.getString("topic") + "・信心 " + Math.round(rs.getDouble("confidence") * 100)
+                                + "%")).list());
+
+        out.put("summary", jdbc.sql("""
+                SELECT topic, points -> 0 ->> 'text' AS first_point
+                FROM topic_summary WHERE document_id = ?
+                ORDER BY created_at DESC, topic LIMIT ?
+                """).params(documentId, SAMPLE_LIMIT).query((rs, n) -> new Sample(
+                        nz(rs.getString("topic")), clip(rs.getString("first_point"), 60))).list());
+
+        out.put("table", jdbc.sql("""
+                SELECT title, ordinal, page_no, fact_count
+                FROM doc_table WHERE document_id = ?
+                ORDER BY created_at DESC, ordinal DESC LIMIT ?
+                """).params(documentId, SAMPLE_LIMIT).query((rs, n) -> new Sample(
+                        tableTitle(rs.getString("title"), rs.getInt("ordinal")),
+                        "p." + rs.getInt("page_no") + "・" + rs.getInt("fact_count") + " 筆數值")).list());
+
+        out.put("align", jdbc.sql("""
+                SELECT title, ordinal, category_code
+                FROM doc_table WHERE document_id = ? AND category_code IS NOT NULL
+                ORDER BY created_at DESC, ordinal DESC LIMIT ?
+                """).params(documentId, SAMPLE_LIMIT).query((rs, n) -> new Sample(
+                        tableTitle(rs.getString("title"), rs.getInt("ordinal")),
+                        "→ " + rs.getString("category_code"))).list());
+        return Optional.of(out);
+    }
+
+    /** 標題：標題路徑最後一個元素；沒有（null／空白）就取內容前 24 字（換行去掉）。 */
+    static String title(String lastHeading, String content) {
+        if (lastHeading != null && !lastHeading.isBlank()) {
+            return lastHeading.strip();
+        }
+        return clip(content, 24);
+    }
+
+    /** 表格標題：有標題用標題，否則「表 N」（N = ordinal + 1）。 */
+    static String tableTitle(String title, int ordinal) {
+        return title != null && !title.isBlank() ? title.strip() : "表 " + (ordinal + 1);
+    }
+
+    /** 去掉換行並壓縮空白後取前 max 字；被截斷時加「…」；null 回空字串。以 code point 計，不切斷代理對。 */
+    static String clip(String text, int max) {
+        if (text == null) {
+            return "";
+        }
+        String flat = text.replaceAll("\\s+", " ").strip();
+        if (flat.codePointCount(0, flat.length()) <= max) {
+            return flat;
+        }
+        return flat.substring(0, flat.offsetByCodePoints(0, max)) + "…";
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+
     private static List<Stage> map(ResultSet rs, int n) throws SQLException {
         List<Stage> out = new ArrayList<>();
         out.add(new Stage("upload", "上傳", "DONE", "DONE", counts("file", rs.getString("source_name")),

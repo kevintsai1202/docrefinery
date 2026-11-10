@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RunView, Step } from '@/lib/query'
-import { LANE_CAPTION, laneCards, expandFocus, replayExpanding, retrieveFunnel, replayFrames, replayView, shouldCollapse } from './lanes'
+import { LANE_CAPTION, laneCards, laneDetails, laneNarration, laneSource, expandFocus, replayExpanding, retrieveFunnel, replayFrames, replayView, shouldCollapse } from './lanes'
 import { stages } from './flow'
 
 const step = (ordinal: number, action: string, detail: Record<string, unknown>, status = 'DONE'): Step => ({
@@ -79,6 +79,71 @@ describe('laneCards', () => {
     const cards = laneCards('retrieve', many)
     expect(cards).toHaveLength(7)
     expect(cards[6].title).toBe('還有 3 塊')
+  })
+})
+
+/** 舞台的步驟旁白、補充明細與承接來源：只講查詢紀錄裡真的有的事。 */
+describe('查詢關卡的旁白與明細', () => {
+  const rich: RunView = {
+    ...view,
+    run: { ...view.run, question: '臺北市有多少家庭雇主？' },
+    steps: [
+      step(1, 'analyze', { type: 'FACT', question: '臺北市 家庭雇主 人數', missing: '期間' }),
+      step(2, 'choose-strategy', { strategy: '精準查數字', reason: '問的是單一數值', filter: '地區=臺北市', expansion: 'SECTION' }),
+      step(3, 'retrieve', {
+        hits: [hit('a', 'd1', 0.9, 3), hit('c', 'd1', 0.3, 40)],
+        items: [{ kind: 'CHUNK', chunkKind: null, documentId: 'd1', sourceName: 'd1.pdf', pageFrom: 2, pageTo: 4, label: null, tokens: 120 }],
+        trace: [
+          { step: 'vector', in: 300, out: 77, tokens: 0, millis: 1, note: '' },
+          { step: 'jev', in: 15, out: 8, tokens: 0, millis: 1, note: '門檻 0.5' },
+        ],
+      }),
+      step(4, 'facts', { note: '找到 3 筆數值' }),
+      step(5, 'graph', { contexts: 2, note: '補 2 份代表文件', items: [{ kind: 'DOCUMENT_DIGEST', chunkKind: null, documentId: 'd9', sourceName: 'd9.pdf', pageFrom: 1, pageTo: 1, label: null, tokens: 50 }] }),
+      step(6, 'batch', {}),
+      step(7, 'generate', { citations: 4, contextTokens: 5200, support: 0.82 }),
+      step(8, 'report', { ok: true, note: '採用「比較」版型' }),
+    ],
+  }
+
+  it('資料還沒回來時每一關仍有預設旁白', () => {
+    for (const k of ['analyze', 'strategy', 'retrieve', 'expand', 'enrich', 'generate', 'report'] as const) {
+      expect(laneNarration(k, null).length).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  it('旁白帶入實際資料：問題、類型、策略理由、檢索各層進出數、引用與依據', () => {
+    expect(laneNarration('analyze', rich).join('｜')).toContain('臺北市有多少家庭雇主？')
+    expect(laneNarration('analyze', rich).join('｜')).toContain('查數字')
+    expect(laneNarration('analyze', rich).join('｜')).toContain('期間')
+    expect(laneNarration('strategy', rich).join('｜')).toContain('問的是單一數值')
+    expect(laneNarration('retrieve', rich)).toEqual(['向量相似：300 筆 → 留 77 筆', '相關性判斷：15 筆 → 留 8 筆（門檻 0.5）'])
+    expect(laneNarration('expand', rich).join('｜')).toContain('1 份文件')
+    expect(laneNarration('expand', rich).join('｜')).toContain('120 tokens')
+    expect(laneNarration('enrich', rich)).toEqual(['查表格事實：找到 3 筆數值', '沿知識圖譜找關聯：補 2 份代表文件'])
+    const g = laneNarration('generate', rich).join('｜')
+    expect(g).toContain('1 批')
+    expect(g).toContain('5,200 tokens')
+    expect(g).toContain('4 處引用')
+    expect(g).toContain('82%')
+    expect(laneNarration('report', rich).join('｜')).toContain('採用「比較」版型')
+  })
+
+  it('補充明細：理解、策略、關聯、整理關列出紀錄裡的欄位；沒有的不列', () => {
+    expect(laneDetails('analyze', rich).map((c) => c.title)).toEqual(['臺北市 家庭雇主 人數', '期間'])
+    expect(laneDetails('strategy', rich).map((c) => c.sub)).toEqual(['理由', '篩選範圍', '擴展層級'])
+    expect(laneDetails('enrich', rich)).toEqual([{ id: 'g0', title: 'd9.pdf', sub: '圖譜補充・p.1' }])
+    expect(laneDetails('generate', rich).map((c) => c.title)).toEqual(['約 5,200 tokens', '82%'])
+    expect(laneDetails('analyze', view)).toEqual([])
+    expect(laneDetails('retrieve', rich)).toEqual([])
+  })
+
+  it('承接來源：前一個有成果的關卡（略過的跳過）；第一關承接問題', () => {
+    const p = stages(view)
+    expect(laneSource(p, 'analyze', view)).toBe('問題：Q')
+    expect(laneSource(p, 'expand', view)).toBe('檢索區塊：3 個區塊')
+    const skipped = p.map((s) => (s.key === 'enrich' ? { ...s, state: 'skipped' as const, detail: undefined } : s))
+    expect(laneSource(skipped, 'generate', view)).toBe('擴展來源：2 份文件')
   })
 })
 

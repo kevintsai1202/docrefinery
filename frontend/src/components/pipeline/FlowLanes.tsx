@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Check, ChevronDown, Loader2, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
+import { Narration } from './Narration'
 import type { StepState } from './Pipeline'
 
 /** 一個關卡（流程的一步）。 */
@@ -18,6 +19,10 @@ export interface FlowLane {
   content?: ReactNode
   /** 具象場景動畫：焦點關卡的場景放大顯示在關卡列下方的舞台。 */
   scene?: ReactNode
+  /** 步驟旁白：這一關實際做的幾件事（帶真實數量），在舞台中間一句句講。 */
+  narration?: string[]
+  /** 承接來源：這一關的輸入來自哪一關的什麼成果，例如「解析：12/12 頁」。 */
+  source?: string
 }
 
 const STATE_LABEL: Record<StepState, string> = { queued: '排隊中', running: '執行中', done: '完成', failed: '失敗', skipped: '略過' }
@@ -63,6 +68,7 @@ export function FlowLanes({
   const running = lanes.some((l) => l.state === 'running')
   const focus = selected ?? lanes.find((l) => l.state === 'running')?.key
   const focusLane = lanes.find((l) => l.key === focus)
+  const hasNarration = Boolean(focusLane?.narration?.length)
   return (
     <div className={cn('relative overflow-hidden rounded-xl', className)}>
       {!collapsed && <FlowParticles active={running} />}
@@ -154,13 +160,14 @@ export function FlowLanes({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.25 }}
-            className={cn('grid h-full gap-3 p-3', focusLane?.scene && focusLane.content ? 'md:grid-cols-[3fr_2fr]' : 'grid-cols-1')}
+            className={cn('grid h-full gap-3 p-3', stageColumns(Boolean(focusLane?.scene), hasNarration, Boolean(focusLane?.content)))}
           >
             {focusLane?.scene && <div className="flex min-h-0 items-center justify-center">{focusLane.scene}</div>}
+            {hasNarration && <Narration steps={focusLane!.narration!} state={focusLane!.state} source={focusLane!.source} />}
             {focusLane?.content ? (
               <div className="min-h-0 overflow-y-auto pr-1">{focusLane.content}</div>
             ) : (
-              !focusLane?.scene && (
+              !focusLane?.scene && !hasNarration && (
                 <div className="flex items-center justify-center text-center text-sm text-muted-foreground">
                   {focusLane ? `${focusLane.label}：${focusLane.caption ?? ''}` : '點上方任一關，看這一步在做什麼'}
                 </div>
@@ -173,6 +180,17 @@ export function FlowLanes({
       </AnimatePresence>
     </div>
   )
+}
+
+/**
+ * 舞台的欄位配置（中寬以上才分欄）：場景（看見在做什麼）→ 旁白（怎麼做的）→ 實際資料（做出什麼），由左到右就是資料流向。
+ * 三者不一定都有（排隊中的關卡沒有場景與資料），有幾欄分幾欄。
+ */
+function stageColumns(scene: boolean, narration: boolean, content: boolean): string {
+  const n = [scene, narration, content].filter(Boolean).length
+  if (n === 3) return 'md:grid-cols-[5fr_3fr_4fr]'
+  if (n === 2) return scene ? 'md:grid-cols-[3fr_2fr]' : 'md:grid-cols-2'
+  return 'grid-cols-1'
 }
 
 /** 關卡左上的狀態圓點（執行中有脈動光暈）。 */

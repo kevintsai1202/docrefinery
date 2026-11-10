@@ -6,7 +6,8 @@ import { VectorSearchScene } from '@/components/pipeline/scenes'
 import type { RunView } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import { type StageKey, stages } from './flow'
-import { expandFocus, type FunnelStep, LANE_CAPTION, type LaneCard, laneCards, retrieveFunnel } from './lanes'
+import { LiveList } from '@/components/pipeline/LiveList'
+import { expandFocus, type FunnelStep, LANE_CAPTION, type LaneCard, laneCards, laneDetails, laneNarration, laneSource, retrieveFunnel } from './lanes'
 
 /**
  * 查詢的橫向關卡：每關說明 RAG 這一步在做什麼，並用實際資料做動畫——
@@ -24,11 +25,17 @@ export function QueryFlow({ view, selected, onSelect, expanding, collapse }: {
   collapse?: Pick<React.ComponentProps<typeof FlowLanes>, 'collapsed' | 'doneLabel' | 'onExpand' | 'actions'>
 }) {
   const base = stages(view)
-  const lanes: FlowLane[] = (expanding ? expandFocus(base) : base).map((s) => {
+  const shown = expanding ? expandFocus(base) : base
+  const lanes: FlowLane[] = shown.map((s) => {
     const key = s.key as StageKey
     const cards = laneCards(key, view)
-    return { ...s, caption: LANE_CAPTION[key], content: <LaneContent stage={key} cards={cards} funnel={key === 'retrieve' ? retrieveFunnel(view) : []} running={s.state === 'running'} />,
-      scene: sceneOf(key, cards, s.state === 'running', view) }
+    // 排隊、略過的關卡還沒有自己的資料：旁白只說這一關會做什麼，不顯示承接來源
+    const live = s.state === 'running' || s.state === 'done' || s.state === 'failed'
+    return { ...s, caption: LANE_CAPTION[key],
+      content: <LaneContent stage={key} cards={cards} details={laneDetails(key, view)} funnel={key === 'retrieve' ? retrieveFunnel(view) : []} running={s.state === 'running'} />,
+      scene: sceneOf(key, cards, s.state === 'running', view),
+      narration: laneNarration(key, live ? view : null),
+      source: live ? laneSource(shown, key, view) : undefined }
   })
   return <FlowLanes lanes={lanes} selected={selected} onSelect={onSelect as (k: string) => void} {...collapse} />
 }
@@ -50,8 +57,23 @@ function sceneOf(key: StageKey, cards: LaneCard[], running: boolean, view: RunVi
 }
 
 /** 依關卡挑選資料動畫。 */
-function LaneContent({ stage, cards, funnel, running }: { stage: StageKey; cards: LaneCard[]; funnel: FunnelStep[]; running: boolean }) {
+function LaneContent({ stage, cards, details, funnel, running }: { stage: StageKey; cards: LaneCard[]; details: LaneCard[]; funnel: FunnelStep[]; running: boolean }) {
   if (cards.length === 0) return running ? <Thinking /> : null
+  return (
+    <div className="space-y-2.5">
+      <LaneCards stage={stage} cards={cards} funnel={funnel} />
+      <LiveList label={DETAIL_LABEL[stage] ?? '明細'} items={details} />
+    </div>
+  )
+}
+
+/** 補充明細清單的名稱。 */
+const DETAIL_LABEL: Partial<Record<StageKey, string>> = {
+  analyze: '理解的結果', strategy: '策略的設定', enrich: '圖譜補到的文件', generate: '回答的依據',
+}
+
+/** 各關的資料卡動畫。 */
+function LaneCards({ stage, cards, funnel }: { stage: StageKey; cards: LaneCard[]; funnel: FunnelStep[] }) {
   switch (stage) {
     case 'retrieve':
       return (

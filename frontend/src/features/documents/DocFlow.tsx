@@ -1,9 +1,11 @@
 import { motion } from 'framer-motion'
+import { FileText, Table2, Tag } from 'lucide-react'
 import { FlowLanes, type FlowLane } from '@/components/pipeline/FlowLanes'
-import type { TimelineStage } from '@/lib/admin'
+import { LiveList } from '@/components/pipeline/LiveList'
+import type { StageSample, TimelineStage } from '@/lib/admin'
 import { AlignScene, ChunkScene, ClassifyScene, DigestScene, ParseScene, SummaryScene, TableScene, UploadScene } from '@/components/pipeline/scenes'
 import { cn } from '@/lib/utils'
-import { DOC_CAPTION, docTokens } from './docLanes'
+import { DOC_CAPTION, DOC_LIST_LABEL, docItems, docNarration, docSource, docTokens, docTotal } from './docLanes'
 import { stageDetail, stepState } from './stages'
 
 /** 各階段小方塊的造型：頁面、區塊→向量點、檢驗打勾、表格列。 */
@@ -15,8 +17,10 @@ const SHAPE: Record<string, 'page' | 'vector' | 'check' | 'row'> = {
  * 文件處理的橫向關卡（完整版）：每關說明這一步做什麼，並依實際數量畫方塊動畫——
  * 解析時頁面一格格亮起、切塊時區塊縮成向量點並飄起、摘要與檢驗逐一打勾、表格拆成一列列事實。
  */
-export function DocFlow({ stages, selected, onSelect, collapse }: {
+export function DocFlow({ stages, samples, selected, onSelect, collapse }: {
   stages: TimelineStage[]
+  /** 各階段最近產出的實際資料（後端樣本）；還沒載入或舊版後端沒有這支 API 時為 undefined，只畫數量方塊。 */
+  samples?: Record<string, StageSample[]>
   selected?: string
   onSelect?: (k: string) => void
   /** 處理完收成完成列（FlowLanes 的 collapsed／doneLabel／onExpand／actions）。 */
@@ -28,10 +32,28 @@ export function DocFlow({ stages, selected, onSelect, collapse }: {
     state: stepState(s.status),
     detail: stageDetail(s),
     caption: DOC_CAPTION[s.stage],
-    content: <Tokens stage={s} />,
+    content: <StageData stage={s} samples={samples} />,
     scene: <Scene stage={s} />,
+    narration: docNarration(s),
+    source: docSource(stages, s.stage),
   }))
   return <FlowLanes lanes={lanes} selected={selected} onSelect={onSelect} {...collapse} />
+}
+
+/** 舞台右欄：上面是依數量畫的方塊（進度感），下面是這一關實際處理到的項目清單。 */
+function StageData({ stage, samples }: { stage: TimelineStage; samples?: Record<string, StageSample[]> }) {
+  const items = docItems(stage, samples)
+  return (
+    <div className="space-y-2.5">
+      <Tokens stage={stage} />
+      <LiveList
+        label={DOC_LIST_LABEL[stage.stage] ?? '實際資料'}
+        items={items}
+        total={docTotal(stage)}
+        icon={stage.stage === 'table' || stage.stage === 'align' ? <Table2 className="size-3.5" /> : stage.stage === 'classify' || stage.stage === 'summary' ? <Tag className="size-3.5" /> : <FileText className="size-3.5" />}
+      />
+    </div>
+  )
 }
 
 /** 各階段的具象場景（執行中循環播放、完成播一次）；排隊與略過不畫。 */

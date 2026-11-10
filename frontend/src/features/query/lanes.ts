@@ -1,5 +1,5 @@
 import type { PipelineStep } from '@/components/pipeline/Pipeline'
-import type { RunView } from '@/lib/query'
+import type { ContextItem, RunView } from '@/lib/query'
 import { hitsOf, itemsOf, type StageKey, TRACE_LABEL, traceOf, typeLabel } from './flow'
 
 /** 每一關的白話說明：讓使用者看懂 RAG 在這一步做什麼。 */
@@ -106,6 +106,155 @@ export function laneCards(key: StageKey, view: RunView | null): LaneCard[] {
       return d ? [{ id: 'report', title: d.ok === true ? '圖文報告' : '純文字回答', sub: d.ok === true ? '圖表依數據重繪' : undefined }] : []
     }
   }
+}
+
+/** 資料還沒回來時的旁白：先說這一關會做哪些事。 */
+const PENDING_NARRATION: Record<StageKey, string[]> = {
+  analyze: ['讀問題，判斷是查數字、看說明還是看趨勢', '檢查條件夠不夠明確，不夠就反問'],
+  strategy: ['依問題類型挑選檢索策略', '決定篩選範圍與來源要擴展到哪一層'],
+  retrieve: ['把問題轉成向量，同時抽出關鍵詞', '向量、關鍵字、摘要三路各自找候選區塊', '合併去重後重新排序', 'Jev 逐一判斷與問題是否相關'],
+  expand: ['命中的區塊往上找所屬章節與文件', '在 token 預算內決定哪些段落送進回答'],
+  enrich: ['依問題到資料庫查表格的實際數值', '沿知識圖譜找相關的指標與文件'],
+  generate: ['把蒐集到的資料交給 LLM 彙整', '每句標上引用來源', '檢查回答有沒有原文依據'],
+  report: ['挑選版型，把回答排成章節、圖表與表格', '圖表依資料庫的數值重新繪製'],
+}
+
+/** 沒有值的寫法（null、空字串、「無」）都視為沒有。 */
+function text(v: unknown): string {
+  const s = v == null ? '' : String(v).trim()
+  return s === '無' ? '' : s
+}
+
+/**
+ * 步驟旁白：把一關拆成幾句白話，句子裡帶這次查詢的實際資料（問題、類型、策略理由、檢索各層進出筆數、引用數、依據程度）。
+ * 只用查詢紀錄 steps 裡已有的欄位；這一關的資料還沒回來時，改說這一關會做哪些事。
+ */
+export function laneNarration(key: StageKey, view: RunView | null): string[] {
+  const steps = view?.steps ?? []
+  const detail = (action: string) => steps.filter((s) => s.action === action).at(-1)?.detail
+  const lines: (string | false)[] = (() => {
+    switch (key) {
+      case 'analyze': {
+        const d = detail('analyze')
+        if (!d) return []
+        const q = text(d.question)
+        const missing = text(d.missing)
+        return [
+          `讀問題：「${view!.run.question}」`,
+          `判斷類型：${typeLabel(String(d.type ?? ''))}`,
+          q !== '' && q !== view!.run.question && `改寫成實際查詢：${q}`,
+          missing ? `缺少條件：${missing}` : '條件足夠，不必反問',
+        ]
+      }
+      case 'strategy': {
+        const d = detail('choose-strategy')
+        if (!d) return []
+        return [
+          `採用策略：${text(d.strategy)}`,
+          text(d.reason) !== '' && `理由：${text(d.reason)}`,
+          text(d.filter) !== '' && `篩選範圍：${text(d.filter)}`,
+          text(d.expansion) !== '' && `來源擴展到：${text(d.expansion)}`,
+        ]
+      }
+      case 'retrieve':
+        // 真正逐層篩選的步驟講「幾筆進、留幾筆」；其餘步驟的進出數不是區塊數，只講名稱與備註
+        return traceOf(steps).map((t) => {
+          const label = TRACE_LABEL[t.step] ?? t.step
+          const note = text(t.note)
+          return FUNNEL_STEPS.has(t.step) ? `${label}：${t.in} 筆 → 留 ${t.out} 筆${note ? `（${note}）` : ''}` : `${label}${note ? `：${note}` : ''}`
+        })
+      case 'expand': {
+        const items = itemsOf(steps)
+        if (items.length === 0) return []
+        const docs = new Set(items.map((i) => i.documentId ?? i.sourceName)).size
+        const tokens = items.reduce((sum, i) => sum + i.tokens, 0)
+        const dropped = laneCards('retrieve', view).filter((c) => c.dropped).length
+        return [
+          `${hitsOf(steps).length} 個命中區塊往上找所屬章節與文件`,
+          `歸到 ${docs} 份文件`,
+          `共 ${items.length} 段、約 ${tokens.toLocaleString()} tokens 送進回答`,
+          dropped > 0 && `${dropped} 個區塊超出 token 預算，改用所屬章節摘要`,
+        ]
+      }
+      case 'enrich': {
+        const facts = detail('facts')
+        const graph = detail('graph')
+        if (!facts && !graph) return []
+        const note = (d: Record<string, unknown>) => (text(d.note) ? `：${text(d.note)}` : '')
+        return [
+          facts ? `查表格事實${note(facts)}` : '這類問題不查表格事實',
+          graph ? `沿知識圖譜找關聯${note(graph)}` : '沒有用到知識圖譜',
+        ]
+      }
+      case 'generate': {
+        const d = detail('generate')
+        const batches = steps.filter((s) => s.action === 'batch').length
+        if (!d && batches === 0) return []
+        return [
+          batches > 0 && `資料量大，先分 ${batches} 批各自抽重點再合併`,
+          d?.contextTokens != null && `LLM 彙整約 ${Number(d.contextTokens).toLocaleString()} tokens 的資料`,
+          d?.citations != null && `每句標上來源，共 ${String(d.citations)} 處引用`,
+          typeof d?.support === 'number' && `檢查原文依據：依據程度 ${Math.round(d.support * 100)}%`,
+          !d && 'LLM 正在把各批重點合併成回答',
+        ]
+      }
+      case 'report': {
+        const d = detail('report')
+        if (!d) return []
+        return d.ok === true
+          ? ['挑選版型，把回答排成章節、圖表與表格', '圖表依資料庫的數值重新繪製', text(d.note) !== '' && text(d.note)]
+          : ['排版沒有成功，改用純文字回答', text(d.note) !== '' && text(d.note)]
+      }
+    }
+  })()
+  const out = lines.filter((x): x is string => Boolean(x))
+  return out.length > 0 ? out : PENDING_NARRATION[key]
+}
+
+/**
+ * 補充明細：資料卡以外，查詢紀錄裡還有的欄位（實際查詢、缺的條件、策略理由、圖譜補到的文件、資料量、依據程度）。
+ * 沒有的欄位不列；檢索、擴展、報告關的資料卡已經是完整清單，回傳空陣列。
+ */
+export function laneDetails(key: StageKey, view: RunView | null): LaneCard[] {
+  const steps = view?.steps ?? []
+  const detail = (action: string) => steps.filter((s) => s.action === action).at(-1)?.detail
+  const rows = (pairs: [string, string, unknown][]): LaneCard[] =>
+    pairs.filter(([, , v]) => text(v) !== '').map(([id, sub, v]) => ({ id, title: text(v), sub }))
+  switch (key) {
+    case 'analyze': {
+      const d = detail('analyze')
+      return d ? rows([['query', '實際查詢', d.question], ['missing', '缺的條件', d.missing]]) : []
+    }
+    case 'strategy': {
+      const d = detail('choose-strategy')
+      return d ? rows([['reason', '理由', d.reason], ['filter', '篩選範圍', d.filter], ['expansion', '擴展層級', d.expansion]]) : []
+    }
+    case 'enrich':
+      return ((detail('graph')?.items as ContextItem[] | undefined) ?? []).map((g, i) => ({
+        id: `g${i}`, title: g.sourceName ?? g.label ?? '資料', sub: `圖譜補充・p.${g.pageFrom}`,
+      }))
+    case 'generate': {
+      const d = detail('generate')
+      if (!d) return []
+      return rows([
+        ['tokens', '送進 LLM 的資料量', d.contextTokens != null ? `約 ${Number(d.contextTokens).toLocaleString()} tokens` : ''],
+        ['support', '依據程度', typeof d.support === 'number' ? `${Math.round(d.support * 100)}%` : ''],
+      ])
+    }
+    default:
+      return []
+  }
+}
+
+/**
+ * 承接來源的一行字：這一關的輸入來自哪一關的什麼成果（往前找最近一個完成且有成果的關卡，略過的跳過），
+ * 例如「檢索區塊：12 個區塊」。第一關承接的是使用者的問題。
+ */
+export function laneSource(pipeline: PipelineStep[], key: StageKey, view: RunView | null): string | undefined {
+  const at = pipeline.findIndex((p) => p.key === key)
+  if (at === 0) return view ? `問題：${view.run.question}` : undefined
+  const src = pipeline.slice(0, at).reverse().find((p) => p.state === 'done' && typeof p.detail === 'string' && p.detail !== '')
+  return src ? `${src.label}：${String(src.detail)}` : undefined
 }
 
 /** 重播的一格：顯示到第 upto 步（0 起算），該步是執行中或已完成。 */

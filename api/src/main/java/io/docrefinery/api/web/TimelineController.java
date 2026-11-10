@@ -1,10 +1,12 @@
 package io.docrefinery.api.web;
 
 import io.docrefinery.storage.document.DocumentTimelineStore;
+import io.docrefinery.storage.document.DocumentTimelineStore.Sample;
 import io.docrefinery.storage.document.DocumentTimelineStore.Stage;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -50,6 +52,13 @@ public class TimelineController {
     @GetMapping("/timeline")
     public List<Stage> timeline(@PathVariable UUID id) {
         return store.timeline(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到文件：" + id));
+    }
+
+    /** 各處理階段最近產出的樣本（每階段最多 8 筆、新的在前），給處理動畫列出實際資料。 */
+    @GetMapping("/samples")
+    public Map<String, List<Sample>> samples(@PathVariable UUID id) {
+        return store.samples(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到文件：" + id));
     }
 

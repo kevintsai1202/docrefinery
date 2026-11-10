@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Boxes, CheckCircle2, RotateCcw, FileText, Loader2, UploadCloud, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -10,7 +10,7 @@ import { useHold } from '@/hooks/useHold'
 import { useReplay } from '@/hooks/useReplay'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentProject } from '@/hooks/useCurrentProject'
-import { type DocumentRow, documents, type TimelineStage, timeline, upload } from '@/lib/admin'
+import { type DocumentRow, documents, stageSamples, type TimelineStage, timeline, upload } from '@/lib/admin'
 import { cn } from '@/lib/utils'
 import { ChunkBrowser } from './ChunkBrowser'
 import { DocFlow, MiniFlow } from './DocFlow'
@@ -197,6 +197,16 @@ function DocDetail({ doc, stages, projectId }: { doc: DocumentRow; stages?: Time
   const replay = useReplay(stages?.length ?? 0, 3200)
   // 親眼看著處理完時先停留 2 秒再收成完成列
   const holding = useHold(active(stages), 2000)
+  // 各階段最近產出的實際資料：處理中每 3 秒更新；處理結束時 key 跟著變、再抓一次拿到最終結果（期間沿用上一份，清單不閃）
+  const busy = active(stages)
+  const samples = useQuery({
+    queryKey: ['samples', doc.documentId, busy],
+    queryFn: () => stageSamples(doc.documentId),
+    enabled: Boolean(stages),
+    refetchInterval: busy ? 3000 : false,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
   // 換文件時回到預設（處理完的會收成完成列）
   useEffect(() => {
     setPicked('index')
@@ -231,6 +241,7 @@ function DocDetail({ doc, stages, projectId }: { doc: DocumentRow; stages?: Time
         </div>
         <DocFlow
           stages={shown}
+          samples={samples.data}
           selected={stage.stage}
           onSelect={(k) => { replay.stop(); setPicked(k); setUserPicked(true) }}
           collapse={{

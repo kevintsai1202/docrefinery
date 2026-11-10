@@ -93,6 +93,16 @@ export const documents = (projectId: string) =>
 export const timeline = (documentId: string) =>
   getJson<TimelineStage[]>(`/api/v1/documents/${encodeURIComponent(documentId)}/timeline`)
 
+/** 處理階段產出的一筆樣本（章節標題、議題、表格名稱…），給處理動畫列出實際資料。 */
+export interface StageSample {
+  title: string
+  sub: string
+}
+
+/** 文件各處理階段最近產出的幾筆樣本（每階段最多 8 筆、最新在前），key 是階段代碼（index、digest、classify、summary、table、align）。 */
+export const stageSamples = (documentId: string) =>
+  getJson<Record<string, StageSample[]>>(`/api/v1/documents/${encodeURIComponent(documentId)}/samples`)
+
 export const chunks = (documentId: string) => getJson<Chunk[]>(`/api/v1/documents/${encodeURIComponent(documentId)}/chunks`)
 
 export const vectorSpace = (projectId: string) =>

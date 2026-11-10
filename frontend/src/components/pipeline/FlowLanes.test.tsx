@@ -29,6 +29,14 @@ describe('FlowLanes', () => {
     expect(screen.getByText('辨識文字')).toBeInTheDocument()
   })
 
+  it('焦點關卡的舞台顯示步驟旁白與承接來源', () => {
+    const withSteps: FlowLane[] = lanes.map((l) => (l.key === 'chunk' ? { ...l, narration: ['依章節切開', '轉成向量'], source: '解析：12 頁' } : l))
+    render(<FlowLanes lanes={withSteps} />)
+    expect(screen.getByLabelText('步驟說明')).toBeInTheDocument()
+    expect(screen.getByText('依章節切開')).toBeInTheDocument()
+    expect(screen.getByText('解析：12 頁')).toBeInTheDocument()
+  })
+
   it('收起時顯示完成列與小標籤（結構不變），點標籤展開並選關卡', () => {
     const onSelect = vi.fn()
     const onExpand = vi.fn()
